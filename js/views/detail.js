@@ -1,5 +1,5 @@
 import { groupProviders } from "../logic.js";
-import { state, onList } from "../state.js";
+import { state, onList, seenEntry } from "../state.js";
 import { $, el, NO_POSTER, safeHttps, formatRuntime, formatSeasons, trailerUrl } from "../ui.js";
 import { handleError, fetchDetails } from "../actions.js";
 
@@ -14,12 +14,20 @@ function providerGroup(title, list) {
 export function syncDetailToggle() {
   const item = state.detailItem;
   if (!item) return;
+  const seenBtn = $("detail-seen");
+  const seenReady = state.seenLoaded || state.seenFailed;
+  const entry = seenEntry(item);
+  seenBtn.disabled = !seenReady;
+  seenBtn.textContent = !seenReady ? "Gesehen lädt …"
+    : entry ? `Gesehen ★ ${entry.userRating != null ? entry.userRating.toLocaleString("de-DE") : "–"} · ändern` : "Gesehen ✓";
+  seenBtn.className = entry ? "btn btn-on" : "btn btn-primary";
+
   const btn = $("detail-toggle");
   btn.disabled = !state.loaded;
   if (!state.loaded) { btn.textContent = "Liste lädt …"; btn.className = "btn btn-ghost"; return; }
   const on = onList(item);
-  btn.textContent = on ? "Gesehen ✓ – von Liste entfernen" : "+ Watchlist";
-  btn.className = on ? "btn btn-primary" : "btn btn-ghost";
+  btn.textContent = on ? "Von Liste entfernen" : "+ Watchlist";
+  btn.className = "btn btn-ghost";
 }
 
 export async function openDetail(item) {

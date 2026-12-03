@@ -99,6 +99,13 @@ async function mockNetwork(context) {
       const list = watchlist[m[1] === "movies" ? "movie" : "tv"];
       return json(route, 200, { page: 1, total_pages: 1, results: list });
     }
+    if ((m = p.match(/^\/account\/42\/rated\/(movies|tv)$/))) {
+      return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    }
+    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/rating$/)) && method === "POST") {
+      posts.push({ rating: JSON.parse(route.request().postData() || "{}"), path: p });
+      return json(route, 201, { success: true, status_code: 1 });
+    }
     if (p === "/account/42/watchlist" && method === "POST") {
       const b = JSON.parse(route.request().postData() || "{}");
       posts.push(b);
@@ -213,14 +220,18 @@ try {
   check("Detail zeigt Genre, Laufzeit und Anbieter",
     (await page.textContent("#detail-facts")).includes("2 Std. 46 Min.") && (await page.textContent("#detail-providers")).includes("Netflix"));
   check("Trailer-Link vorhanden", (await page.getAttribute("#detail-trailer", "href")) === "https://www.youtube.com/watch?v=abc123");
-  const toggleText = await page.textContent("#detail-toggle");
-  check("Button „Gesehen“ sichtbar", toggleText.includes("Gesehen"), toggleText);
-  const [req2] = await Promise.all([
+  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen ✓");
+  check("Button „Gesehen“ sichtbar", true);
+  await page.click("#detail-seen");
+  await page.waitForSelector("#seen-dialog[open]");
+  await page.click('[aria-label="8 von 10 Sternen"]');
+  const [reqRate, req2] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/movie/100/rating")),
     page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
-    page.click("#detail-toggle"),
+    page.click("#seen-save"),
   ]);
   const body2 = JSON.parse(req2.postData());
-  check("Gesehen sendet POST mit watchlist=false", body2.media_id === 100 && body2.watchlist === false, JSON.stringify(body2));
+  check("Gesehen sendet POST mit watchlist=false", body2.media_id === 100 && body2.watchlist === false && JSON.parse(reqRate.postData()).value === 8, JSON.stringify(body2));
   await page.waitForFunction(() => !document.querySelector("#detail").open);
   await page.waitForFunction(() => document.querySelector("#list-count").textContent === "2 Titel");
   check("Kachel ist entfernt, Dialog geschlossen", (await page.locator("#list-grid .card", { hasText: "Dune: Part Two" }).count()) === 0);

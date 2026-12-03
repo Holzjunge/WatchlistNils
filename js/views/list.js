@@ -1,16 +1,13 @@
 import { groupProviders, normalizeResult, applyFilters, providerOptions } from "../logic.js";
 import { state, hooks, keyOf } from "../state.js";
 import { $, el, toast, skeletonCards, emptyState } from "../ui.js";
-import { handleError, fetchDetails } from "../actions.js";
+import { handleError, fetchDetails, pooled } from "../actions.js";
 import { listCard, updateCard } from "./cards.js";
 import { syncDetailToggle } from "./detail.js";
-
-const DETAIL_CONCURRENCY = 6;
+import { showView } from "./nav.js";
 
 export function showListView() {
-  $("search-view").hidden = true;
-  $("list-view").hidden = false;
-  renderList();
+  showView("list");
 }
 
 export async function loadWatchlist() {
@@ -76,7 +73,7 @@ function renderChips() {
     box.replaceChildren(...(options.length ? [chip(null, "Alle Anbieter"), ...options.map((o) => chip(o.id, o.name))] : []));
   }
   for (const b of box.children) b.setAttribute("aria-pressed", String(state.filter.provider === b.chipId));
-  for (const b of document.querySelectorAll(".segmented button")) {
+  for (const b of document.querySelectorAll("#filters .segmented button")) {
     b.setAttribute("aria-pressed", String(b.dataset.type === state.filter.type));
   }
 }
@@ -100,25 +97,24 @@ function scheduleRender() {
 }
 
 export async function loadAllDetails(items) {
-  const queue = [...items];
   let failed = 0;
   let authFailed = false;
-  async function worker() {
-    while (queue.length && !authFailed) {
-      const item = queue.shift();
-      try {
-        const d = await fetchDetails(item);
-        item.providers = groupProviders(d["watch/providers"]);
-      } catch (err) {
-        if (err?.status === 401) { authFailed = true; handleError(err, "Details laden"); return; }
-        item.providersFailed = true;
-        failed++;
+  await Promise.all(items.map(async (item) => {
+    try {
+      const d = await pooled(() => (authFailed ? null : fetchDetails(item)));
+      if (!d) return;
+      item.providers = groupProviders(d["watch/providers"]);
+    } catch (err) {
+      if (err?.status === 401) {
+        if (!authFailed) { authFailed = true; handleError(err, "Details laden"); }
+        return;
       }
-      updateCard(item);
-      scheduleRender();
+      item.providersFailed = true;
+      failed++;
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(DETAIL_CONCURRENCY, queue.length) }, worker));
+    updateCard(item);
+    scheduleRender();
+  }));
   if (failed) toast(`Für ${failed} Titel konnten die Anbieter nicht geladen werden.`, "error");
 }
 

@@ -11,6 +11,14 @@ export const state = {
   searchSeq: 0,
   searchSyncs: [], // aktualisieren die Buttons der Suchkacheln
   detailItem: null,
+  view: "list", // aktiver Reiter: list | seen | suggest (Suche liegt darüber)
+  // Gesehen: normalisierte Titel {…normalizeResult, key, userRating, seasons, count}, neueste zuerst.
+  seen: [],
+  seenLoaded: false,
+  seenFailed: false,
+  seenComments: {}, // Rohkommentare der Details-Liste: "tv:1100" → '{"s":2,"n":4}'
+  seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime} bzw. {failed:true}
+  seenFilter: "all",
 };
 
 // Haken, die app.js/views/list.js beim Start setzen. So brauchen die gemeinsamen
@@ -19,7 +27,12 @@ export const hooks = {
   showSetup: () => {},
   renderList: () => {},
   loadDetails: () => {},
+  renderSeen: () => {},
+  renderSuggest: () => {},
+  seenChanged: () => {}, // nach Speichern/Entfernen eines Gesehen-Eintrags
 };
 
 export const keyOf = (it) => `${it.mediaType}:${it.id}`;
 export const onList = (it) => state.items.some((x) => keyOf(x) === keyOf(it));
+export const seenEntry = (it) => state.seen.find((x) => x.key === keyOf(it)) || null;
+export const isSeen = (it) => !!seenEntry(it);

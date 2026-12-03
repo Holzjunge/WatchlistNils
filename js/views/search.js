@@ -3,16 +3,15 @@ import { state } from "../state.js";
 import { $, skeletonCards, emptyState } from "../ui.js";
 import { handleError } from "../actions.js";
 import { searchCard } from "./cards.js";
-import { showListView } from "./list.js";
+import { showView } from "./nav.js";
 
 export function showSearchView() {
-  $("list-view").hidden = true;
-  $("search-view").hidden = false;
+  showView("search");
 }
 
 export async function runSearch(query) {
   const q = query.trim();
-  if (!q) { showListView(); return; }
+  if (!q) { showView(state.view); return; }
   const seq = ++state.searchSeq;
   showSearchView();
   $("search-title").textContent = `Suche: ${q}`;

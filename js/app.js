@@ -1,11 +1,14 @@
 import { createClient } from "./tmdb.js";
 import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, onList } from "./state.js";
-import { $ } from "./ui.js";
+import { $, emptyState } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
-import { showListView, loadWatchlist, setFilter } from "./views/list.js";
+import { loadWatchlist, setFilter } from "./views/list.js";
 import { runSearch } from "./views/search.js";
 import { syncDetailToggle } from "./views/detail.js";
+import { showView } from "./views/nav.js";
+import { loadSeen, setSeenFilter } from "./views/seen.js";
+import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 let searchTimer = null;
@@ -13,6 +16,7 @@ let searchTimer = null;
 function showSetup(message, kind = "error") {
   $("app").hidden = true;
   $("setup").hidden = false;
+  if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
   $("read-token").value = state.settings.readToken || "";
   const msg = $("setup-message");
@@ -31,11 +35,22 @@ function setLoginBusy(busy, label = "Mit TMDB anmelden") {
 function showApp() {
   $("setup").hidden = true;
   $("app").hidden = false;
-  showListView();
+  state.view = "list";
+  showView("list");
   loadWatchlist();
+  loadSeen();
+}
+
+// Platzhalter, bis die Vorschläge-Seite sie füllt.
+function renderSuggestPlaceholder() {
+  const grid = $("suggest-grid");
+  if (!grid.childElementCount) {
+    grid.replaceChildren(emptyState("Kommt gleich", "Hier erscheinen bald Vorschläge passend zu dem, was du gesehen hast."));
+  }
 }
 
 hooks.showSetup = showSetup;
+hooks.renderSuggest = renderSuggestPlaceholder;
 
 // ---------- Anmeldung ----------
 
@@ -95,18 +110,24 @@ function bindEvents() {
   $("search-input").addEventListener("input", () => {
     clearTimeout(searchTimer);
     const q = $("search-input").value.trim();
-    if (!q) { state.searchSeq++; showListView(); return; }
+    if (!q) { state.searchSeq++; showView(state.view); return; }
     if (q.length >= 2) searchTimer = setTimeout(() => runSearch(q), 400);
   });
 
-  const backToList = () => {
+  const leaveSearch = (view) => {
     clearTimeout(searchTimer);
     state.searchSeq++;
     $("search-input").value = "";
-    showListView();
+    showView(view);
   };
-  $("back-btn").addEventListener("click", backToList);
-  $("home-btn").addEventListener("click", backToList);
+  $("back-btn").addEventListener("click", () => leaveSearch(state.view));
+  $("home-btn").addEventListener("click", () => leaveSearch("list"));
+  for (const tab of document.querySelectorAll("#tabs [data-view]")) {
+    tab.addEventListener("click", () => {
+      leaveSearch(tab.dataset.view);
+      window.scrollTo({ top: 0 });
+    });
+  }
 
   $("logout-btn").addEventListener("click", () => {
     clearSession();
@@ -114,8 +135,11 @@ function bindEvents() {
     showSetup("Du bist abgemeldet.", "info");
   });
 
-  for (const b of document.querySelectorAll(".segmented button")) {
+  for (const b of document.querySelectorAll("#filters .segmented button")) {
     b.addEventListener("click", () => setFilter({ type: b.dataset.type }));
+  }
+  for (const b of document.querySelectorAll("#seen-filters button")) {
+    b.addEventListener("click", () => setSeenFilter(b.dataset.type));
   }
 
   const dialog = $("detail");
@@ -128,12 +152,15 @@ function bindEvents() {
     const btn = $("detail-toggle");
     const removing = onList(item);
     btn.disabled = true;
-    const ok = await toggleWatchlist(item, !removing);
+    await toggleWatchlist(item, !removing);
     btn.disabled = false;
-    if (ok && removing) dialog.close();
-    else syncDetailToggle();
-    if (ok) state.searchSyncs.forEach((fn) => fn());
+    syncDetailToggle();
+    state.searchSyncs.forEach((fn) => fn());
   });
+  $("detail-seen").addEventListener("click", () => {
+    if (state.detailItem) openSeenDialog(state.detailItem);
+  });
+  bindSeenDialog();
 }
 
 // ---------- Start ----------

@@ -47,6 +47,12 @@
       </div>
     </header>
 
+    <nav id="tabs" class="tabs" aria-label="Bereiche">
+      <button type="button" data-view="list" aria-current="page">Meine Liste</button>
+      <button type="button" data-view="seen">Gesehen</button>
+      <button type="button" data-view="suggest">Vorschläge</button>
+    </nav>
+
     <main class="content">
       <section id="list-view" aria-labelledby="list-title">
         <div class="list-head">
@@ -64,10 +70,39 @@
         <div id="list-grid" class="grid"></div>
       </section>
 
+      <section id="seen-view" aria-labelledby="seen-heading" hidden>
+        <div class="list-head">
+          <h2 id="seen-heading">Gesehen</h2>
+          <span id="seen-count" class="count" role="status" aria-live="polite"></span>
+        </div>
+        <div id="seen-stats" class="stats" hidden>
+          <p class="stats-hours"><span id="seen-hours"></span> <span id="seen-days" class="stats-days"></span></p>
+          <p id="seen-counts" class="stats-line"></p>
+          <p id="seen-split" class="stats-line"></p>
+          <p id="seen-rewatch" class="stats-line stats-rewatch" hidden></p>
+          <p id="seen-note" class="stats-note" hidden></p>
+        </div>
+        <div class="filters">
+          <div id="seen-filters" class="segmented" role="group" aria-label="Art" hidden>
+            <button type="button" data-type="all" aria-pressed="true">Alle</button>
+            <button type="button" data-type="movie" aria-pressed="false">Filme</button>
+            <button type="button" data-type="tv" aria-pressed="false">Serien</button>
+          </div>
+        </div>
+        <div id="seen-grid" class="grid"></div>
+      </section>
+
+      <section id="suggest-view" aria-labelledby="suggest-heading" hidden>
+        <div class="list-head">
+          <h2 id="suggest-heading">Vorschläge</h2>
+        </div>
+        <div id="suggest-grid" class="grid"></div>
+      </section>
+
       <section id="search-view" aria-labelledby="search-title" hidden>
         <div class="list-head">
           <h2 id="search-title">Suche</h2>
-          <button type="button" id="back-btn" class="btn btn-quiet">Zurück zur Liste</button>
+          <button type="button" id="back-btn" class="btn btn-quiet">Zurück</button>
         </div>
         <div id="search-grid" class="grid"></div>
       </section>
@@ -86,10 +121,40 @@
         <div id="detail-providers" class="providers"></div>
         <div class="detail-actions">
           <a id="detail-trailer" class="btn btn-ghost" target="_blank" rel="noopener" hidden>Trailer ansehen</a>
-          <button type="button" id="detail-toggle" class="btn btn-primary"></button>
+          <button type="button" id="detail-seen" class="btn btn-primary">Gesehen ✓</button>
+          <button type="button" id="detail-toggle" class="btn btn-ghost"></button>
         </div>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="seen-dialog" class="detail seen-dialog" aria-labelledby="seen-title">
+    <form id="seen-form" class="seen-body">
+      <p class="eyebrow">Gesehen</p>
+      <h2 id="seen-title"></h2>
+      <fieldset class="seen-field">
+        <legend>Deine Bewertung</legend>
+        <div id="seen-stars" class="stars"></div>
+        <p id="seen-stars-hint" class="hint" aria-live="polite"></p>
+      </fieldset>
+      <div id="seen-seasons-row" class="seen-field" hidden>
+        <label for="seen-seasons">Bis Staffel …</label>
+        <select id="seen-seasons"></select>
+      </div>
+      <div class="seen-field">
+        <span id="seen-count-label">Wie oft gesehen?</span>
+        <div class="stepper" role="group" aria-labelledby="seen-count-label">
+          <button type="button" id="seen-minus" aria-label="Einmal weniger">−</button>
+          <output id="seen-count-value" aria-live="polite">1×</output>
+          <button type="button" id="seen-plus" aria-label="Einmal mehr">+</button>
+        </div>
+      </div>
+      <div class="seen-actions">
+        <button type="submit" id="seen-save" class="btn btn-primary">Speichern</button>
+        <button type="button" id="seen-remove" class="btn btn-ghost btn-danger" hidden>Aus Gesehen entfernen</button>
+        <button type="button" id="seen-cancel" class="btn btn-quiet">Abbrechen</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toasts" class="toasts" aria-live="assertive"></div>

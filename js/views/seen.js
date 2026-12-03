@@ -1,0 +1,255 @@
+// Gesehen-Seite: Laden der bewerteten Titel, Laufzeiten/Statistik und Raster.
+import { normalizeResult } from "../logic.js";
+import {
+  parseSeenComment, seasonMinutes, seasonNumbersToCount, episodeFallback, totals, formatHours, formatDays,
+} from "../stats.js";
+import { state, hooks, keyOf } from "../state.js";
+import { $, el, posterImg, skeletonCards, emptyState, toast } from "../ui.js";
+import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
+import { openDetail, syncDetailToggle } from "./detail.js";
+
+const SEASON_CACHE_KEY = "watchlist.seasonCache";
+const SEASON_TTL = 30 * 24 * 60 * 60 * 1000;
+const cards = new Map(); // key → Kachel der Gesehen-Seite
+let loadSeq = 0;
+let failedRuntimes = 0;
+
+// ---------- Laden ----------
+
+export function seenFromRated(r, comments) {
+  const n = normalizeResult(r);
+  const key = keyOf(n);
+  const { seasons, count } = parseSeenComment(comments[key]);
+  return { ...n, key, userRating: r.rating ?? null, seasons: n.mediaType === "tv" ? seasons : null, count };
+}
+
+export async function loadSeen() {
+  const seq = ++loadSeq;
+  state.seen = [];
+  state.seenLoaded = false;
+  state.seenFailed = false;
+  state.seenComments = {};
+  cards.clear();
+  failedRuntimes = 0;
+  renderSeen();
+  let rated;
+  try {
+    rated = await state.client.getRated(state.settings.accountId);
+  } catch (err) {
+    if (seq !== loadSeq) return;
+    state.seenFailed = true;
+    renderSeen();
+    syncDetailToggle();
+    handleError(err, "Gesehen laden");
+    return;
+  }
+  let comments = {};
+  if (rated.length) {
+    try {
+      comments = await withDetailsList((id) => state.client.getListComments(id));
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      if (err?.status === 401) { handleError(err, "Gesehen laden"); return; }
+      console.warn("Gesehen-Details", err);
+      toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
+    }
+  }
+  if (seq !== loadSeq) return;
+  state.seenComments = comments;
+  state.seen = rated.map((r) => seenFromRated(r, comments));
+  state.seenLoaded = true;
+  renderSeen();
+  syncDetailToggle();
+  hooks.seenChanged();
+  loadRuntimes(state.seen);
+}
+
+// ---------- Laufzeiten ----------
+
+function readSeasonCache() {
+  try { return JSON.parse(localStorage.getItem(SEASON_CACHE_KEY)) || {}; } catch { return {}; }
+}
+
+function writeSeasonCache(key, value) {
+  try {
+    const cache = readSeasonCache();
+    const now = Date.now();
+    for (const [k, v] of Object.entries(cache)) if (!(now - v.at < SEASON_TTL)) delete cache[k];
+    cache[key] = value;
+    localStorage.setItem(SEASON_CACHE_KEY, JSON.stringify(cache));
+  } catch { /* Speicher voll oder gesperrt: dann eben ohne Cache */ }
+}
+
+async function seasonSum(show, n, day) {
+  const key = `${show.id}:${n}`;
+  const hit = readSeasonCache()[key];
+  if (hit && Date.now() - hit.at < SEASON_TTL) return hit;
+  const season = await pooled(() => state.client.getSeason(show.id, n));
+  const sum = seasonMinutes(season, day, episodeFallback(show));
+  // Laufende Staffeln (noch nicht alle Folgen ausgestrahlt) nicht festschreiben.
+  const complete = (season?.episodes || []).every((ep) => ep.air_date && ep.air_date <= day);
+  const value = { minutes: sum.minutes, episodes: sum.episodes, at: Date.now() };
+  if (complete) writeSeasonCache(key, value);
+  return value;
+}
+
+async function computeRuntime(entry) {
+  const d = await pooled(() => fetchDetails(entry));
+  if (entry.mediaType === "movie") {
+    return { minutes: d.runtime > 0 ? d.runtime : 0, episodes: 0, noRuntime: !(d.runtime > 0), forSeasons: null };
+  }
+  const day = today();
+  const show = { ...d, id: entry.id };
+  const sums = await Promise.all(seasonNumbersToCount(show, entry.seasons, day).map((n) => seasonSum(show, n, day)));
+  return {
+    minutes: sums.reduce((a, s) => a + s.minutes, 0),
+    episodes: sums.reduce((a, s) => a + s.episodes, 0),
+    totalSeasons: d.number_of_seasons || null,
+    forSeasons: entry.seasons,
+    noRuntime: false,
+  };
+}
+
+export async function loadRuntimes(entries) {
+  const seq = loadSeq;
+  let authFailed = false;
+  await Promise.all(entries.map(async (entry) => {
+    const cached = state.seenRuntime.get(entry.key);
+    if (cached && !cached.failed && cached.forSeasons === entry.seasons) return;
+    try {
+      if (authFailed) return;
+      const rt = await computeRuntime(entry);
+      state.seenRuntime.set(entry.key, rt);
+    } catch (err) {
+      if (err?.status === 401) {
+        if (!authFailed) { authFailed = true; handleError(err, "Laufzeiten laden"); }
+        return;
+      }
+      console.warn("Laufzeit", entry.key, err);
+      state.seenRuntime.set(entry.key, { failed: true });
+      if (seq === loadSeq) failedRuntimes++;
+    }
+    if (seq !== loadSeq) return;
+    updateSeenCard(entry);
+    scheduleStats();
+  }));
+}
+
+// ---------- Darstellung ----------
+
+const plural = (n, one, many) => `${n.toLocaleString("de-DE")} ${n === 1 ? one : many}`;
+
+let statsQueued = false;
+function scheduleStats() {
+  if (statsQueued) return;
+  statsQueued = true;
+  requestAnimationFrame(() => { statsQueued = false; renderStats(); });
+}
+
+function renderStats() {
+  const box = $("seen-stats");
+  if (!state.seenLoaded || !state.seen.length) { box.hidden = true; return; }
+  box.hidden = false;
+  let pending = 0;
+  let noRuntime = 0;
+  const entries = state.seen.map((s) => {
+    const rt = state.seenRuntime.get(s.key);
+    const current = rt && !rt.failed && rt.forSeasons === s.seasons;
+    if (!rt || (!rt.failed && !current)) pending++;
+    if (current && rt.noRuntime) noRuntime++;
+    return { mediaType: s.mediaType, count: s.count, minutes: current ? rt.minutes : 0, episodes: current ? rt.episodes : 0 };
+  });
+  const t = totals(entries);
+  $("seen-hours").textContent = `${formatHours(t.minutes)} geschaut`;
+  $("seen-days").textContent = formatDays(t.minutes);
+  $("seen-counts").textContent = [plural(t.movies, "Film", "Filme"), plural(t.shows, "Serie", "Serien"), plural(t.episodes, "Folge", "Folgen")].join(" · ");
+  $("seen-split").textContent = `Filme ${formatHours(t.movieMinutes)} · Serien ${formatHours(t.showMinutes)}`;
+  $("seen-rewatch").hidden = !(t.rewatchMinutes > 0);
+  $("seen-rewatch").textContent = `davon ${formatHours(t.rewatchMinutes)} Rewatches`;
+  const notes = [];
+  if (pending) notes.push(`Laufzeiten werden geladen … (noch ${pending})`);
+  if (noRuntime) notes.push(`${plural(noRuntime, "Film", "Filme")} ohne Laufzeit`);
+  if (!pending && failedRuntimes) notes.push(`${plural(failedRuntimes, "Titel", "Titel")} nicht geladen`);
+  $("seen-note").textContent = notes.join(" · ");
+  $("seen-note").hidden = !notes.length;
+  box.setAttribute("aria-busy", String(pending > 0));
+}
+
+function seenMeta(entry) {
+  const type = entry.mediaType === "tv" ? "Serie" : "Film";
+  const parts = [entry.year ? `${type}, ${entry.year}` : type];
+  if (entry.mediaType === "tv" && entry.seasons != null) {
+    const total = state.seenRuntime.get(entry.key)?.totalSeasons ?? state.details.get(entry.key)?.number_of_seasons;
+    if (!total) parts.push(`bis Staffel ${entry.seasons}`);
+    else if (entry.seasons < total) parts.push(`${entry.seasons} von ${total} Staffeln`);
+  }
+  return parts.join(" · ");
+}
+
+function seenCard(entry) {
+  const poster = el("button", { type: "button", class: "card-poster", "aria-label": `Details zu ${entry.title}` },
+    posterImg(entry.poster));
+  if (entry.userRating != null) {
+    poster.append(el("span", { class: "rating", "aria-label": `Deine Bewertung: ${entry.userRating} von 10`,
+      text: `★ ${entry.userRating.toLocaleString("de-DE")}` }));
+  }
+  if (entry.count > 1) poster.append(el("span", { class: "badge-count", "aria-label": `${entry.count}-mal gesehen`, text: `${entry.count}×` }));
+  poster.addEventListener("click", () => openDetail(entry));
+  const card = el("article", { class: "card" }, poster,
+    el("h3", { class: "card-title", text: entry.title }),
+    el("p", { class: "card-meta", text: seenMeta(entry) }));
+  cards.set(entry.key, { card, entry });
+  return card;
+}
+
+function updateSeenCard(entry) {
+  const c = cards.get(entry.key);
+  if (c && c.entry === entry) c.card.querySelector(".card-meta").textContent = seenMeta(entry);
+}
+
+export function renderSeen() {
+  for (const b of document.querySelectorAll("#seen-filters button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.type === state.seenFilter));
+  }
+  const grid = $("seen-grid");
+  const n = state.seen.length;
+  $("seen-count").textContent = state.seenLoaded ? plural(n, "Titel", "Titel") : "";
+  $("seen-filters").hidden = !state.seenLoaded || n === 0;
+  renderStats();
+  if (state.seenFailed) {
+    grid.replaceChildren(emptyState("Gesehen konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal.",
+      el("button", { type: "button", class: "btn btn-ghost", text: "Erneut laden", onclick: loadSeen })));
+    return;
+  }
+  if (!state.seenLoaded) { grid.replaceChildren(...skeletonCards(6)); return; }
+  if (!n) {
+    grid.replaceChildren(emptyState("Noch nichts gesehen",
+      "Öffne einen Titel und tippe auf „Gesehen ✓“. Hier siehst du dann, wie viele Stunden du schon geschaut hast."));
+    return;
+  }
+  const shown = state.seen.filter((s) => state.seenFilter === "all" || s.mediaType === state.seenFilter);
+  if (!shown.length) {
+    grid.replaceChildren(emptyState("Nichts gefunden", "Kein gesehener Titel passt zu diesem Filter.",
+      el("button", { type: "button", class: "btn btn-ghost", text: "Alle zeigen", onclick: () => setSeenFilter("all") })));
+    return;
+  }
+  grid.replaceChildren(...shown.map((s) => {
+    const c = cards.get(s.key);
+    return c && c.entry === s ? c.card : seenCard(s);
+  }));
+}
+
+export function setSeenFilter(type) {
+  state.seenFilter = type;
+  renderSeen();
+}
+
+/** After a save/remove: refresh page, stats and the affected runtime. */
+export function seenUpdated(entry) {
+  if (entry) cards.delete(entry.key);
+  if (!$("seen-view").hidden) renderSeen();
+  if (entry) loadRuntimes([entry]);
+  hooks.seenChanged();
+}
+
+hooks.renderSeen = renderSeen;
