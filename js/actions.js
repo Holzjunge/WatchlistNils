@@ -8,7 +8,7 @@ export function handleError(err, context) {
   if (err?.status === 401) {
     clearSession();
     state.settings = loadSettings();
-    hooks.showSetup("Deine Anmeldung ist abgelaufen oder der API-Schlüssel ist ungültig. Bitte melde dich neu an.");
+    hooks.showSetup("Deine Anmeldung ist abgelaufen oder der Lesezugriffstoken ist ungültig. Bitte melde dich neu an.");
     return;
   }
   const detail = err?.status ? err.message : "Keine Verbindung zu TMDB.";

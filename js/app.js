@@ -14,7 +14,7 @@ function showSetup(message, kind = "error") {
   $("app").hidden = true;
   $("setup").hidden = false;
   if ($("detail").open) $("detail").close();
-  $("api-key").value = state.settings.apiKey || "";
+  $("read-token").value = state.settings.readToken || "";
   const msg = $("setup-message");
   msg.hidden = !message;
   msg.textContent = message || "";
@@ -39,18 +39,18 @@ hooks.showSetup = showSetup;
 
 // ---------- Anmeldung ----------
 
-async function startLogin(apiKey) {
-  saveSettings({ apiKey });
+async function startLogin(readToken) {
+  saveSettings({ readToken, apiKey: null });
   state.settings = loadSettings();
   setLoginBusy(true, "Weiterleitung zu TMDB …");
-  const client = createClient({ apiKey });
+  const client = createClient({ readToken });
   try {
-    const token = await client.createRequestToken();
+    const token = await client.createRequestTokenV4(location.origin + location.pathname);
     try { sessionStorage.setItem(PENDING_KEY, token); } catch { /* egal */ }
-    location.href = client.authUrl(token, location.origin + location.pathname);
+    location.href = client.authUrlV4(token);
   } catch (err) {
     const msg = err?.status === 401
-      ? "Dieser API-Schlüssel wird von TMDB nicht akzeptiert. Prüfe, ob du den „API-Schlüssel“ (v3) kopiert hast."
+      ? "Dieser Token wird von TMDB nicht akzeptiert. Prüfe, ob du den langen „API-Lesezugriffstoken“ kopiert hast."
       : "TMDB ist gerade nicht erreichbar. Versuche es gleich noch einmal.";
     showSetup(msg);
   }
@@ -59,16 +59,18 @@ async function startLogin(apiKey) {
 async function finishLogin(token) {
   showSetup("Anmeldung wird abgeschlossen …", "info");
   setLoginBusy(true, "Anmeldung läuft …");
-  const client = createClient({ apiKey: state.settings.apiKey });
+  const { readToken } = state.settings;
+  const client = createClient({ readToken });
   try {
-    const sessionId = await client.createSession(token);
-    const accountId = await createClient({ apiKey: state.settings.apiKey, sessionId }).getAccountId();
-    saveSettings({ sessionId, accountId });
+    const { accessToken, accountObjectId } = await client.createAccessToken(token);
+    const sessionId = await client.convertToSession(accessToken);
+    const accountId = await createClient({ readToken, sessionId }).getAccountId();
+    saveSettings({ accessToken, accountObjectId, sessionId, accountId, detailsListId: null });
     state.settings = loadSettings();
     return true;
   } catch (err) {
-    showSetup(err?.status === 401
-      ? "Die Anmeldung ist abgelaufen oder der API-Schlüssel ist ungültig. Bitte versuche es noch einmal."
+    showSetup(err?.status === 401 || err?.status === 403
+      ? "Die Anmeldung wurde nicht freigegeben oder ist abgelaufen. Bitte versuche es noch einmal."
       : "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuche es noch einmal.");
     return false;
   }
@@ -79,8 +81,8 @@ async function finishLogin(token) {
 function bindEvents() {
   $("setup-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const key = $("api-key").value.trim();
-    if (!key) { $("api-key").focus(); return; }
+    const key = $("read-token").value.trim();
+    if (!key) { $("read-token").focus(); return; }
     startLogin(key);
   });
 
@@ -138,32 +140,20 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
-  const params = new URLSearchParams(location.search);
-  const token = params.get("request_token");
-  const cleanUrl = () => history.replaceState(null, "", location.pathname);
+  // TMDB leitet ohne verlässliche Parameter zurück: weitermachen nur mit dem hier gemerkten Token.
+  if (location.search) history.replaceState(null, "", location.pathname);
+  let pending = null;
+  try { pending = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
 
-  if (params.get("denied") === "true") {
-    cleanUrl();
-    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
-    showSetup("Du hast die Anmeldung bei TMDB abgelehnt. Ohne Freigabe kann die Seite deine Liste nicht lesen.");
-    return;
-  }
-  if (token && params.get("approved") === "true") {
-    cleanUrl();
-    let pending = null;
-    try { pending = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
-    // Nur eine Anmeldung abschließen, die auf diesem Gerät gestartet wurde (Schutz vor untergeschobenen Links).
-    if (!pending || pending !== token) {
-      showSetup("Diese Anmeldung wurde nicht hier gestartet. Bitte melde dich über den Button neu an.");
-      return;
-    }
-    if (!state.settings.apiKey) { showSetup("Bitte gib zuerst deinen API-Schlüssel ein."); return; }
-    if (!(await finishLogin(token))) return;
+  if (pending) {
+    if (!state.settings.readToken) { showSetup("Bitte gib zuerst deinen API-Lesezugriffstoken ein."); return; }
+    if (!(await finishLogin(pending))) return;
   }
 
-  const { apiKey, sessionId, accountId } = state.settings;
-  if (!apiKey || !sessionId || accountId == null) { showSetup(); return; }
-  state.client = createClient({ apiKey, sessionId });
+  const { readToken, accessToken, sessionId, accountId, accountObjectId } = state.settings;
+  if (state.settings.legacy) { showSetup("Einmal neu anmelden – TMDB braucht jetzt den Lesezugriffstoken."); return; }
+  if (!readToken || !accessToken || !sessionId || accountId == null || !accountObjectId) { showSetup(); return; }
+  state.client = createClient({ readToken, accessToken, sessionId });
   showApp();
 }
 

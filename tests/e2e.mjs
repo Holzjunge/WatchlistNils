@@ -44,6 +44,7 @@ const PAGE_URL = ORIGIN + BASE_PATH;
 
 // ---------- TMDB-Mock ----------
 const TOKEN = "tok_e2e_123";
+const READ_TOKEN = "READ123";
 const movieDune = { id: 100, title: "Dune: Part Two", release_date: "2024-02-27", poster_path: "/dune.jpg", vote_average: 8.2, overview: "Paul Atreides zieht in den Krieg." };
 const tvPlain = { id: 200, name: "<b>Fette</b> Serie", first_air_date: "2019-05-01", poster_path: null, vote_average: 0, overview: "" };
 const searchHit = { id: 300, media_type: "movie", title: "Dune", release_date: "1984-12-14", poster_path: "/dune84.jpg", vote_average: 6.3, overview: "Die Wüste lebt." };
@@ -62,22 +63,35 @@ async function mockNetwork(context) {
     if (u.origin === ORIGIN) return route.continue();
     if (u.hostname === "fonts.googleapis.com" || u.hostname === "fonts.gstatic.com") return route.abort();
     if (u.hostname === "image.tmdb.org") return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
-    if (u.hostname === "www.themoviedb.org" && u.pathname.startsWith("/authenticate/")) {
-      // Freigabe simulieren: TMDB schickt den Nutzer mit approved=true zurück.
-      const back = new URL(u.searchParams.get("redirect_to"));
-      back.searchParams.set("request_token", u.pathname.split("/").pop());
-      back.searchParams.set("approved", "true");
-      return route.fulfill({ status: 302, headers: { location: back.toString() } });
+    if (u.hostname === "www.themoviedb.org" && u.pathname === "/auth/access") {
+      // Freigabe simulieren: TMDB schickt den Nutzer ohne verlässliche Parameter auf die Seite zurück.
+      if (u.searchParams.get("request_token") !== TOKEN) fail("Falscher request_token bei der Freigabe");
+      return route.fulfill({ status: 302, headers: { location: PAGE_URL } });
     }
     if (u.hostname !== "api.themoviedb.org") {
       fail(`Unerwartete externe Anfrage: ${u.href}`);
       return route.abort();
     }
+    const bearer = route.request().headers()["authorization"];
+    if (u.searchParams.has("api_key")) fail("api_key darf nicht gesendet werden");
+    if (u.pathname.startsWith("/4/")) {
+      const b4 = JSON.parse(route.request().postData() || "{}");
+      if (u.pathname === "/4/auth/request_token" && method === "POST") {
+        if (bearer !== `Bearer ${READ_TOKEN}`) return json(route, 401, { status_message: "Invalid token" });
+        return b4.redirect_to === PAGE_URL ? json(route, 200, { success: true, request_token: TOKEN }) : json(route, 422, { status_message: "bad redirect" });
+      }
+      if (u.pathname === "/4/auth/access_token" && method === "POST") {
+        return b4.request_token === TOKEN
+          ? json(route, 200, { success: true, access_token: "acc_1", account_id: "obj_42" })
+          : json(route, 401, { status_message: "Invalid token" });
+      }
+      return json(route, 404, { status_message: `ungemockt: ${u.pathname}` });
+    }
+    if (bearer !== `Bearer ${READ_TOKEN}`) fail(`Falscher Authorization-Header: ${bearer}`);
     const p = u.pathname.replace(/^\/3/, "");
-    if (p === "/authentication/token/new") return json(route, 200, { success: true, request_token: TOKEN });
-    if (p === "/authentication/session/new" && method === "POST") {
+    if (p === "/authentication/session/convert/4" && method === "POST") {
       const b = JSON.parse(route.request().postData() || "{}");
-      return b.request_token === TOKEN ? json(route, 200, { success: true, session_id: "sess_1" }) : json(route, 401, { status_message: "Invalid token" });
+      return b.access_token === "acc_1" ? json(route, 200, { success: true, session_id: "sess_1" }) : json(route, 401, { status_message: "Invalid token" });
     }
     if (p === "/account") return json(route, 200, { id: 42 });
     let m;
@@ -134,13 +148,13 @@ try {
   await page.goto(PAGE_URL);
   await page.waitForSelector("#setup:not([hidden])");
   check("Einrichtung wird angezeigt", await page.locator("#app").isHidden());
-  await page.fill("#api-key", "KEY123");
+  await page.fill("#read-token", READ_TOKEN);
   await page.click("#login-btn");
 
   // 2. Login-Rückkehr (Weiterleitung auf TMDB wird auf die Seite zurückgebogen)
   await page.waitForSelector("#app:not([hidden])");
   const settings = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
-  check("Anmeldung gespeichert (Schlüssel, Session, Konto)", settings.apiKey === "KEY123" && settings.sessionId === "sess_1" && settings.accountId === 42, JSON.stringify(settings));
+  check("Anmeldung gespeichert (Token, Access-Token, Session, Konto)", settings.readToken === READ_TOKEN && settings.accessToken === "acc_1" && settings.accountObjectId === "obj_42" && settings.sessionId === "sess_1" && settings.accountId === 42, JSON.stringify(settings));
   check("URL nach Login bereinigt", !page.url().includes("request_token") && page.url().startsWith(PAGE_URL));
 
   // 3. Dashboard
@@ -220,7 +234,13 @@ try {
   check("401 führt zur Einrichtung", await page.locator("#app").isHidden());
   check("Meldung zur abgelaufenen Anmeldung", (await page.textContent("#setup-message")).includes("abgelaufen"));
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
-  check("Session gelöscht, API-Schlüssel bleibt", after.sessionId === null && after.apiKey === "KEY123");
+  check("Session gelöscht, Lesezugriffstoken bleibt", after.sessionId === null && after.accessToken === null && after.readToken === READ_TOKEN);
+
+  // 8. Altes v3-Setup (nur API-Schlüssel) → Hinweis zum neuen Anmelden
+  await page.evaluate(() => localStorage.setItem("watchlist.settings", JSON.stringify({ apiKey: "OLD", sessionId: "s", accountId: 1 })));
+  await page.goto(PAGE_URL);
+  await page.waitForSelector("#setup:not([hidden])");
+  check("Legacy-apiKey zeigt Hinweis zum Neuanmelden", (await page.textContent("#setup-message")).includes("Einmal neu anmelden") && await page.locator("#app").isHidden());
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

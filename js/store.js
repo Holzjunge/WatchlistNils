@@ -12,20 +12,26 @@ function read() {
 export function loadSettings() {
   const s = read();
   return {
-    apiKey: s.apiKey ?? null,
+    readToken: s.readToken ?? null,
+    accessToken: s.accessToken ?? null,
     sessionId: s.sessionId ?? null,
     accountId: s.accountId ?? null,
+    accountObjectId: s.accountObjectId ?? null,
+    detailsListId: s.detailsListId ?? null,
+    // Altes v3-Setup (nur API-Schlüssel): braucht einmal die neue Anmeldung.
+    legacy: !s.readToken && !!s.apiKey,
   };
 }
 
 export function saveSettings(partial) {
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...loadSettings(), ...partial }));
+    const { legacy, ...current } = loadSettings();
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...current, ...partial }));
   } catch {
     /* Speicher nicht verfügbar */
   }
 }
 
 export function clearSession() {
-  saveSettings({ sessionId: null, accountId: null });
+  saveSettings({ accessToken: null, sessionId: null, accountId: null, accountObjectId: null, detailsListId: null });
 }

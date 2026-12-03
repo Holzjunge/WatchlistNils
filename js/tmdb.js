@@ -1,4 +1,5 @@
-const BASE = "https://api.themoviedb.org/3";
+const BASE_V3 = "https://api.themoviedb.org/3";
+const BASE_V4 = "https://api.themoviedb.org/4";
 const LANGUAGE = "de-DE";
 
 export class TmdbError extends Error {
@@ -9,16 +10,19 @@ export class TmdbError extends Error {
   }
 }
 
-export function createClient({ apiKey, sessionId, fetchFn = (...a) => fetch(...a) }) {
-  async function request(method, path, { params = {}, body, session = false } = {}) {
-    const url = new URL(BASE + path);
-    url.searchParams.set("api_key", apiKey);
-    url.searchParams.set("language", LANGUAGE);
+const DETAILS_LIST_NAME = "Watchlist-App: Gesehen-Details";
+
+export function createClient({ readToken, accessToken, sessionId, fetchFn = (...a) => fetch(...a) }) {
+  // v3: Bearer readToken, language + session_id. v4: Bearer readToken (Auth) oder accessToken (Listen).
+  async function request(method, path, { params = {}, body, session = false, v4 = false, token } = {}) {
+    const url = new URL((v4 ? BASE_V4 : BASE_V3) + path);
+    if (!v4) url.searchParams.set("language", LANGUAGE);
     if (session && sessionId) url.searchParams.set("session_id", sessionId);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
-    const opts = { method };
+    const headers = { Authorization: `Bearer ${token || readToken}` };
+    const opts = { method, headers };
     if (body !== undefined) {
-      opts.headers = { "Content-Type": "application/json;charset=utf-8" };
+      headers["Content-Type"] = "application/json;charset=utf-8";
       opts.body = JSON.stringify(body);
     }
     const res = await fetchFn(url.toString(), opts);
@@ -46,15 +50,30 @@ export function createClient({ apiKey, sessionId, fetchFn = (...a) => fetch(...a
     return items;
   }
 
+  async function bothTypes(kind, accountId) {
+    const [movies, tv] = await Promise.all([
+      getAllPages(`/account/${accountId}/${kind}/movies`, "movie"),
+      getAllPages(`/account/${accountId}/${kind}/tv`, "tv"),
+    ]);
+    return [...movies, ...tv];
+  }
+
+  const listRequest = (method, path, opts = {}) => request(method, path, { v4: true, token: accessToken, ...opts });
+
   return {
-    async createRequestToken() {
-      return (await request("GET", "/authentication/token/new")).request_token;
+    async createRequestTokenV4(redirectTo) {
+      const data = await request("POST", "/auth/request_token", { v4: true, body: { redirect_to: redirectTo } });
+      return data.request_token;
     },
-    authUrl(token, redirectTo) {
-      return `https://www.themoviedb.org/authenticate/${token}?redirect_to=${encodeURIComponent(redirectTo)}`;
+    authUrlV4(token) {
+      return `https://www.themoviedb.org/auth/access?request_token=${encodeURIComponent(token)}`;
     },
-    async createSession(token) {
-      const data = await request("POST", "/authentication/session/new", { body: { request_token: token } });
+    async createAccessToken(token) {
+      const data = await request("POST", "/auth/access_token", { v4: true, body: { request_token: token } });
+      return { accessToken: data.access_token, accountObjectId: data.account_id };
+    },
+    async convertToSession(accessTok) {
+      const data = await request("POST", "/authentication/session/convert/4", { body: { access_token: accessTok } });
       return data.session_id;
     },
     async getAccountId() {
@@ -64,18 +83,74 @@ export function createClient({ apiKey, sessionId, fetchFn = (...a) => fetch(...a
       const data = await request("GET", "/search/multi", { params: { query, include_adult: false } });
       return data.results || [];
     },
-    async getWatchlist(accountId) {
-      const [movies, tv] = await Promise.all([
-        getAllPages(`/account/${accountId}/watchlist/movies`, "movie"),
-        getAllPages(`/account/${accountId}/watchlist/tv`, "tv"),
-      ]);
-      return [...movies, ...tv];
+    getWatchlist(accountId) {
+      return bothTypes("watchlist", accountId);
     },
     async setWatchlist(accountId, mediaType, id, onList) {
       await request("POST", `/account/${accountId}/watchlist`, {
         session: true,
         body: { media_type: mediaType, media_id: id, watchlist: onList },
       });
+    },
+    getRated(accountId) {
+      return bothTypes("rated", accountId);
+    },
+    async rate(mediaType, id, value) {
+      await request("POST", `/${mediaType}/${id}/rating`, { session: true, body: { value } });
+    },
+    async deleteRating(mediaType, id) {
+      await request("DELETE", `/${mediaType}/${id}/rating`, { session: true, body: {} });
+    },
+    async findOrCreateDetailsList(accountObjectId) {
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const data = await listRequest("GET", `/account/${accountObjectId}/lists`, { params: { page } });
+        totalPages = data.total_pages || 1;
+        const hit = (data.results || []).find((l) => l.name === DETAILS_LIST_NAME);
+        if (hit) return hit.id;
+        page++;
+      } while (page <= totalPages);
+      const created = await listRequest("POST", "/list", {
+        body: { name: DETAILS_LIST_NAME, iso_639_1: "de", public: false },
+      });
+      return created.id;
+    },
+    async getListComments(listId) {
+      const comments = {};
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const data = await listRequest("GET", `/list/${listId}`, { params: { page } });
+        totalPages = data.total_pages || 1;
+        for (const [k, v] of Object.entries(data.comments || {})) if (v != null) comments[k] = v;
+        page++;
+      } while (page <= totalPages);
+      return comments;
+    },
+    async setListItem(listId, mediaType, id, comment) {
+      try {
+        await listRequest("POST", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } });
+      } catch (err) {
+        // Bereits vorhanden ist kein Fehler; ungültige Anmeldung aber schon.
+        if (!(err instanceof TmdbError) || err.status === 401) throw err;
+      }
+      await listRequest("PUT", `/list/${listId}/items`, {
+        body: { items: [{ media_type: mediaType, media_id: id, comment }] },
+      });
+    },
+    async removeListItem(listId, mediaType, id) {
+      await listRequest("DELETE", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } });
+    },
+    getSeason(tvId, n) {
+      return request("GET", `/tv/${tvId}/season/${n}`);
+    },
+    async getRecommendations(mediaType, id) {
+      const data = await request("GET", `/${mediaType}/${id}/recommendations`, { params: { page: 1 } });
+      return (data.results || []).map((r) => ({ ...r, media_type: mediaType }));
+    },
+    async getTrending() {
+      return (await request("GET", "/trending/all/week")).results || [];
     },
     getDetails(mediaType, id) {
       return request("GET", `/${mediaType}/${id}`, {

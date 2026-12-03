@@ -14,14 +14,15 @@ function fakeFetch(handler) {
   return fn;
 }
 
-test("search hängt api_key und language an", async () => {
+test("search nutzt Bearer-Header, kein api_key, language", async () => {
   const f = fakeFetch(() => ({ body: { results: [{ id: 1, media_type: "movie" }] } }));
-  const c = createClient({ apiKey: "KEY", fetchFn: f });
+  const c = createClient({ readToken: "RT", fetchFn: f });
   const res = await c.search("Matrix");
   assert.deepEqual(res, [{ id: 1, media_type: "movie" }]);
   const u = f.calls[0].url;
   assert.equal(u.origin + u.pathname, "https://api.themoviedb.org/3/search/multi");
-  assert.equal(u.searchParams.get("api_key"), "KEY");
+  assert.equal(u.searchParams.get("api_key"), null);
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer RT");
   assert.equal(u.searchParams.get("language"), "de-DE");
   assert.equal(u.searchParams.get("query"), "Matrix");
   assert.equal(u.searchParams.get("include_adult"), "false");
@@ -33,7 +34,7 @@ test("getWatchlist lädt alle Seiten", async () => {
     const kind = u.pathname.endsWith("/movies") ? "m" : "t";
     return { body: { total_pages: 2, results: [{ id: `${kind}${page}` }] } };
   });
-  const c = createClient({ apiKey: "KEY", sessionId: "SID", fetchFn: f });
+  const c = createClient({ readToken: "RT", sessionId: "SID", fetchFn: f });
   const items = await c.getWatchlist(42);
   assert.equal(f.calls.length, 4);
   assert.equal(f.calls[0].url.searchParams.get("session_id"), "SID");
@@ -45,20 +46,21 @@ test("getWatchlist lädt alle Seiten", async () => {
 
 test("setWatchlist sendet POST-Body {media_type, media_id, watchlist}", async () => {
   const f = fakeFetch(() => ({ body: { success: true } }));
-  const c = createClient({ apiKey: "KEY", sessionId: "SID", fetchFn: f });
+  const c = createClient({ readToken: "RT", sessionId: "SID", fetchFn: f });
   await c.setWatchlist(42, "movie", 603, true);
   const { url, opts } = f.calls[0];
   assert.equal(url.pathname, "/3/account/42/watchlist");
   assert.equal(opts.method, "POST");
   assert.equal(opts.headers["Content-Type"], "application/json;charset=utf-8");
-  assert.equal(url.searchParams.get("api_key"), "KEY");
+  assert.equal(url.searchParams.get("api_key"), null);
+  assert.equal(opts.headers.Authorization, "Bearer RT");
   assert.equal(url.searchParams.get("session_id"), "SID");
   assert.deepEqual(JSON.parse(opts.body), { media_type: "movie", media_id: 603, watchlist: true });
 });
 
 test("request wirft TmdbError mit status", async () => {
   const f = fakeFetch(() => ({ status: 401, body: { status_message: "Invalid API key" } }));
-  const c = createClient({ apiKey: "bad", fetchFn: f });
+  const c = createClient({ readToken: "bad", fetchFn: f });
   await assert.rejects(c.getAccountId(), (err) => {
     assert.ok(err instanceof TmdbError);
     assert.equal(err.status, 401);
@@ -68,7 +70,7 @@ test("request wirft TmdbError mit status", async () => {
 
 test("getDetails fragt Videos auch in Englisch an (Fallback-Trailer)", async () => {
   const f = fakeFetch(() => ({ body: { id: 1 } }));
-  const c = createClient({ apiKey: "KEY", fetchFn: f });
+  const c = createClient({ readToken: "RT", fetchFn: f });
   await c.getDetails("movie", 603);
   const u = f.calls[0].url;
   assert.equal(u.searchParams.get("language"), "de-DE");
@@ -76,21 +78,144 @@ test("getDetails fragt Videos auch in Englisch an (Fallback-Trailer)", async () 
   assert.ok(u.search.includes("include_video_language=de%2Cen%2Cnull"));
 });
 
-test("Auth-Flow und Details", async () => {
+test("v4-Auth: request_token, access_token, convertToSession", async () => {
   const f = fakeFetch((u) => {
-    if (u.pathname.endsWith("/token/new")) return { body: { request_token: "T" } };
-    if (u.pathname.endsWith("/session/new")) return { body: { session_id: "S" } };
-    if (u.pathname.endsWith("/account")) return { body: { id: 7 } };
-    return { body: { id: 1 } };
+    if (u.pathname === "/4/auth/request_token") return { status: 201, body: { request_token: "T" } };
+    if (u.pathname === "/4/auth/access_token") return { body: { access_token: "AT", account_id: "obj1" } };
+    if (u.pathname === "/3/authentication/session/convert/4") return { body: { session_id: "S" } };
+    return { body: {} };
   });
-  const c = createClient({ apiKey: "KEY", fetchFn: f });
-  assert.equal(await c.createRequestToken(), "T");
-  assert.equal(c.authUrl("T", "http://x/y"), "https://www.themoviedb.org/authenticate/T?redirect_to=http%3A%2F%2Fx%2Fy");
-  assert.equal(await c.createSession("T"), "S");
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  assert.equal(await c.createRequestTokenV4("http://x/y"), "T");
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { redirect_to: "http://x/y" });
+  assert.equal(f.calls[0].opts.method, "POST");
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer RT");
+  assert.equal(c.authUrlV4("T"), "https://www.themoviedb.org/auth/access?request_token=T");
+  assert.deepEqual(await c.createAccessToken("T"), { accessToken: "AT", accountObjectId: "obj1" });
   assert.deepEqual(JSON.parse(f.calls[1].opts.body), { request_token: "T" });
+  assert.equal(await c.convertToSession("AT"), "S");
+  assert.deepEqual(JSON.parse(f.calls[2].opts.body), { access_token: "AT" });
+  assert.equal(f.calls[2].opts.headers.Authorization, "Bearer RT");
+});
+
+test("getAccountId und getDetails", async () => {
+  const f = fakeFetch((u) => (u.pathname.endsWith("/account") ? { body: { id: 7 } } : { body: { id: 1 } }));
+  const c = createClient({ readToken: "RT", sessionId: "SID", fetchFn: f });
   assert.equal(await c.getAccountId(), 7);
+  assert.equal(f.calls[0].url.searchParams.get("session_id"), "SID");
   await c.getDetails("tv", 5);
   const u = f.calls.at(-1).url;
   assert.equal(u.pathname, "/3/tv/5");
   assert.equal(u.searchParams.get("append_to_response"), "watch/providers,videos");
+});
+
+test("getRated lädt alle Seiten mit rating und media_type", async () => {
+  const f = fakeFetch((u) => {
+    const page = Number(u.searchParams.get("page"));
+    const kind = u.pathname.endsWith("/movies") ? "m" : "t";
+    return { body: { total_pages: 2, results: [{ id: `${kind}${page}`, rating: 8 }] } };
+  });
+  const c = createClient({ readToken: "RT", sessionId: "SID", fetchFn: f });
+  const items = await c.getRated(42);
+  assert.equal(f.calls.length, 4);
+  assert.ok(f.calls.every((x) => /^\/3\/account\/42\/rated\/(movies|tv)$/.test(x.url.pathname)));
+  assert.equal(f.calls[0].url.searchParams.get("sort_by"), "created_at.desc");
+  assert.equal(f.calls[0].url.searchParams.get("session_id"), "SID");
+  assert.deepEqual(items.map((i) => [i.id, i.media_type, i.rating]).sort(), [
+    ["m1", "movie", 8], ["m2", "movie", 8], ["t1", "tv", 8], ["t2", "tv", 8],
+  ]);
+});
+
+test("rate und deleteRating", async () => {
+  const f = fakeFetch(() => ({ status: 201, body: { success: true } }));
+  const c = createClient({ readToken: "RT", sessionId: "SID", fetchFn: f });
+  await c.rate("movie", 603, 7.5);
+  assert.equal(f.calls[0].url.pathname, "/3/movie/603/rating");
+  assert.equal(f.calls[0].opts.method, "POST");
+  assert.equal(f.calls[0].url.searchParams.get("session_id"), "SID");
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { value: 7.5 });
+  await c.deleteRating("tv", 5);
+  assert.equal(f.calls[1].url.pathname, "/3/tv/5/rating");
+  assert.equal(f.calls[1].opts.method, "DELETE");
+  assert.equal(f.calls[1].opts.headers["Content-Type"], "application/json;charset=utf-8");
+});
+
+const LIST_NAME = "Watchlist-App: Gesehen-Details";
+
+test("findOrCreateDetailsList findet vorhandene Liste auf Seite 2", async () => {
+  const f = fakeFetch((u) => {
+    const page = Number(u.searchParams.get("page"));
+    return { body: { total_pages: 2, results: page === 1 ? [{ id: 1, name: "Andere" }] : [{ id: 99, name: LIST_NAME }] } };
+  });
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.equal(await c.findOrCreateDetailsList("obj1"), 99);
+  assert.equal(f.calls[0].url.pathname, "/4/account/obj1/lists");
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer AT");
+  assert.equal(f.calls.length, 2);
+});
+
+test("findOrCreateDetailsList legt private Liste an", async () => {
+  const f = fakeFetch((u, o) => (o.method === "POST" ? { status: 201, body: { id: 55, success: true } } : { body: { total_pages: 1, results: [] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.equal(await c.findOrCreateDetailsList("obj1"), 55);
+  const post = f.calls.at(-1);
+  assert.equal(post.url.pathname, "/4/list");
+  assert.equal(post.opts.headers.Authorization, "Bearer AT");
+  assert.deepEqual(JSON.parse(post.opts.body), { name: LIST_NAME, iso_639_1: "de", public: false });
+});
+
+test("getListComments sammelt Kommentare über 2 Seiten und lässt null weg", async () => {
+  const f = fakeFetch((u) => {
+    const page = Number(u.searchParams.get("page"));
+    return { body: { total_pages: 2, comments: page === 1 ? { "movie:603": "Top", "tv:1": null } : { "tv:1100": "Gut" } } };
+  });
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.deepEqual(await c.getListComments(9), { "movie:603": "Top", "tv:1100": "Gut" });
+  assert.equal(f.calls[0].url.pathname, "/4/list/9");
+});
+
+test("setListItem sendet POST dann PUT mit Kommentar", async () => {
+  const f = fakeFetch(() => ({ status: 201, body: { success: true } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await c.setListItem(9, "movie", 603, "{\"a\":1}");
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[0].opts.method, "POST");
+  assert.equal(f.calls[0].url.pathname, "/4/list/9/items");
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { items: [{ media_type: "movie", media_id: 603 }] });
+  assert.equal(f.calls[1].opts.method, "PUT");
+  assert.deepEqual(JSON.parse(f.calls[1].opts.body), { items: [{ media_type: "movie", media_id: 603, comment: "{\"a\":1}" }] });
+});
+
+test("setListItem toleriert POST-Fehler (bereits vorhanden), nicht aber PUT-Fehler", async () => {
+  const f = fakeFetch((u, o) => (o.method === "POST" ? { status: 500, body: { status_message: "exists" } } : { body: { success: true } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await c.setListItem(9, "tv", 1, "x");
+  assert.equal(f.calls[1].opts.method, "PUT");
+  const g = fakeFetch((u, o) => (o.method === "PUT" ? { status: 500, body: {} } : { body: {} }));
+  const c2 = createClient({ readToken: "RT", accessToken: "AT", fetchFn: g });
+  await assert.rejects(c2.setListItem(9, "tv", 1, "x"), TmdbError);
+});
+
+test("removeListItem sendet DELETE mit Body", async () => {
+  const f = fakeFetch(() => ({ body: { success: true } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await c.removeListItem(9, "movie", 603);
+  const { url, opts } = f.calls[0];
+  assert.equal(url.pathname, "/4/list/9/items");
+  assert.equal(opts.method, "DELETE");
+  assert.equal(opts.headers["Content-Type"], "application/json;charset=utf-8");
+  assert.equal(opts.headers.Authorization, "Bearer AT");
+  assert.deepEqual(JSON.parse(opts.body), { items: [{ media_type: "movie", media_id: 603 }] });
+});
+
+test("getSeason, getRecommendations, getTrending", async () => {
+  const f = fakeFetch((u) => (u.pathname.includes("/season/") ? { body: { episodes: [] } } : { body: { results: [{ id: 1 }] } }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  assert.deepEqual(await c.getSeason(5, 2), { episodes: [] });
+  assert.equal(f.calls[0].url.pathname, "/3/tv/5/season/2");
+  assert.deepEqual(await c.getRecommendations("movie", 603), [{ id: 1, media_type: "movie" }]);
+  assert.equal(f.calls[1].url.pathname, "/3/movie/603/recommendations");
+  assert.equal(f.calls[1].url.searchParams.get("page"), "1");
+  assert.deepEqual(await c.getTrending(), [{ id: 1 }]);
+  assert.equal(f.calls[2].url.pathname, "/3/trending/all/week");
 });

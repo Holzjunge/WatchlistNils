@@ -21,14 +21,14 @@
     <p id="setup-message" class="notice" role="alert" hidden></p>
     <form id="setup-form" class="setup-card">
       <ol class="steps">
-        <li>Lege kostenlos ein Konto bei TMDB an und hole dir dort einen API-Schlüssel (v3):
+        <li>Lege kostenlos ein Konto bei TMDB an und hole dir dort den „API-Lesezugriffstoken“ (der lange Token, nicht der kurze API-Schlüssel):
           <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a></li>
-        <li>Füge den Schlüssel hier ein. Er bleibt nur auf diesem Gerät gespeichert.</li>
+        <li>Füge den Token hier ein. Er bleibt nur auf diesem Gerät gespeichert.</li>
         <li>Melde dich mit TMDB an. Deine Liste liegt in deinem TMDB-Konto und ist so auf allen Geräten gleich.</li>
       </ol>
-      <label for="api-key" class="field-label">API-Schlüssel</label>
-      <input id="api-key" name="apiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-             placeholder="z. B. 3f9a…" required>
+      <label for="read-token" class="field-label">API-Lesezugriffstoken</label>
+      <input id="read-token" name="readToken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="z. B. eyJhbGciOi…" required>
       <button id="login-btn" type="submit" class="btn btn-primary">Mit TMDB anmelden</button>
     </form>
   </main>
