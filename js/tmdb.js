@@ -79,7 +79,7 @@ export function createClient({ apiKey, sessionId, fetchFn = (...a) => fetch(...a
     },
     getDetails(mediaType, id) {
       return request("GET", `/${mediaType}/${id}`, {
-        params: { append_to_response: "watch/providers,videos" },
+        params: { append_to_response: "watch/providers,videos", include_video_language: "de,en,null" },
       });
     },
   };

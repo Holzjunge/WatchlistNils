@@ -66,6 +66,16 @@ test("request wirft TmdbError mit status", async () => {
   });
 });
 
+test("getDetails fragt Videos auch in Englisch an (Fallback-Trailer)", async () => {
+  const f = fakeFetch(() => ({ body: { id: 1 } }));
+  const c = createClient({ apiKey: "KEY", fetchFn: f });
+  await c.getDetails("movie", 603);
+  const u = f.calls[0].url;
+  assert.equal(u.searchParams.get("language"), "de-DE");
+  assert.equal(u.searchParams.get("include_video_language"), "de,en,null");
+  assert.ok(u.search.includes("include_video_language=de%2Cen%2Cnull"));
+});
+
 test("Auth-Flow und Details", async () => {
   const f = fakeFetch((u) => {
     if (u.pathname.endsWith("/token/new")) return { body: { request_token: "T" } };
