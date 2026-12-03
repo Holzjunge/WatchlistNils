@@ -40,6 +40,7 @@ export async function loadSeen() {
     state.seenFailed = true;
     renderSeen();
     syncDetailToggle();
+    hooks.seenChanged();
     handleError(err, "Gesehen laden");
     return;
   }
