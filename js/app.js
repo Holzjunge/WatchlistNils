@@ -12,6 +12,8 @@ import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { setSuggestFilter } from "./views/suggest.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
+const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
+const PENDING_TTL = 15 * 60 * 1000;
 let searchTimer = null;
 
 function showSetup(message, kind = "error") {
@@ -54,6 +56,7 @@ async function startLogin(readToken) {
   try {
     const token = await client.createRequestTokenV4(location.origin + location.pathname);
     try { sessionStorage.setItem(PENDING_KEY, token); } catch { /* egal */ }
+    try { localStorage.setItem(PENDING_LOGIN_KEY, JSON.stringify({ token, at: Date.now() })); } catch { /* egal */ }
     location.href = client.authUrlV4(token);
   } catch (err) {
     const msg = err?.status === 401
@@ -160,6 +163,21 @@ function bindEvents() {
 
 // ---------- Start ----------
 
+/** Gemerkten Login-Token holen (sessionStorage zuerst, sonst nicht abgelaufener localStorage-Eintrag) und löschen. */
+function takePendingToken() {
+  let token = null;
+  try { token = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
+  try {
+    const raw = localStorage.getItem(PENDING_LOGIN_KEY);
+    localStorage.removeItem(PENDING_LOGIN_KEY);
+    if (!token && raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p.token === "string" && p.token && Date.now() - p.at < PENDING_TTL) token = p.token;
+    }
+  } catch { /* egal */ }
+  return token;
+}
+
 async function init() {
   bindEvents();
   // TMDB leitet ohne verlässliche Parameter zurück: weitermachen nur mit dem hier gemerkten Token.
@@ -167,10 +185,10 @@ async function init() {
   const q = new URLSearchParams(location.search);
   const hadQuery = q.has("request_token") || q.has("approved") || q.has("denied");
   if (location.search) history.replaceState(null, "", location.pathname);
-  let pending = null;
-  try { pending = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
+  const pending = takePendingToken();
+  const loggedIn = !!(state.settings.accessToken && state.settings.sessionId);
 
-  if (!pending && hadQuery && !state.settings.legacy) {
+  if (!pending && hadQuery && !state.settings.legacy && !loggedIn) {
     showSetup("Diese Anmeldung wurde nicht hier gestartet. Bitte melde dich über den Button neu an.");
     return;
   }

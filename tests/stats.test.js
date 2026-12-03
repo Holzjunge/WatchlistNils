@@ -58,8 +58,10 @@ test("seasonNumbersToCount: specials, unaired, limit", () => {
       { season_number: 5, air_date: null },
     ],
   };
-  assert.deepEqual(seasonNumbersToCount(show, null, TODAY), [1, 2, 3]);
+  // Staffel 5 ohne air_date zählt mit (Folgen-Filter in seasonMinutes entscheidet), Staffel 0 und Zukunft nicht.
+  assert.deepEqual(seasonNumbersToCount(show, null, TODAY), [1, 2, 3, 5]);
   assert.deepEqual(seasonNumbersToCount(show, 2, TODAY), [1, 2]);
+  assert.deepEqual(seasonNumbersToCount({ seasons: [{ season_number: 1, air_date: "" }, { season_number: 0, air_date: null }] }, null, TODAY), [1]);
   assert.deepEqual(seasonNumbersToCount({}, null, TODAY), []);
 });
 

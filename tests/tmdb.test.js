@@ -234,3 +234,42 @@ test("getSeason, getRecommendations, getTrending", async () => {
   assert.deepEqual(await c.getTrending(), [{ id: 1 }]);
   assert.equal(f.calls[2].url.pathname, "/3/trending/all/week");
 });
+
+function fakeFetch429(statuses, headers = {}) {
+  const calls = [];
+  const fn = async (url) => {
+    calls.push(url);
+    const status = statuses[Math.min(calls.length - 1, statuses.length - 1)];
+    return {
+      ok: status >= 200 && status < 300, status,
+      headers: { get: (k) => headers[k] ?? null },
+      json: async () => ({ results: [], status_message: "Rate limit" }),
+    };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test("429: ein Retry nach Retry-After (max. 5 s), dann Erfolg", async () => {
+  const f = fakeFetch429([429, 200], { "Retry-After": "2" });
+  const sleeps = [];
+  const c = createClient({ readToken: "RT", fetchFn: f, sleep: async (ms) => { sleeps.push(ms); } });
+  await c.search("x");
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(sleeps, [2000]);
+});
+
+test("429: Retry-After wird auf 5 s gedeckelt, ohne Header 1 s", async () => {
+  const sleeps = [];
+  const sleep = async (ms) => { sleeps.push(ms); };
+  await createClient({ readToken: "RT", fetchFn: fakeFetch429([429, 200], { "Retry-After": "60" }), sleep }).search("x");
+  await createClient({ readToken: "RT", fetchFn: fakeFetch429([429, 200]), sleep }).search("x");
+  assert.deepEqual(sleeps, [5000, 1000]);
+});
+
+test("429: zweite 429 wirft TmdbError", async () => {
+  const f = fakeFetch429([429]);
+  const c = createClient({ readToken: "RT", fetchFn: f, sleep: async () => {} });
+  await assert.rejects(() => c.search("x"), (e) => e instanceof TmdbError && e.status === 429);
+  assert.equal(f.calls.length, 2);
+});

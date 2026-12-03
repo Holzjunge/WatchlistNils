@@ -12,7 +12,6 @@ const SEASON_CACHE_KEY = "watchlist.seasonCache";
 const SEASON_TTL = 30 * 24 * 60 * 60 * 1000;
 const cards = new Map(); // key → Kachel der Gesehen-Seite
 let loadSeq = 0;
-let failedRuntimes = 0;
 
 // ---------- Laden ----------
 
@@ -29,8 +28,8 @@ export async function loadSeen() {
   state.seenLoaded = false;
   state.seenFailed = false;
   state.seenComments = {};
+  state.seenCommentsFailed = false;
   cards.clear();
-  failedRuntimes = 0;
   renderSeen();
   let rated;
   try {
@@ -45,6 +44,7 @@ export async function loadSeen() {
     return;
   }
   let comments = {};
+  let loadFailed = false;
   if (rated.length) {
     try {
       comments = await withDetailsList((id) => state.client.getListComments(id));
@@ -52,11 +52,13 @@ export async function loadSeen() {
       if (seq !== loadSeq) return;
       if (err?.status === 401) { handleError(err, "Gesehen laden"); return; }
       console.warn("Gesehen-Details", err);
+      loadFailed = true;
       toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
     }
   }
   if (seq !== loadSeq) return;
   state.seenComments = comments;
+  state.seenCommentsFailed = loadFailed;
   state.seen = rated.map((r) => seenFromRated(r, comments));
   state.seenLoaded = true;
   renderSeen();
@@ -88,7 +90,7 @@ async function seasonSum(show, n, day) {
   const season = await pooled(() => state.client.getSeason(show.id, n));
   const sum = seasonMinutes(season, day, episodeFallback(show));
   // Laufende Staffeln (noch nicht alle Folgen ausgestrahlt) nicht festschreiben.
-  const complete = (season?.episodes || []).every((ep) => ep.air_date && ep.air_date <= day);
+  const complete = (season?.episodes || []).length > 0 && season.episodes.every((ep) => ep.air_date && ep.air_date <= day);
   const value = { minutes: sum.minutes, episodes: sum.episodes, at: Date.now() };
   if (complete) writeSeasonCache(key, value);
   return value;
@@ -128,7 +130,6 @@ export async function loadRuntimes(entries) {
       }
       console.warn("Laufzeit", entry.key, err);
       state.seenRuntime.set(entry.key, { failed: true });
-      if (seq === loadSeq) failedRuntimes++;
     }
     if (seq !== loadSeq) return;
     updateSeenCard(entry);
@@ -153,10 +154,12 @@ function renderStats() {
   box.hidden = false;
   let pending = 0;
   let noRuntime = 0;
+  let failedRuntimes = 0;
   const entries = state.seen.map((s) => {
     const rt = state.seenRuntime.get(s.key);
     const current = rt && !rt.failed && rt.forSeasons === s.seasons;
     if (!rt || (!rt.failed && !current)) pending++;
+    if (rt?.failed) failedRuntimes++;
     if (current && rt.noRuntime) noRuntime++;
     return { mediaType: s.mediaType, count: s.count, minutes: current ? rt.minutes : 0, episodes: current ? rt.episodes : 0 };
   });

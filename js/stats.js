@@ -44,7 +44,7 @@ export function seasonNumbersToCount(show, seasons, today) {
     .filter(
       (s) =>
         s.season_number >= 1 &&
-        aired(s.air_date, today) &&
+        (!s.air_date || aired(s.air_date, today)) &&
         (seasons == null || s.season_number <= seasons)
     )
     .map((s) => s.season_number);

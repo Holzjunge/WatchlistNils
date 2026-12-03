@@ -12,7 +12,9 @@ export class TmdbError extends Error {
 
 const DETAILS_LIST_NAME = "Watchlist-App: Gesehen-Details";
 
-export function createClient({ readToken, accessToken, sessionId, fetchFn = (...a) => fetch(...a) }) {
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function createClient({ readToken, accessToken, sessionId, fetchFn = (...a) => fetch(...a), sleep = defaultSleep }) {
   // v3: Bearer readToken, language + session_id. v4: Bearer readToken (Auth) oder accessToken (Listen).
   async function request(method, path, { params = {}, body, session = false, v4 = false, token } = {}) {
     const url = new URL((v4 ? BASE_V4 : BASE_V3) + path);
@@ -25,7 +27,14 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       headers["Content-Type"] = "application/json;charset=utf-8";
       opts.body = JSON.stringify(body);
     }
-    const res = await fetchFn(url.toString(), opts);
+    let res = await fetchFn(url.toString(), opts);
+    if (res.status === 429) {
+      // Rate-Limit: einmal nach Retry-After (höchstens 5 s, sonst 1 s) erneut versuchen.
+      const header = res.headers?.get?.("Retry-After");
+      const secs = header ? Number(header) : NaN;
+      await sleep(Number.isFinite(secs) && secs >= 0 ? Math.min(secs, 5) * 1000 : 1000);
+      res = await fetchFn(url.toString(), opts);
+    }
     let data = null;
     try { data = await res.json(); } catch { /* leerer oder ungültiger Body */ }
     if (!res.ok) {

@@ -1,5 +1,6 @@
 // Gesehen-Dialog: Sterne (Pflicht), bei Serien „Bis Staffel …“, „Wie oft gesehen?“, Speichern/Entfernen.
 import { formatSeenComment } from "../stats.js";
+import { TmdbError } from "../tmdb.js";
 import { state, keyOf, onList, seenEntry } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, fetchDetails, withDetailsList, dropFromWatchlistLocal } from "../actions.js";
@@ -33,8 +34,9 @@ function setCount(n) {
   if (!current) return;
   current.count = Math.min(MAX_COUNT, Math.max(1, n));
   $("seen-count-value").textContent = `${current.count}×`;
-  $("seen-minus").disabled = current.count <= 1;
-  $("seen-plus").disabled = current.count >= MAX_COUNT;
+  const locked = state.seenCommentsFailed;
+  $("seen-minus").disabled = locked || current.count <= 1;
+  $("seen-plus").disabled = locked || current.count >= MAX_COUNT;
 }
 
 function fillSeasons(total, selected) {
@@ -61,6 +63,7 @@ export async function openSeenDialog(item) {
   $("seen-save").textContent = prev ? "Bewertung ändern" : "Speichern";
   $("seen-remove").hidden = !prev;
   setBusy(false);
+  $("seen-details-hint").hidden = !state.seenCommentsFailed;
   setRating(prev?.userRating ? Math.round(prev.userRating) : 0);
   setCount(prev?.count || 1);
   const isTv = item.mediaType === "tv";
@@ -68,7 +71,7 @@ export async function openSeenDialog(item) {
   if (isTv) {
     const known = state.details.get(keyOf(item))?.number_of_seasons;
     fillSeasons(known, prev?.seasons ?? null);
-    $("seen-seasons").disabled = !known;
+    $("seen-seasons").disabled = !known || state.seenCommentsFailed;
   }
   if (!$("seen-dialog").open) $("seen-dialog").showModal();
   (prev?.userRating ? stars()[Math.round(prev.userRating) - 1] : stars()[0]).focus();
@@ -83,7 +86,7 @@ export async function openSeenDialog(item) {
       if (err?.status === 401) { handleError(err, "Details laden"); return; }
       console.warn("Staffeln", err);
     }
-    $("seen-seasons").disabled = false;
+    $("seen-seasons").disabled = state.seenCommentsFailed;
   }
 }
 
@@ -118,10 +121,14 @@ async function save() {
   const comment = formatSeenComment({ seasons, count });
   let saved = { seasons, count };
   try {
-    if (comment) await withDetailsList((id) => state.client.setListItem(id, item.mediaType, item.id, comment));
+    // Konnten die Details nicht geladen werden, bleiben Staffeln/Anzahl auf dem Server unangetastet.
+    if (state.seenCommentsFailed) saved = { seasons: prev?.seasons ?? null, count: prev?.count ?? 1 };
+    else if (comment) await withDetailsList((id) => state.client.setListItem(id, item.mediaType, item.id, comment));
     else if (state.seenComments[key]) await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
-    if (comment) state.seenComments[key] = comment;
-    else delete state.seenComments[key];
+    if (!state.seenCommentsFailed) {
+      if (comment) state.seenComments[key] = comment;
+      else delete state.seenComments[key];
+    }
   } catch (err) {
     if (err?.status === 401) { setBusy(false); handleError(err, "Gesehen speichern"); return; }
     console.warn("Gesehen-Details", err);
@@ -166,15 +173,18 @@ async function remove() {
     handleError(err, "Aus Gesehen entfernen");
     return;
   }
-  if (state.seenComments[key]) {
-    try {
-      await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
-      delete state.seenComments[key];
-    } catch (err) {
-      if (err?.status === 401) { setBusy(false); handleError(err, "Aus Gesehen entfernen"); return; }
+  // Immer versuchen, den Listeneintrag zu löschen (auch wenn die Kommentare nicht geladen wurden).
+  try {
+    await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
+  } catch (err) {
+    if (err?.status === 401) { setBusy(false); handleError(err, "Aus Gesehen entfernen"); return; }
+    // „Nicht in der Liste“ (abgelehntes Element oder 404) ist in Ordnung.
+    if (!(err instanceof TmdbError && (err.status === 422 || err.status === 404))) {
       console.warn("Gesehen-Details entfernen", err);
+      toast("Bewertung entfernt, aber der Listeneintrag mit Staffeln und Anzahl konnte nicht gelöscht werden.", "error");
     }
   }
+  delete state.seenComments[key];
   state.seen = state.seen.filter((s) => s.key !== key);
   setBusy(false);
   closeAll(false);

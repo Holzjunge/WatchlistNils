@@ -379,7 +379,7 @@ try {
   const addBody = JSON.parse(addReq.postData());
   check("„+ Watchlist“ bei Vorschlag sendet POST", addBody.media_type === "movie" && addBody.media_id === 401 && addBody.watchlist === true, JSON.stringify(addBody));
   await page.waitForFunction(() => !document.querySelector("#suggest-foryou-grid")?.textContent.includes("Wüstenplanet Neu"));
-  check("Hinzugefügter Vorschlag verschwindet", (await page.locator("#suggest-grid .card", { hasText: "Wüstenplanet Neu" }).count()) === 0);
+  check("Hinzugefügter Vorschlag verschwindet", (await page.locator("#suggest-foryou-grid .card", { hasText: "Wüstenplanet Neu" }).count()) === 0);
 
   // 6e. Aus Gesehen entfernen
   await page.click('#tabs [data-view="seen"]');
@@ -418,6 +418,27 @@ try {
   await page.goto(PAGE_URL);
   await page.waitForSelector("#setup:not([hidden])");
   check("Legacy-apiKey zeigt Hinweis zum Neuanmelden", (await page.textContent("#setup-message")).includes("Einmal neu anmelden") && await page.locator("#app").isHidden());
+
+  // 9. Rückkehr in einem neuen Tab: sessionStorage leer, gemerkter Token in localStorage
+  await page.evaluate(({ token, readToken }) => {
+    localStorage.setItem("watchlist.settings", JSON.stringify({ readToken }));
+    localStorage.setItem("watchlist.pendingLogin", JSON.stringify({ token, at: Date.now() }));
+  }, { token: TOKEN, readToken: READ_TOKEN });
+  const tab = await context.newPage();
+  tab.on("pageerror", (e) => fail(`Seitenfehler (Tab): ${e.message}`));
+  tab.on("console", (m) => { if (m.type() === "error" && !/fonts\.(googleapis|gstatic)\.com/.test(m.location().url || "")) fail(`Konsolenfehler (Tab): ${m.text()}`); });
+  await tab.goto(PAGE_URL + "?approved=true");
+  await tab.waitForSelector("#app:not([hidden])");
+  const tabSettings = await tab.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
+  check("Login im neuen Tab über localStorage-Token abgeschlossen", tabSettings.accessToken === "acc_1" && tabSettings.sessionId === "sess_1", JSON.stringify(tabSettings));
+  check("Gemerkter Login-Token nach Gebrauch gelöscht", await tab.evaluate(() => localStorage.getItem("watchlist.pendingLogin") === null && sessionStorage.getItem("watchlist.pendingToken") === null));
+
+  // 10. Bereits angemeldet + fremde Rückkehr-Parameter: App zeigen, URL bereinigen
+  await tab.goto(PAGE_URL + "?request_token=STRAY&approved=true");
+  await tab.waitForSelector("#app:not([hidden])");
+  check("Angemeldet + fremder request_token zeigt die App", await tab.locator("#setup").isHidden());
+  check("URL nach fremdem request_token bereinigt", !tab.url().includes("request_token") && !tab.url().includes("approved"), tab.url());
+  await tab.close();
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

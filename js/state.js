@@ -17,6 +17,7 @@ export const state = {
   seen: [],
   seenLoaded: false,
   seenFailed: false,
+  seenCommentsFailed: false, // Details-Liste nicht ladbar: Staffeln/Anzahl nicht überschreiben
   seenComments: {}, // Rohkommentare der Details-Liste: "tv:1100" → '{"s":2,"n":4}'
   seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime} bzw. {failed:true}
   seenFilter: "all",
