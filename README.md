@@ -13,9 +13,13 @@ Die Liste selbst liegt in deinem kostenlosen TMDB-Konto. Dadurch ist sie auf all
 3. Öffne https://holzjunge.github.io/WatchlistNils/ und füge den Token ins Feld ein.
 4. Klicke auf **„Mit TMDB anmelden“**, bestätige bei TMDB die Freigabe und du landest wieder auf der Seite. Fertig.
 
-Auf jedem weiteren Gerät (Handy, Tablet, Laptop) wiederholst du diese vier Schritte einmal. Hattest du früher nur den kurzen API-Schlüssel eingegeben, meldet dich die Seite einmal neu an und fragt dann nach dem Lesezugriffstoken.
+Auf jedem weiteren Gerät (Handy, Tablet, Laptop) wiederholst du diese vier Schritte einmal.
+
+**Nach diesem Update:** Die Seite braucht jetzt den langen **API-Lesezugriffstoken** (nicht mehr den kurzen API-Schlüssel) und zusätzliche Rechte, um deine Gesehen-Details zu speichern. Deshalb muss sich **jedes Gerät einmal neu anmelden** und die Freigabe bei TMDB erneut bestätigen. Hattest du früher nur den kurzen API-Schlüssel eingegeben, meldet dich die Seite automatisch einmal neu an und fragt dann nach dem Lesezugriffstoken.
 
 **Zum Token:** Er wird nur im Browser des jeweiligen Geräts gespeichert (lokaler Speicher). Er steht nie im Repository und wird nirgendwohin hochgeladen außer an TMDB selbst.
+
+**Wichtig:** Die Seite legt in deinem TMDB-Konto automatisch eine **private Liste „Watchlist-App: Gesehen-Details“** an. Dort merkt sie sich, bis zu welcher Staffel und wie oft du etwas gesehen hast. Bitte lösche diese Liste nicht, sonst gehen diese Angaben verloren (Sternebewertungen bleiben erhalten).
 
 ## Benutzung
 
@@ -23,10 +27,30 @@ Auf jedem weiteren Gerät (Handy, Tablet, Laptop) wiederholst du diese vier Schr
 - **Hinzufügen:** Bei einem Treffer auf **„+ Watchlist“** tippen. Der Titel erscheint sofort in „Meine Liste“.
 - **Filtern:** Über der Liste kannst du nach **Alle / Filme / Serien** und nach **Anbieter** filtern (z. B. nur Netflix).
 - **Details:** Auf ein Poster tippen. Dort siehst du Beschreibung, Genre, Laufzeit bzw. Staffeln, alle Anbieter (Abo, kostenlos, Leihen, Kaufen) und einen Trailer-Link.
-- **Gesehen:** Im Detailfenster auf **„Gesehen ✓ – von Liste entfernen“** tippen. Der Titel verschwindet von der Liste.
 - **Abmelden:** Oben rechts. Beim nächsten Mal ist nur die TMDB-Anmeldung nötig, der Token bleibt gespeichert.
 
 Wenn die Anmeldung abläuft oder der Token ungültig ist, zeigt die Seite automatisch wieder die Einrichtung.
+
+### Gesehen
+
+Im Detailfenster auf **„Gesehen ✓“** tippen. Es öffnet sich ein Fenster, in dem du
+
+- mit **Sternen (1 bis 10)** bewertest,
+- bei Serien unter **„Bis Staffel …“** wählst, wie weit du gekommen bist, und
+- unter **„Wie oft gesehen?“** die Anzahl einstellst (mehr als einmal = Rewatch).
+
+Mit „Speichern“ verschwindet der Titel von der Liste und landet im Tab **Gesehen**. Dort zeigt jede Kachel Sterne, Staffelstand und bei Rewatches ein Zähler-Abzeichen (z. B. „4×“). Über das Detailfenster kannst du Angaben ändern oder den Titel mit **„Aus Gesehen entfernen“** wieder zurücknehmen.
+
+Oben auf der Gesehen-Seite steht die **Statistik**: wie viele Stunden (und ungefähr Tage) du insgesamt geschaut hast, die Aufteilung auf Filme und Serien, die Zahl der Folgen und „davon … Rewatches“. Die Stunden werden aus den Laufzeiten bei TMDB berechnet; bei Serien zählen nur die Folgen bis zu deiner gewählten Staffel, die schon erschienen sind, jeweils mal die Anzahl deiner Sichtungen.
+
+### Vorschläge
+
+Der Tab **Vorschläge** hat zwei Bereiche:
+
+- **Für dich:** Empfehlungen von TMDB, ausgehend von deinen gut bewerteten Titeln unter „Gesehen“ und den Titeln auf deiner Liste. Bei jedem Vorschlag steht, warum er auftaucht („Weil du … mochtest“).
+- **Gerade angesagt:** Was diese Woche bei TMDB im Trend liegt.
+
+Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen. Mit **„+ Watchlist“** setzt du einen Vorschlag direkt auf deine Liste.
 
 ## Tests ausführen (optional)
 
@@ -35,7 +59,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge; je 390 und 1280 px breit) in `tests/screenshots/` ab.
 
 ## Technik
 

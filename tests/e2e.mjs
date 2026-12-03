@@ -50,6 +50,22 @@ const tvPlain = { id: 200, name: "<b>Fette</b> Serie", first_air_date: "2019-05-
 const searchHit = { id: 300, media_type: "movie", title: "Dune", release_date: "1984-12-14", poster_path: "/dune84.jpg", vote_average: 6.3, overview: "Die Wüste lebt." };
 const watchlist = { movie: [movieDune], tv: [tvPlain] };
 const posts = [];
+const apiLog = []; // alle schreibenden Anfragen: { method, path, body }
+const rated = { movie: [], tv: [] };
+const lists = []; // private TMDB-Listen des Kontos
+const listComments = {}; // "tv:200" -> Kommentar-String
+// Laufzeiten für die Statistik: Serie 200 hat 3 Staffeln (S3 noch nicht gestartet), Folgen-Fallback 40 Min.
+const tvSeasons = {
+  1: [{ air_date: "2019-05-01", runtime: 50 }, { air_date: "2019-05-08", runtime: 50 }],
+  2: [{ air_date: "2020-05-01", runtime: 30 }, { air_date: "2020-05-08", runtime: 30 }, { air_date: "2020-05-15", runtime: null }, { air_date: "2999-01-01", runtime: 99 }],
+  3: [{ air_date: "2999-02-01", runtime: 60 }],
+};
+const TV_EPISODE_FALLBACK = 40;
+const MOVIE_RUNTIME = 166;
+// Vorschläge: nur Film 100 liefert Empfehlungen; 300 steht auf der Liste, 100/200 sind gesehen.
+const recMovie401 = { id: 401, title: "Wüstenplanet Neu", release_date: "2021-10-21", poster_path: "/neu.jpg", vote_average: 7.9, overview: "" };
+const trendNew = { id: 402, media_type: "tv", name: "Trend Serie", first_air_date: "2023-01-01", poster_path: "/trend.jpg", vote_average: 7.1, overview: "" };
+const sourceOf = (type, id) => (type === "movie" ? [movieDune, searchHit] : [tvPlain]).find((x) => x.id === id) || { id };
 let failSearchWith401 = false;
 const providerData = {
   100: { results: { DE: { link: "https://www.justwatch.com/de/film/dune", flatrate: [{ provider_id: 8, provider_name: "Netflix", logo_path: "/nf.jpg", display_priority: 1 }] } } },
@@ -85,6 +101,24 @@ async function mockNetwork(context) {
           ? json(route, 200, { success: true, access_token: "acc_1", account_id: "obj_42" })
           : json(route, 401, { status_message: "Invalid token" });
       }
+      // Listen-Endpunkte (v4) brauchen den Access-Token.
+      if (bearer !== "Bearer acc_1") return json(route, 401, { status_message: "Invalid token" });
+      if (method !== "GET") apiLog.push({ method, path: u.pathname, body: b4 });
+      if (u.pathname === "/4/account/obj_42/lists" && method === "GET") return json(route, 200, { page: 1, total_pages: 1, results: lists });
+      if (u.pathname === "/4/list" && method === "POST") {
+        lists.push({ id: 77, name: b4.name });
+        return json(route, 201, { success: true, id: 77 });
+      }
+      if (u.pathname === "/4/list/77" && method === "GET") return json(route, 200, { page: 1, total_pages: 1, comments: listComments, results: [] });
+      if (u.pathname === "/4/list/77/items") {
+        const results = (b4.items || []).map((it) => {
+          const key = `${it.media_type}:${it.media_id}`;
+          if (method === "PUT") listComments[key] = it.comment;
+          if (method === "DELETE") delete listComments[key];
+          return { ...it, success: true };
+        });
+        return json(route, 200, { success: true, results });
+      }
       return json(route, 404, { status_message: `ungemockt: ${u.pathname}` });
     }
     if (bearer !== `Bearer ${READ_TOKEN}`) fail(`Falscher Authorization-Header: ${bearer}`);
@@ -100,15 +134,31 @@ async function mockNetwork(context) {
       return json(route, 200, { page: 1, total_pages: 1, results: list });
     }
     if ((m = p.match(/^\/account\/42\/rated\/(movies|tv)$/))) {
-      return json(route, 200, { page: 1, total_pages: 1, results: [] });
+      return json(route, 200, { page: 1, total_pages: 1, results: rated[m[1] === "movies" ? "movie" : "tv"] });
     }
-    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/rating$/)) && method === "POST") {
-      posts.push({ rating: JSON.parse(route.request().postData() || "{}"), path: p });
-      return json(route, 201, { success: true, status_code: 1 });
+    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/rating$/)) && (method === "POST" || method === "DELETE")) {
+      const id = Number(m[2]);
+      const b = JSON.parse(route.request().postData() || "{}");
+      apiLog.push({ method, path: p, body: b });
+      const arr = rated[m[1]];
+      const idx = arr.findIndex((x) => x.id === id);
+      if (idx >= 0) arr.splice(idx, 1);
+      if (method === "POST") arr.unshift({ ...sourceOf(m[1], id), rating: b.value });
+      return json(route, method === "POST" ? 201 : 200, { success: true, status_code: 1 });
+    }
+    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/))) {
+      return json(route, 200, { page: 1, total_pages: 1, results: m[1] === "movie" && m[2] === "100" ? [recMovie401, searchHit, movieDune] : [] });
+    }
+    if (p === "/trending/all/week") {
+      return json(route, 200, { page: 1, total_pages: 1, results: [{ ...searchHit }, { id: 999, media_type: "person", name: "Dune Person" }, trendNew, { ...tvPlain, media_type: "tv" }] });
+    }
+    if ((m = p.match(/^\/tv\/200\/season\/(\d+)$/)) && tvSeasons[m[1]]) {
+      return json(route, 200, { season_number: Number(m[1]), episodes: tvSeasons[m[1]].map((e, i) => ({ episode_number: i + 1, ...e })) });
     }
     if (p === "/account/42/watchlist" && method === "POST") {
       const b = JSON.parse(route.request().postData() || "{}");
       posts.push(b);
+      apiLog.push({ method, path: p, body: b });
       const list = watchlist[b.media_type];
       const idx = list.findIndex((x) => x.id === b.media_id);
       if (b.watchlist && idx < 0) list.unshift(b.media_id === 300 ? { ...searchHit } : { id: b.media_id });
@@ -121,8 +171,11 @@ async function mockNetwork(context) {
     }
     if ((m = p.match(/^\/(movie|tv)\/(\d+)$/))) {
       const id = Number(m[2]);
+      const isShow200 = m[1] === "tv" && id === 200;
       return json(route, 200, {
-        id, overview: "Beschreibung", genres: [{ id: 1, name: "Science-Fiction" }], runtime: 166, number_of_seasons: 2,
+        id, overview: "Beschreibung", genres: [{ id: 1, name: "Science-Fiction" }], runtime: m[1] === "movie" ? MOVIE_RUNTIME : undefined,
+        number_of_seasons: isShow200 ? 3 : 2, episode_run_time: isShow200 ? [TV_EPISODE_FALLBACK] : [],
+        seasons: isShow200 ? [0, 1, 2, 3].map((n) => ({ season_number: n, air_date: n === 0 ? "2019-01-01" : tvSeasons[n][0].air_date })) : [],
         "watch/providers": providerData[id] || { results: {} },
         videos: { results: [{ type: "Trailer", site: "YouTube", key: "abc123", iso_639_1: "de" }] },
       });
@@ -130,6 +183,9 @@ async function mockNetwork(context) {
     return json(route, 404, { status_message: `ungemockt: ${p}` });
   });
 }
+
+const hours = (min) => `${Math.round(min / 60)} Std.`;
+const days = (min) => `≈ ${(min / 1440).toFixed(1).replace(".", ",")} Tage`;
 
 // ---------- Lauf ----------
 const problems = [];
@@ -173,19 +229,28 @@ try {
   check("Titel mit Netflix-Logo", (await netflixCard.locator('img.logo[alt="Netflix"]').count()) === 1);
   const plainCard = page.locator("#list-grid .card", { hasText: "Fette" });
   await plainCard.locator(".status", { hasText: "Derzeit nicht im Streaming" }).waitFor();
-  check("Titel ohne Anbieter zeigt Hinweis", true);
+  check("Titel ohne Anbieter zeigt Hinweis", (await plainCard.locator(".status").textContent()).includes("Derzeit nicht im Streaming"));
   check("Titel mit <b> wird als Text angezeigt", (await plainCard.locator(".card-title").textContent()) === "<b>Fette</b> Serie" && (await plainCard.locator(".card-title b").count()) === 0);
   await page.waitForFunction(() => [...document.querySelectorAll("#list-grid img")].every((i) => i.complete));
   check("Titel ohne Poster nutzt Platzhalter", (await plainCard.locator(".card-poster img").getAttribute("src")).endsWith("no-poster.svg"));
 
-  // Screenshots
+  // Screenshots (nur Viewport, 390 und 1280 px, deviceScaleFactor 2 aus dem Kontext)
   fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, "dashboard-390.png") });
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: path.join(SHOTS, "dashboard-1280.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  check("Screenshots gespeichert", fs.existsSync(path.join(SHOTS, "dashboard-390.png")) && fs.existsSync(path.join(SHOTS, "dashboard-1280.png")));
+  for (const f of fs.readdirSync(SHOTS)) if (f.endsWith(".png")) fs.rmSync(path.join(SHOTS, f));
+  async function shoot(name) {
+    await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove())); // Hinweise nicht im Bild
+    await page.waitForFunction(() => [...document.querySelectorAll("img")].every((i) => i.complete));
+    await page.screenshot({ path: path.join(SHOTS, `${name}-390.png`) });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOTS, `${name}-1280.png`) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(100);
+  }
+  const shotOk = (name) => [390, 1280].every((w) => fs.statSync(path.join(SHOTS, `${name}-${w}.png`)).size > 2000);
+
+  await shoot("liste");
+  check("Screenshots „Liste“ gespeichert (390 und 1280 px)", shotOk("liste"));
 
   // 4. Filter
   await page.click('.segmented button[data-type="tv"]');
@@ -208,10 +273,10 @@ try {
   const body = JSON.parse(req.postData());
   check("Hinzufügen sendet POST", body.media_type === "movie" && body.media_id === 300 && body.watchlist === true, JSON.stringify(body));
   await page.waitForFunction(() => document.querySelector("#search-grid .btn")?.textContent.includes("Auf der Liste"));
-  check("Button wechselt zu „Auf der Liste“", true);
+  check("Button wechselt zu „Auf der Liste“", (await page.locator("#search-grid .card .btn").textContent()).includes("Auf der Liste"));
   await page.click("#back-btn");
   await page.waitForFunction(() => document.querySelector("#list-count").textContent === "3 Titel");
-  check("Liste zeigt 3 Titel", true);
+  check("Liste zeigt 3 Titel", (await page.locator("#list-grid .card").count()) === 3);
 
   // 6. Detail + Gesehen
   await page.locator("#list-grid .card", { hasText: "Dune: Part Two" }).locator(".card-poster").click();
@@ -221,7 +286,7 @@ try {
     (await page.textContent("#detail-facts")).includes("2 Std. 46 Min.") && (await page.textContent("#detail-providers")).includes("Netflix"));
   check("Trailer-Link vorhanden", (await page.getAttribute("#detail-trailer", "href")) === "https://www.youtube.com/watch?v=abc123");
   await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen ✓");
-  check("Button „Gesehen“ sichtbar", true);
+  check("Button „Gesehen“ sichtbar", (await page.textContent("#detail-seen")) === "Gesehen ✓");
   await page.click("#detail-seen");
   await page.waitForSelector("#seen-dialog[open]");
   await page.click('[aria-label="8 von 10 Sternen"]');
@@ -232,9 +297,110 @@ try {
   ]);
   const body2 = JSON.parse(req2.postData());
   check("Gesehen sendet POST mit watchlist=false", body2.media_id === 100 && body2.watchlist === false && JSON.parse(reqRate.postData()).value === 8, JSON.stringify(body2));
+  check("Film ohne Staffeln/Wiederholung legt keinen Listeneintrag an", !apiLog.some((e) => e.path.startsWith("/4/list/77/items")));
   await page.waitForFunction(() => !document.querySelector("#detail").open);
   await page.waitForFunction(() => document.querySelector("#list-count").textContent === "2 Titel");
   check("Kachel ist entfernt, Dialog geschlossen", (await page.locator("#list-grid .card", { hasText: "Dune: Part Two" }).count()) === 0);
+
+  // 6b. Serie: 8 Sterne, bis Staffel 2, 4-mal gesehen
+  await page.locator("#list-grid .card", { hasText: "Fette" }).locator(".card-poster").click();
+  await page.waitForSelector("#detail[open]");
+  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen ✓");
+  await page.click("#detail-seen");
+  await page.waitForSelector("#seen-dialog[open]");
+  check("Serie zeigt „Bis Staffel …“ und „Wie oft gesehen?“", await page.locator("#seen-seasons-row").isVisible() && (await page.textContent("#seen-count-label")) === "Wie oft gesehen?");
+  await page.waitForFunction(() => !document.querySelector("#seen-seasons").disabled);
+  const seasonOptions = await page.locator("#seen-seasons option").allTextContents();
+  check("Staffelauswahl bietet 1–3 und „alle“", seasonOptions.join(",") === "1,2,3,alle", seasonOptions.join(","));
+  await page.click('[aria-label="8 von 10 Sternen"]');
+  await page.selectOption("#seen-seasons", "2");
+  for (let i = 0; i < 3; i++) await page.click("#seen-plus");
+  check("Zähler zeigt „4×“", (await page.textContent("#seen-count-value")) === "4×");
+  const logStart = apiLog.length;
+  await page.click("#seen-save");
+  await page.waitForFunction(() => !document.querySelector("#seen-dialog").open && !document.querySelector("#detail").open);
+  await page.waitForFunction(() => document.querySelector("#list-count").textContent === "1 Titel");
+  const tvLog = apiLog.slice(logStart);
+  const rateReq = tvLog.find((e) => e.method === "POST" && e.path === "/tv/200/rating");
+  check("Gesehen (Serie) sendet Bewertung {value:8}", rateReq && JSON.stringify(rateReq.body) === '{"value":8}', JSON.stringify(rateReq));
+  check("Neue private Liste „Watchlist-App: Gesehen-Details“ wird angelegt", lists.length === 1 && lists[0].name === "Watchlist-App: Gesehen-Details" && tvLog.some((e) => e.method === "POST" && e.path === "/4/list" && e.body.public === false), JSON.stringify(tvLog));
+  const putReq = tvLog.find((e) => e.method === "PUT" && e.path === "/4/list/77/items");
+  const putItem = putReq?.body.items[0];
+  check("Listeneintrag mit Kommentar {\"s\":2,\"n\":4}", putItem?.media_type === "tv" && putItem.media_id === 200 && putItem.comment === '{"s":2,"n":4}', JSON.stringify(putReq));
+  const wlReq = tvLog.find((e) => e.path === "/account/42/watchlist");
+  check("Watchlist-POST mit watchlist=false für die Serie", wlReq?.body.media_id === 200 && wlReq.body.media_type === "tv" && wlReq.body.watchlist === false, JSON.stringify(wlReq));
+  check("Reihenfolge: Bewertung, Listeneintrag, Watchlist", tvLog.indexOf(rateReq) < tvLog.indexOf(putReq) && tvLog.indexOf(putReq) < tvLog.indexOf(wlReq));
+
+  // 6c. Gesehen-Seite mit Statistik
+  await page.click('#tabs [data-view="seen"]');
+  await page.waitForFunction(() => document.querySelector("#seen-count").textContent === "2 Titel");
+  await page.waitForFunction(() => document.querySelector("#seen-note").hidden);
+  // Erwartete Minuten aus den Mock-Laufzeiten:
+  //   Serie bis Staffel 2: S1 = 50 + 50 = 100; S2 = 30 + 30 + 40 (Fallback, Folge ohne Laufzeit) = 100;
+  //   die Folge mit Datum 2999 und Staffel 3 zählen nicht -> 200 Min. x 4 = 800 Min.
+  //   Film: 166 Min. x 1 -> gesamt 966 Min.; Rewatches: 200 x 3 = 600 Min.; Folgen: (2 + 3) x 4 = 20.
+  const seriesOnce = tvSeasons[1].reduce((a, e) => a + e.runtime, 0)
+    + tvSeasons[2].filter((e) => e.air_date < "2999").reduce((a, e) => a + (e.runtime || TV_EPISODE_FALLBACK), 0);
+  const expSeries = seriesOnce * 4;
+  const expTotal = MOVIE_RUNTIME + expSeries;
+  const expRewatch = seriesOnce * 3;
+  check("Erwartete Minuten (Selbsttest der Rechnung)", seriesOnce === 200 && expTotal === 966 && expRewatch === 600);
+  check("Gesehen zeigt Gesamtstunden", (await page.textContent("#seen-hours")) === `${hours(expTotal)} geschaut` && (await page.textContent("#seen-hours")) === "16 Std. geschaut", await page.textContent("#seen-hours"));
+  check("Gesehen zeigt Tage", (await page.textContent("#seen-days")) === days(expTotal), await page.textContent("#seen-days"));
+  check("Gesehen zeigt Filme/Serien/Folgen", (await page.textContent("#seen-counts")) === "1 Film · 1 Serie · 20 Folgen", await page.textContent("#seen-counts"));
+  check("Gesehen zeigt Aufteilung Filme/Serien", (await page.textContent("#seen-split")) === `Filme ${hours(MOVIE_RUNTIME)} · Serien ${hours(expSeries)}`, await page.textContent("#seen-split"));
+  check("Gesehen zeigt „davon … Rewatches“", (await page.textContent("#seen-rewatch")) === `davon ${hours(expRewatch)} Rewatches` && await page.locator("#seen-rewatch").isVisible(), await page.textContent("#seen-rewatch"));
+  const tvTile = page.locator("#seen-grid .card", { hasText: "Fette" });
+  check("Serien-Kachel: Badge „4×“, „★ 8“ und „2 von 3 Staffeln“", (await tvTile.locator(".badge-count").textContent()) === "4×" && (await tvTile.locator(".rating").textContent()) === "★ 8" && (await tvTile.locator(".card-meta").textContent()).includes("2 von 3 Staffeln"), await tvTile.textContent());
+  check("Film-Kachel ohne Wiederholungs-Badge", (await page.locator("#seen-grid .card", { hasText: "Dune: Part Two" }).locator(".badge-count").count()) === 0);
+  await shoot("gesehen");
+  check("Screenshots „Gesehen“ gespeichert (390 und 1280 px)", shotOk("gesehen"));
+
+  // 6d. Vorschläge
+  const recRequests = [];
+  page.on("request", (r) => { if (/\/recommendations|\/trending\//.test(r.url())) recRequests.push(r.url()); });
+  await page.click('#tabs [data-view="suggest"]');
+  await page.waitForSelector("#suggest-foryou-grid .card");
+  await page.waitForSelector("#suggest-trending-grid .card");
+  const foryou = await page.locator("#suggest-foryou-grid .card .card-title").allTextContents();
+  const trending = await page.locator("#suggest-trending-grid .card .card-title").allTextContents();
+  check("„Für dich“ zeigt nur unbekannte Titel", foryou.join("|") === "Wüstenplanet Neu", foryou.join("|"));
+  check("„Gerade angesagt“ ohne bekannte Titel und Personen", trending.join("|") === "Trend Serie", trending.join("|"));
+  check("Empfehlungen wurden für den gut bewerteten Film abgefragt", recRequests.some((u) => u.includes("/movie/100/recommendations")) && recRequests.some((u) => u.includes("/trending/all/week")));
+  const recCard = page.locator("#suggest-foryou-grid .card", { hasText: "Wüstenplanet Neu" });
+  check("Begründung „Weil du Dune: Part Two mochtest“", (await recCard.locator(".card-reason").textContent()) === "Weil du Dune: Part Two mochtest", await recCard.locator(".card-reason").textContent());
+  check("Trend-Karte ohne Begründung", (await page.locator("#suggest-trending-grid .card .card-reason").count()) === 0);
+  await shoot("vorschlaege");
+  check("Screenshots „Vorschläge“ gespeichert (390 und 1280 px)", shotOk("vorschlaege"));
+  const [addReq] = await Promise.all([
+    page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
+    recCard.locator("button.btn", { hasText: "Watchlist" }).click(),
+  ]);
+  const addBody = JSON.parse(addReq.postData());
+  check("„+ Watchlist“ bei Vorschlag sendet POST", addBody.media_type === "movie" && addBody.media_id === 401 && addBody.watchlist === true, JSON.stringify(addBody));
+  await page.waitForFunction(() => !document.querySelector("#suggest-foryou-grid")?.textContent.includes("Wüstenplanet Neu"));
+  check("Hinzugefügter Vorschlag verschwindet", (await page.locator("#suggest-grid .card", { hasText: "Wüstenplanet Neu" }).count()) === 0);
+
+  // 6e. Aus Gesehen entfernen
+  await page.click('#tabs [data-view="seen"]');
+  await tvTile.locator(".card-poster").click();
+  await page.waitForSelector("#detail[open]");
+  await page.waitForFunction(() => /Gesehen/.test(document.querySelector("#detail-seen").textContent) && document.querySelector("#detail-seen").textContent.includes("8"));
+  await page.click("#detail-seen");
+  await page.waitForSelector("#seen-dialog[open]");
+  check("Dialog ist vorbelegt (4×, Staffel 2)", (await page.textContent("#seen-count-value")) === "4×" && (await page.inputValue("#seen-seasons")) === "2");
+  const rmStart = apiLog.length;
+  await page.click("#seen-remove");
+  await page.waitForFunction(() => document.querySelector("#seen-count").textContent === "1 Titel");
+  const rmLog = apiLog.slice(rmStart);
+  const delRating = rmLog.find((e) => e.method === "DELETE" && e.path === "/tv/200/rating");
+  const delItem = rmLog.find((e) => e.method === "DELETE" && e.path === "/4/list/77/items");
+  check("„Aus Gesehen entfernen“ sendet DELETE rating", !!delRating, JSON.stringify(rmLog));
+  check("Listeneintrag wird ebenfalls gelöscht", delItem?.body.items[0].media_id === 200 && delItem.body.items[0].media_type === "tv" && !("tv:200" in listComments), JSON.stringify(delItem));
+  await page.waitForFunction(() => !document.querySelector("#seen-dialog").open);
+  check("Statistik nach dem Entfernen nur noch Film", (await page.textContent("#seen-hours")) === `${hours(MOVIE_RUNTIME)} geschaut` && await page.locator("#seen-rewatch").isHidden() && (await page.textContent("#seen-counts")) === "1 Film · 0 Serien · 0 Folgen", await page.textContent("#seen-counts"));
+  if (await page.locator("#detail[open]").count()) await page.evaluate(() => document.querySelector("#detail").close());
+  await page.click('#tabs [data-view="list"]');
 
   // 7. 401 führt zurück zur Einrichtung
   expect401 = true;
