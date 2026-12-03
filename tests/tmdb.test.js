@@ -187,13 +187,28 @@ test("setListItem sendet POST dann PUT mit Kommentar", async () => {
 });
 
 test("setListItem toleriert POST-Fehler (bereits vorhanden), nicht aber PUT-Fehler", async () => {
-  const f = fakeFetch((u, o) => (o.method === "POST" ? { status: 500, body: { status_message: "exists" } } : { body: { success: true } }));
+  const f = fakeFetch((u, o) => (o.method === "POST" ? { status: 409, body: { status_message: "exists" } } : { body: { success: true } }));
   const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
   await c.setListItem(9, "tv", 1, "x");
   assert.equal(f.calls[1].opts.method, "PUT");
   const g = fakeFetch((u, o) => (o.method === "PUT" ? { status: 500, body: {} } : { body: {} }));
   const c2 = createClient({ readToken: "RT", accessToken: "AT", fetchFn: g });
   await assert.rejects(c2.setListItem(9, "tv", 1, "x"), TmdbError);
+});
+
+test("setListItem: POST-5xx und PUT mit success:false werfen", async () => {
+  const f = fakeFetch((u, o) => (o.method === "POST" ? { status: 503, body: {} } : { body: { results: [{ media_id: 1, success: true }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await assert.rejects(c.setListItem(9, "tv", 1, "x"), (e) => e instanceof TmdbError && e.status === 503);
+  const g = fakeFetch((u, o) => (o.method === "PUT" ? { body: { results: [{ media_id: 1, success: false }] } } : { body: {} }));
+  const c2 = createClient({ readToken: "RT", accessToken: "AT", fetchFn: g });
+  await assert.rejects(c2.setListItem(9, "tv", 1, "x"), TmdbError);
+});
+
+test("removeListItem wirft bei success:false", async () => {
+  const f = fakeFetch(() => ({ body: { results: [{ media_id: 1, success: false }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await assert.rejects(c.removeListItem(9, "tv", 1), TmdbError);
 });
 
 test("removeListItem sendet DELETE mit Body", async () => {

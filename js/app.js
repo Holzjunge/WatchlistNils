@@ -141,10 +141,17 @@ function bindEvents() {
 async function init() {
   bindEvents();
   // TMDB leitet ohne verlässliche Parameter zurück: weitermachen nur mit dem hier gemerkten Token.
+  // Query nur als Hinweis-Auslöser, nie als Token.
+  const q = new URLSearchParams(location.search);
+  const hadQuery = q.has("request_token") || q.has("approved") || q.has("denied");
   if (location.search) history.replaceState(null, "", location.pathname);
   let pending = null;
   try { pending = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
 
+  if (!pending && hadQuery && !state.settings.legacy) {
+    showSetup("Diese Anmeldung wurde nicht hier gestartet. Bitte melde dich über den Button neu an.");
+    return;
+  }
   if (pending) {
     if (!state.settings.readToken) { showSetup("Bitte gib zuerst deinen API-Lesezugriffstoken ein."); return; }
     if (!(await finishLogin(pending))) return;

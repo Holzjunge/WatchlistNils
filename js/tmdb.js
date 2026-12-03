@@ -58,6 +58,11 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     return [...movies, ...tv];
   }
 
+  function assertItemsOk(data) {
+    if (data?.results?.some((r) => r.success === false)) throw new TmdbError("TMDB hat das Listenelement abgelehnt.", 422);
+    return data;
+  }
+
   const listRequest = (method, path, opts = {}) => request(method, path, { v4: true, token: accessToken, ...opts });
 
   return {
@@ -132,15 +137,15 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       try {
         await listRequest("POST", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } });
       } catch (err) {
-        // Bereits vorhanden ist kein Fehler; ungültige Anmeldung aber schon.
-        if (!(err instanceof TmdbError) || err.status === 401) throw err;
+        // Bereits vorhanden (4xx) ist kein Fehler; Anmeldung, Netzwerk und 5xx schon.
+        if (!(err instanceof TmdbError) || err.status < 400 || err.status >= 500 || err.status === 401 || err.status === 403) throw err;
       }
-      await listRequest("PUT", `/list/${listId}/items`, {
+      assertItemsOk(await listRequest("PUT", `/list/${listId}/items`, {
         body: { items: [{ media_type: mediaType, media_id: id, comment }] },
-      });
+      }));
     },
     async removeListItem(listId, mediaType, id) {
-      await listRequest("DELETE", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } });
+      assertItemsOk(await listRequest("DELETE", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } }));
     },
     getSeason(tvId, n) {
       return request("GET", `/tv/${tvId}/season/${n}`);
