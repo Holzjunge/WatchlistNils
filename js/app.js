@@ -201,7 +201,15 @@ function updateCard(item) {
 
 function searchCard(item) {
   const btn = el("button", { type: "button", class: "btn" });
+  let busy = false;
   const sync = () => {
+    btn.disabled = busy || !state.loaded;
+    if (!state.loaded) {
+      btn.textContent = "Lädt …";
+      btn.className = "btn btn-ghost";
+      btn.removeAttribute("aria-pressed");
+      return;
+    }
     const on = onList(item);
     btn.textContent = on ? "✓ Auf der Liste" : "+ Watchlist";
     btn.className = on ? "btn btn-on" : "btn btn-primary";
@@ -210,9 +218,11 @@ function searchCard(item) {
   sync();
   state.searchSyncs.push(sync);
   btn.addEventListener("click", async () => {
-    btn.disabled = true;
+    if (!state.loaded) return;
+    busy = true;
+    sync();
     await toggleWatchlist(item, !onList(item));
-    btn.disabled = false;
+    busy = false;
     sync();
   });
   return el("article", { class: "card" },
@@ -232,6 +242,8 @@ async function loadWatchlist() {
     state.items = raw.map((r) => ({ ...normalizeResult(r), providers: null }));
     state.loaded = true;
     renderList();
+    state.searchSyncs.forEach((fn) => fn());
+    syncDetailToggle();
     loadAllDetails(state.items);
   } catch (err) {
     $("list-grid").replaceChildren(emptyState("Liste konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal.",
@@ -258,7 +270,10 @@ function renderList() {
       el("button", { type: "button", class: "btn btn-ghost", text: "Filter zurücksetzen", onclick: () => setFilter({ type: "all", provider: null }) })));
     return;
   }
-  grid.replaceChildren(...shown.map((it) => state.cards.get(keyOf(it)) || listCard(it)));
+  const next = shown.map((it) => state.cards.get(keyOf(it)) || listCard(it));
+  const current = [...grid.children];
+  // Nur umbauen, wenn sich die sichtbaren Kacheln wirklich ändern (Fokus bleibt erhalten).
+  if (current.length !== next.length || next.some((c, i) => c !== current[i])) grid.replaceChildren(...next);
 }
 
 function renderChips() {
@@ -266,13 +281,19 @@ function renderChips() {
   if (state.filter.provider != null && !options.some((o) => o.id === state.filter.provider)) {
     state.filter.provider = null;
   }
-  const chip = (id, name) => el("button", {
-    type: "button", class: "chip", text: name, "aria-pressed": String(state.filter.provider === id),
-    onclick: () => setFilter({ provider: state.filter.provider === id ? null : id }),
-  });
-  $("provider-chips").replaceChildren(
-    ...(options.length ? [chip(null, "Alle Anbieter"), ...options.map((o) => chip(o.id, o.name))] : [])
-  );
+  const box = $("provider-chips");
+  const signature = options.map((o) => o.id).join(",");
+  if (box.dataset.signature !== signature) {
+    box.dataset.signature = signature;
+    const chip = (id, name) => {
+      const b = el("button", { type: "button", class: "chip", text: name,
+        onclick: () => setFilter({ provider: state.filter.provider === id ? null : id }) });
+      b.chipId = id;
+      return b;
+    };
+    box.replaceChildren(...(options.length ? [chip(null, "Alle Anbieter"), ...options.map((o) => chip(o.id, o.name))] : []));
+  }
+  for (const b of box.children) b.setAttribute("aria-pressed", String(state.filter.provider === b.chipId));
   for (const b of document.querySelectorAll(".segmented button")) {
     b.setAttribute("aria-pressed", String(b.dataset.type === state.filter.type));
   }
@@ -287,7 +308,13 @@ let renderQueued = false;
 function scheduleRender() {
   if (renderQueued) return;
   renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; if (!$("list-view").hidden) renderList(); });
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    if ($("list-view").hidden) return;
+    // Anbieter-Bereiche werden in updateCard direkt aktualisiert; das Raster nur bei aktivem Anbieter-Filter neu ordnen.
+    if (state.filter.provider != null) renderList();
+    else renderChips();
+  });
 }
 
 async function fetchDetails(item) {
@@ -385,6 +412,8 @@ function syncDetailToggle() {
   const item = state.detailItem;
   if (!item) return;
   const btn = $("detail-toggle");
+  btn.disabled = !state.loaded;
+  if (!state.loaded) { btn.textContent = "Liste lädt …"; btn.className = "btn btn-ghost"; return; }
   const on = onList(item);
   btn.textContent = on ? "Gesehen ✓ – von Liste entfernen" : "+ Watchlist";
   btn.className = on ? "btn btn-primary" : "btn btn-ghost";
@@ -528,7 +557,7 @@ function bindEvents() {
   dialog.addEventListener("close", () => { state.detailItem = null; });
   $("detail-toggle").addEventListener("click", async () => {
     const item = state.detailItem;
-    if (!item) return;
+    if (!item || !state.loaded) return;
     const btn = $("detail-toggle");
     const removing = onList(item);
     btn.disabled = true;
@@ -556,7 +585,13 @@ async function init() {
   }
   if (token && params.get("approved") === "true") {
     cleanUrl();
-    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
+    let pending = null;
+    try { pending = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
+    // Nur eine Anmeldung abschließen, die auf diesem Gerät gestartet wurde (Schutz vor untergeschobenen Links).
+    if (!pending || pending !== token) {
+      showSetup("Diese Anmeldung wurde nicht hier gestartet. Bitte melde dich über den Button neu an.");
+      return;
+    }
     if (!state.settings.apiKey) { showSetup("Bitte gib zuerst deinen API-Schlüssel ein."); return; }
     if (!(await finishLogin(token))) return;
   }

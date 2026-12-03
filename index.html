@@ -51,7 +51,7 @@
       <section id="list-view" aria-labelledby="list-title">
         <div class="list-head">
           <h2 id="list-title">Meine Liste</h2>
-          <span id="list-count" class="count"></span>
+          <span id="list-count" class="count" role="status" aria-live="polite"></span>
         </div>
         <div class="filters" id="filters">
           <div class="segmented" role="group" aria-label="Art">
@@ -61,7 +61,7 @@
           </div>
           <div id="provider-chips" class="chips" role="group" aria-label="Anbieter"></div>
         </div>
-        <div id="list-grid" class="grid" aria-live="polite"></div>
+        <div id="list-grid" class="grid"></div>
       </section>
 
       <section id="search-view" aria-labelledby="search-title" hidden>
@@ -69,7 +69,7 @@
           <h2 id="search-title">Suche</h2>
           <button type="button" id="back-btn" class="btn btn-quiet">Zurück zur Liste</button>
         </div>
-        <div id="search-grid" class="grid" aria-live="polite"></div>
+        <div id="search-grid" class="grid"></div>
       </section>
     </main>
   </div>
