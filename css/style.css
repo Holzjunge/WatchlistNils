@@ -328,6 +328,14 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 800;
 }
 
+/* Vorschläge */
+.suggest-hint { margin: 0 0 16px; }
+.suggest-section + .suggest-section { margin-top: 36px; }
+.section-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; margin: 0 0 14px; letter-spacing: -0.01em; }
+.card-reason { color: var(--muted); font-size: 0.82rem; line-height: 1.35; margin: -2px 0 0; overflow-wrap: anywhere; }
+.card-reason em { color: var(--text); font-style: normal; font-weight: 600; }
+#suggest-sections .card .btn { margin-top: auto; } /* Buttons in einer Reihe, auch bei unterschiedlich langen Begründungen */
+
 /* Gesehen: Statistik */
 .stats {
   background: var(--surface);

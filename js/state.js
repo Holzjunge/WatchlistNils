@@ -5,6 +5,7 @@ export const state = {
   client: null,
   items: [], // Watchlist-Einträge (normalisiert, mit providers sobald geladen)
   loaded: false,
+  listFailed: false, // Watchlist konnte nicht geladen werden
   filter: { type: "all", provider: null },
   details: new Map(), // key → Details-Antwort
   cards: new Map(), // key → Kachel-Element der Liste
@@ -29,7 +30,8 @@ export const hooks = {
   loadDetails: () => {},
   renderSeen: () => {},
   renderSuggest: () => {},
-  seenChanged: () => {}, // nach Speichern/Entfernen eines Gesehen-Eintrags
+  seenChanged: () => {}, // nach Laden/Speichern/Entfernen eines Gesehen-Eintrags
+  watchlistChanged: () => {}, // nach Laden der Watchlist oder Hinzufügen/Entfernen
 };
 
 export const keyOf = (it) => `${it.mediaType}:${it.id}`;

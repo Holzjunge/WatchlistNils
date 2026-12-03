@@ -81,6 +81,7 @@ export function dropFromWatchlistLocal(item) {
   state.items = state.items.filter((x) => keyOf(x) !== keyOf(item));
   state.cards.delete(keyOf(item));
   if (!$("list-view").hidden) hooks.renderList();
+  hooks.watchlistChanged();
 }
 
 export async function toggleWatchlist(item, add) {
@@ -96,6 +97,7 @@ export async function toggleWatchlist(item, add) {
       state.items.unshift(entry);
       hooks.loadDetails([entry]);
     }
+    hooks.watchlistChanged();
     toast(`„${item.title}“ ist jetzt auf deiner Liste.`);
   } else {
     dropFromWatchlistLocal(item);

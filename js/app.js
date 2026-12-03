@@ -1,7 +1,7 @@
 import { createClient } from "./tmdb.js";
 import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, onList } from "./state.js";
-import { $, emptyState } from "./ui.js";
+import { $ } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
 import { loadWatchlist, setFilter } from "./views/list.js";
 import { runSearch } from "./views/search.js";
@@ -9,6 +9,7 @@ import { syncDetailToggle } from "./views/detail.js";
 import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
+import { setSuggestFilter } from "./views/suggest.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 let searchTimer = null;
@@ -41,16 +42,7 @@ function showApp() {
   loadSeen();
 }
 
-// Platzhalter, bis die Vorschläge-Seite sie füllt.
-function renderSuggestPlaceholder() {
-  const grid = $("suggest-grid");
-  if (!grid.childElementCount) {
-    grid.replaceChildren(emptyState("Kommt gleich", "Hier erscheinen bald Vorschläge passend zu dem, was du gesehen hast."));
-  }
-}
-
 hooks.showSetup = showSetup;
-hooks.renderSuggest = renderSuggestPlaceholder;
 
 // ---------- Anmeldung ----------
 
@@ -140,6 +132,9 @@ function bindEvents() {
   }
   for (const b of document.querySelectorAll("#seen-filters button")) {
     b.addEventListener("click", () => setSeenFilter(b.dataset.type));
+  }
+  for (const b of document.querySelectorAll("#suggest-filters button")) {
+    b.addEventListener("click", () => setSuggestFilter(b.dataset.type));
   }
 
   const dialog = $("detail");

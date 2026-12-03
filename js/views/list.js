@@ -12,6 +12,7 @@ export function showListView() {
 
 export async function loadWatchlist() {
   state.loaded = false;
+  state.listFailed = false;
   state.items = [];
   state.cards.clear();
   $("list-grid").replaceChildren(...skeletonCards(6));
@@ -23,8 +24,11 @@ export async function loadWatchlist() {
     renderList();
     state.searchSyncs.forEach((fn) => fn());
     syncDetailToggle();
+    hooks.watchlistChanged();
     loadAllDetails(state.items);
   } catch (err) {
+    state.listFailed = true;
+    hooks.watchlistChanged();
     $("list-grid").replaceChildren(emptyState("Liste konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal.",
       el("button", { type: "button", class: "btn btn-ghost", text: "Erneut laden", onclick: loadWatchlist })));
     handleError(err, "Liste laden");

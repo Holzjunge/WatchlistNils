@@ -96,7 +96,25 @@
         <div class="list-head">
           <h2 id="suggest-heading">Vorschläge</h2>
         </div>
+        <p id="suggest-hint" class="notice info suggest-hint" hidden>Markiere Titel als gesehen, dann werden die Vorschläge persönlicher.</p>
+        <div class="filters">
+          <div id="suggest-filters" class="segmented" role="group" aria-label="Art" hidden>
+            <button type="button" data-type="all" aria-pressed="true">Alle</button>
+            <button type="button" data-type="movie" aria-pressed="false">Filme</button>
+            <button type="button" data-type="tv" aria-pressed="false">Serien</button>
+          </div>
+        </div>
         <div id="suggest-grid" class="grid"></div>
+        <div id="suggest-sections" hidden>
+          <section id="suggest-foryou" class="suggest-section" aria-labelledby="suggest-foryou-title">
+            <h3 id="suggest-foryou-title" class="section-title">Für dich</h3>
+            <div id="suggest-foryou-grid" class="grid"></div>
+          </section>
+          <section id="suggest-trending" class="suggest-section" aria-labelledby="suggest-trending-title">
+            <h3 id="suggest-trending-title" class="section-title">Gerade angesagt</h3>
+            <div id="suggest-trending-grid" class="grid"></div>
+          </section>
+        </div>
       </section>
 
       <section id="search-view" aria-labelledby="search-title" hidden>
