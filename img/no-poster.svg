@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 342 513" role="img" aria-label="Kein Poster">
+  <rect width="342" height="513" fill="#241d33"/>
+  <rect x="20" y="20" width="302" height="473" rx="10" fill="none" stroke="#3a3050" stroke-width="2" stroke-dasharray="8 8"/>
+  <g fill="none" stroke="#6f6487" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" transform="translate(171 236)">
+    <rect x="-52" y="-34" width="104" height="72" rx="8"/>
+    <path d="M-52 -14h104M-30 -34l-12 20M0 -34l-12 20M30 -34l-12 20"/>
+  </g>
+  <text x="171" y="330" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="#8c82a3">Kein Poster</text>
+</svg>
