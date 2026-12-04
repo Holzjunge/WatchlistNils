@@ -1,25 +1,114 @@
-// Import speichern: Bewertungen (max. 3 gleichzeitig), Staffel-Kommentare als Batch, Watchlist bereinigen,
-// Gesehen einmal aktualisieren. Fortschritt, Abbrechen, Fehlerliste mit „Erneut versuchen“, Zusammenfassung.
+// Import speichern: Bewertungen (max. 3 gleichzeitig), Staffel-Kommentare in Blöcken (seriell, offene im localStorage),
+// Watchlist bereinigen, Gesehen einmal aktualisieren. Fortschritt, Abbrechen, Fehlerliste, Zusammenfassung.
 import { normalizeResult } from "../logic.js";
 import { formatSeenComment } from "../stats.js";
-import { state, keyOf, onList, seenEntry } from "../state.js";
+import { readPending, writePending } from "../importModel.js";
+import { state, keyOf, onList, seenEntry, onSeenChanged } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, withDetailsList, dropFromWatchlistLocal } from "../actions.js";
 import { seenAddedMany } from "./seen.js";
 
 const CONCURRENCY = 3;
 const DEFAULT_STARS = 6;
+const CHUNK = 25; // ab so vielen offenen Kommentaren wird während des Laufs geschrieben
+const SEASONS_FAILED = "Bewertungen gespeichert, aber Staffeln konnten nicht gespeichert werden.";
 let run = null; // laufender Speichervorgang: {cancelled, aborted}
 
 const num = (n) => n.toLocaleString("de-DE");
-const titleOf = (s) => normalizeResult(s.item).title || s.name;
+const account = () => state.settings.accountId ?? null;
 
-/** Abmelden/Konto gewechselt: laufendes Speichern beenden, ohne danach noch etwas anzuzeigen. */
+/** Abmelden/Konto gewechselt: laufendes Speichern beenden, ohne danach noch etwas anzuzeigen oder zu ändern. */
 export function cancelSave() {
   if (run) { run.cancelled = true; run.aborted = true; run = null; }
 }
 
 export const isSaving = () => !!run;
+
+// ---------- Offene Staffel-Kommentare ----------
+
+let pend = null; // {account, items: Map key → {key, mediaType, id, seasons, count}}
+function pending() {
+  if (!pend || pend.account !== account()) pend = { account: account(), items: new Map(readPending(account()).map((p) => [p.key, p])) };
+  return pend.items;
+}
+const savePending = () => writePending(pend.account, [...pend.items.values()]);
+
+const commentOf = (p) => formatSeenComment({ seasons: p.seasons, count: p.count });
+const ref = (p) => ({ media_type: p.mediaType, media_id: p.id });
+
+let chain = Promise.resolve();
+/** Schreibt alle offenen Kommentare (seriell, nie zwei Läufe gleichzeitig). → {ok, failed} (Sets von keys) oder null. */
+function flushPending(aborted = () => false) {
+  const p = chain.then(() => sendPending(aborted));
+  chain = p.catch(() => {});
+  return p;
+}
+
+async function sendPending(aborted) {
+  const items = [...pending().values()];
+  if (!items.length || aborted() || state.seenCommentsFailed || !state.client) return { ok: new Set(), failed: new Set() };
+  let attempt = 0;
+  const res = await withDetailsList(async (id) => {
+    const fresh = attempt++ > 0; // Liste wurde neu angelegt: alles hinzufügen
+    const withC = items.filter((p) => commentOf(p));
+    const noC = items.filter((p) => !commentOf(p) && !fresh && p.key in state.seenComments);
+    const add = withC.filter((p) => fresh || !(p.key in state.seenComments));
+    // Abgelehnte Adds (schon in der Liste, ohne Kommentar) werden vom Update unten mit erledigt.
+    if (add.length) await state.client.addListItemsEach(id, add.map(ref));
+    const upOk = withC.length ? await state.client.updateListItemsEach(id, withC.map((p) => ({ ...ref(p), comment: commentOf(p) }))) : [];
+    const rmOk = noC.length ? await state.client.removeListItemsEach(id, noC.map(ref)) : [];
+    return { withC, upOk, noC, rmOk };
+  });
+  if (aborted()) return null; // abgemeldet: nichts mehr ändern, der Rest wird später nachgeholt
+  const ok = new Set();
+  const failed = new Set();
+  res.withC.forEach((p, i) => {
+    if (res.upOk[i]) { state.seenComments[p.key] = commentOf(p); ok.add(p.key); } else failed.add(p.key);
+  });
+  res.noC.forEach((p, i) => {
+    if (res.rmOk[i]) { delete state.seenComments[p.key]; ok.add(p.key); } else failed.add(p.key);
+  });
+  for (const p of items) {
+    if (!failed.has(p.key)) ok.add(p.key);
+    pending().delete(p.key);
+  }
+  savePending();
+  return { ok, failed };
+}
+
+/** Nach Neuladen/Neuanmeldung: offene Kommentare nachholen und die betroffenen Gesehen-Einträge anpassen. */
+let replaying = false;
+async function replay() {
+  if (run || replaying || !state.seenLoaded || state.seenFailed || state.seenCommentsFailed || !pending().size) return;
+  replaying = true;
+  const acc = account();
+  // Nur Titel, die (noch) bewertet sind.
+  for (const k of [...pending().keys()]) if (!seenEntry({ mediaType: k.split(":")[0], id: Number(k.split(":")[1]) })) pending().delete(k);
+  savePending();
+  const byKey = new Map(pending());
+  try {
+    const res = await flushPending(() => account() !== acc || !!run);
+    if (!res) return;
+    const changed = [];
+    state.seen = state.seen.map((s) => {
+      const p = byKey.get(s.key);
+      if (!p || !res.ok.has(s.key) || s.seasons === p.seasons) return s;
+      const e = { ...s, seasons: s.mediaType === "tv" ? p.seasons : null, count: p.count };
+      changed.push(e);
+      return e;
+    });
+    if (res.failed.size) toast(SEASONS_FAILED, "error");
+    if (changed.length) seenAddedMany(changed);
+  } catch (err) {
+    if (err?.status === 401) handleError(err, "Staffeln speichern");
+    else console.warn("Staffeln nachholen", err); // bleibt offen, nächster Versuch beim nächsten Laden
+  } finally {
+    replaying = false;
+  }
+}
+onSeenChanged(() => { replay(); });
+
+// ---------- Lauf ----------
 
 /** Staffel für Gesehen: aus der Datei; bestehende Einträge behalten ihre Staffel, außer die neue ist größer. */
 function seasonsFor(s, prev) {
@@ -32,9 +121,21 @@ function seasonsFor(s, prev) {
   return capped;
 }
 
+/** Gesehen-Eintrag für einen gespeicherten Titel; pending = Kommentar muss geschrieben werden. */
+function record(s, stars) {
+  const n = normalizeResult(s.item);
+  const key = keyOf(n);
+  const prev = seenEntry(n);
+  const count = prev?.count ?? 1;
+  // Details-Liste nicht ladbar: Staffeln/Anzahl auf dem Server nicht anfassen (wie im Gesehen-Dialog).
+  const seasons = state.seenCommentsFailed ? (prev ? prev.seasons : null) : seasonsFor(s, prev);
+  const entry = { ...n, key, userRating: stars, seasons, count };
+  const write = !state.seenCommentsFailed && (prev ? seasons !== prev.seasons : seasons != null);
+  return { entry, prev, pending: write ? { key, mediaType: n.mediaType, id: n.id, seasons, count } : null };
+}
+
 /**
- * Speichert die Auswahl. api: {root (Container), drop(ids), finish(), lock(on)}.
- * ask=false bei „Erneut versuchen“ (keine zweite Rückfrage).
+ * Speichert die Auswahl. api: {root, drop(ids), finish(), lock(on), retry(ids)}. ask=false: ohne Rückfrage.
  */
 export async function runImport(selection, api, { ask = true } = {}) {
   if (run || !selection.length) return;
@@ -47,120 +148,121 @@ export async function runImport(selection, api, { ask = true } = {}) {
   const me = { cancelled: false, aborted: false };
   run = me;
   const root = api.root;
+  let done = 0;
+  let finished = false;
   root.querySelector(".import-run")?.remove();
-  const text = el("p", { class: "import-run-text", text: "" });
+  const text = el("p", { class: "import-run-text" });
   const stop = el("button", { type: "button", class: "btn btn-ghost btn-small", text: "Abbrechen" });
   stop.addEventListener("click", () => { me.cancelled = true; stop.disabled = true; stop.textContent = "Wird abgebrochen …"; });
-  const card = el("div", { class: "import-card import-run", role: "status", "aria-live": "polite" }, text, stop);
-  root.prepend(card);
+  root.prepend(el("div", { class: "import-card import-run", role: "status", "aria-live": "polite" }, text, stop));
   api.lock(true);
   window.scrollTo({ top: 0 });
-
-  const saved = []; // {s, prev, userRating}
-  const failed = [];
-  let authErr = null;
-  let watchFailed = 0;
-  let done = 0;
   const progress = () => { text.textContent = `Speichere ${num(done)} / ${num(selection.length)} …`; };
   progress();
 
-  let next = 0;
-  async function worker() {
-    while (!me.cancelled && next < selection.length) {
-      const s = selection[next++];
-      const item = normalizeResult(s.item);
-      const stars = s.rating || DEFAULT_STARS;
-      try {
-        await state.client.rate(s.mediaType, s.item.id, stars);
-      } catch (err) {
-        if (err?.status === 401) { authErr = authErr || err; me.cancelled = true; return; }
-        console.warn("Import speichern", keyOf(item), err);
-        failed.push(s);
-        done++;
-        if (!me.aborted) progress();
-        continue;
-      }
-      if (me.aborted) return;
-      saved.push({ s, prev: seenEntry(item), userRating: stars });
-      if (onList(item)) {
-        try {
-          await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, false);
-          if (!me.aborted) dropFromWatchlistLocal(item);
-        } catch (err) {
-          if (err?.status === 401) { authErr = authErr || err; me.cancelled = true; }
-          else { console.warn("Import: von Liste entfernen", err); watchFailed++; }
-        }
-      }
-      if (me.aborted) return;
-      api.drop([s.entryId]);
-      done++;
-      progress();
+  const recs = new Map(); // key → record
+  const failed = [];
+  let authErr = null;
+  let watchFailed = 0;
+  let seasonsFailed = 0;
+  const aborted = () => me.aborted;
+  const onFlushed = (res) => {
+    for (const k of res?.failed || []) {
+      const r = recs.get(k);
+      if (r) { r.entry.seasons = r.prev ? r.prev.seasons : null; seasonsFailed++; }
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, selection.length) }, worker));
-  if (me.aborted) return; // abgemeldet: nichts mehr anzeigen
-  run = null;
-  if (authErr) { handleError(authErr, "Import"); return; }
+  };
+  const fail401 = (err) => { authErr = authErr || err; me.cancelled = true; };
+  let midFlush = null;
 
-  if (!(await applySaved(saved))) return;
-  if (watchFailed) toast(`${num(watchFailed)} Titel konnten nicht von der Watchlist entfernt werden.`, "error");
-
-  const cancelled = me.cancelled;
-  const complete = !cancelled && !failed.length;
-  if (complete) api.finish();
-  else api.lock(false);
-  showSummary(root, { count: saved.length, failed, cancelled, complete, retry: () => runImport(failed, api, { ask: false }) });
-}
-
-/** Staffel-Kommentare als Batch, dann state.seen einmal ergänzen. false = abgemeldet (401). */
-async function applySaved(saved) {
-  if (!saved.length) return true;
-  const entries = saved.map(({ s, prev, userRating }) => {
-    const n = normalizeResult(s.item);
-    const key = keyOf(n);
-    return { entry: { ...n, key, userRating, seasons: seasonsFor(s, prev), count: prev?.count ?? 1 }, prev };
-  });
-
-  // Nur Einträge, deren Kommentar sich ändert; nicht, wenn die Details-Liste nicht geladen werden konnte.
-  const changes = state.seenCommentsFailed ? [] : entries
-    .filter(({ entry, prev }) => (prev ? entry.seasons !== prev.seasons : entry.seasons != null))
-    .map(({ entry }) => ({ entry, comment: formatSeenComment(entry) }));
-  if (changes.length) {
-    const ref = ({ entry }) => ({ media_type: entry.mediaType, media_id: entry.id });
-    const add = changes.filter((c) => c.comment && !(c.entry.key in state.seenComments));
-    const put = changes.filter((c) => c.comment);
-    const del = changes.filter((c) => !c.comment && c.entry.key in state.seenComments);
-    try {
-      await withDetailsList(async (id) => {
-        if (add.length) {
-          try { await state.client.addListItems(id, add.map(ref)); } catch (err) {
-            if (err?.status !== 422) throw err; // schon in der Liste (ohne Kommentar) ist in Ordnung
+  try {
+    let next = 0;
+    const worker = async () => {
+      while (!me.cancelled && next < selection.length) {
+        const s = selection[next++];
+        const stars = s.rating || DEFAULT_STARS;
+        try {
+          await state.client.rate(s.mediaType, s.item.id, stars);
+        } catch (err) {
+          if (err?.status === 401) { fail401(err); return; }
+          console.warn("Import speichern", s.mediaType, s.item.id, err);
+          failed.push(s);
+          done++;
+          if (!me.aborted) progress();
+          continue;
+        }
+        if (me.aborted) return;
+        const r = record(s, stars);
+        recs.set(r.entry.key, r);
+        if (r.pending) { pending().set(r.pending.key, r.pending); savePending(); } // vor dem Entfernen aus dem Entwurf
+        if (onList(r.entry)) {
+          try {
+            await state.client.setWatchlist(state.settings.accountId, r.entry.mediaType, r.entry.id, false);
+            if (!me.aborted) dropFromWatchlistLocal(r.entry);
+          } catch (err) {
+            if (err?.status === 401) fail401(err);
+            else { console.warn("Import: von Liste entfernen", err); watchFailed++; }
           }
         }
-        if (put.length) await state.client.updateListItems(id, put.map((c) => ({ ...ref(c), comment: c.comment })));
-        if (del.length) await state.client.removeListItems(id, del.map(ref));
-      });
-      for (const c of changes) {
-        if (c.comment) state.seenComments[c.entry.key] = c.comment;
-        else delete state.seenComments[c.entry.key];
+        if (me.aborted) return;
+        api.drop([s.entryId]);
+        done++;
+        progress();
+        if (pending().size >= CHUNK && !midFlush) {
+          midFlush = flushPending(aborted).then(onFlushed, (err) => {
+            if (err?.status === 401) fail401(err); else console.warn("Import: Staffeln", err); // bleiben offen
+          }).finally(() => { midFlush = null; });
+        }
       }
-    } catch (err) {
-      if (err?.status === 401) { handleError(err, "Import"); return false; }
-      console.warn("Import: Staffeln", err);
-      for (const c of changes) {
-        const prev = entries.find((x) => x.entry === c.entry).prev;
-        c.entry.seasons = prev ? prev.seasons : null;
-      }
-      toast("Bewertungen gespeichert, aber Staffeln konnten nicht gespeichert werden.", "error");
-    }
-  }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, selection.length) }, worker));
+    if (me.aborted) return;
+    if (authErr) { handleError(authErr, "Import"); return; }
 
-  const replaced = new Map(entries.filter((x) => x.prev).map((x) => [x.entry.key, x.entry]));
-  const fresh = entries.filter((x) => !x.prev).map((x) => x.entry);
+    // Staffeln schreiben: nicht mehr abbrechbar.
+    text.textContent = "Speichere Staffeln …";
+    stop.disabled = true;
+    stop.textContent = "Abbrechen";
+    try {
+      if (midFlush) await midFlush;
+      if (authErr) { handleError(authErr, "Import"); return; }
+      onFlushed(await flushPending(aborted));
+    } catch (err) {
+      if (me.aborted) return;
+      if (err?.status === 401) { handleError(err, "Import"); return; } // offene Kommentare werden später nachgeholt
+      console.warn("Import: Staffeln", err);
+      for (const k of [...pending().keys()]) if (recs.has(k)) { pending().delete(k); onFlushed({ failed: [k] }); }
+      savePending();
+    }
+    if (me.aborted) return;
+    if (seasonsFailed) toast(SEASONS_FAILED, "error");
+    if (watchFailed) toast(`${num(watchFailed)} Titel konnten nicht von der Watchlist entfernt werden.`, "error");
+
+    applySeen([...recs.values()]);
+    const complete = !me.cancelled && !failed.length;
+    if (complete) api.finish();
+    finished = true;
+    showSummary(root, {
+      count: recs.size, failed, cancelled: me.cancelled, complete,
+      retry: () => api.retry(new Set(failed.map((s) => s.entryId))),
+    });
+  } catch (err) {
+    if (!me.aborted) handleError(err, "Import"); // unerwartet: melden, Vorschau wieder freigeben
+  } finally {
+    if (run === me) run = null;
+    if (!me.aborted && !finished) { root.querySelector(".import-run")?.remove(); api.lock(false); }
+    else if (finished) api.lock(false);
+  }
+}
+
+/** state.seen einmal ergänzen (neue vorn, ersetzte an Ort und Stelle), dann ein seenChanged. */
+function applySeen(recs) {
+  if (!recs.length) return;
+  const replaced = new Map(recs.filter((r) => r.prev).map((r) => [r.entry.key, r.entry]));
+  const fresh = recs.filter((r) => !r.prev).map((r) => r.entry);
   state.seen = [...fresh, ...state.seen.map((s) => replaced.get(s.key) || s)];
-  seenAddedMany(entries.map((x) => x.entry));
+  seenAddedMany(recs.map((r) => r.entry));
   state.searchSyncs.forEach((fn) => fn());
-  return true;
 }
 
 function goSeen() {
@@ -177,7 +279,7 @@ function showSummary(root, { count, failed, cancelled, complete, retry }) {
   if (cancelled) parts.push(el("p", { class: "hint", text: "Abgebrochen. Die übrigen Titel bleiben in der Vorschau." }));
   if (failed.length) {
     parts.push(el("p", { class: "import-failed-head", text: "Nicht gespeichert:" }),
-      el("ul", { class: "import-failed" }, ...failed.map((s) => el("li", { text: titleOf(s) }))));
+      el("ul", { class: "import-failed" }, ...failed.map((s) => el("li", { text: normalizeResult(s.item).title || s.name }))));
   }
   const buttons = el("div", { class: "import-buttons" });
   if (failed.length) buttons.append(el("button", { type: "button", class: "btn btn-primary", text: "Erneut versuchen", onclick: retry }));

@@ -375,3 +375,43 @@ test("getListMeta liest Name und Beschreibung der eigenen Liste (Seite 1, Benutz
   assert.equal(f.calls[0].opts.headers.Authorization, "Bearer AT");
   assert.match(f.calls[0].url.href, /\/4\/list\/9\?page=1$/);
 });
+
+test("Each-Batches: alle Blöcke werden gesendet, Ergebnis je Element", async () => {
+  // Block 1: Element 3 abgelehnt (per media_id); Block 2: 500 → alle false; Block 3: ok ohne results.
+  const f = fakeFetch((u, o, n) => {
+    if (n === 1) return { body: { results: JSON.parse(o.body).items.map((it) => ({ media_type: it.media_type, media_id: it.media_id, success: it.media_id !== 3 })) } };
+    if (n === 2) return { status: 500, body: {} };
+    return { body: { success: true } };
+  });
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const items = Array.from({ length: 120 }, (_, i) => ({ media_type: "tv", media_id: i }));
+  const ok = await c.addListItemsEach("L1", items);
+  assert.equal(f.calls.length, 3);
+  assert.equal(ok.length, 120);
+  assert.equal(ok[3], false);
+  assert.equal(ok.slice(0, 50).filter((x) => !x).length, 1);
+  assert.ok(ok.slice(50, 100).every((x) => x === false));
+  assert.ok(ok.slice(100).every((x) => x === true));
+  assert.equal(f.calls[0].opts.method, "POST");
+});
+
+test("Each-Batches: Ergebnisse ohne media_id nach Position, PUT/DELETE", async () => {
+  const f = fakeFetch(() => ({ body: { results: [{ success: true }, { success: false }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const items = [{ media_type: "movie", media_id: 1, comment: "x" }, { media_type: "movie", media_id: 2, comment: "y" }];
+  assert.deepEqual(await c.updateListItemsEach("L1", items), [true, false]);
+  assert.equal(f.calls[0].opts.method, "PUT");
+  assert.deepEqual(await c.removeListItemsEach("L1", items), [true, false]);
+  assert.equal(f.calls[1].opts.method, "DELETE");
+  assert.deepEqual(await c.addListItemsEach("L1", []), []);
+  assert.equal(f.calls.length, 2);
+});
+
+test("Each-Batches: 401, 404 und Netzwerkfehler werfen", async () => {
+  for (const status of [401, 404]) {
+    const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: fakeFetch(() => ({ status, body: {} })) });
+    await assert.rejects(() => c.updateListItemsEach("L1", [{ media_type: "tv", media_id: 1 }]), (e) => e.status === status);
+  }
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: async () => { throw new TypeError("offline"); } });
+  await assert.rejects(() => c.addListItemsEach("L1", [{ media_type: "tv", media_id: 1 }]), TypeError);
+});

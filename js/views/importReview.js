@@ -73,10 +73,22 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
  * Speichert die Auswahl (importSave.js). selection: [{entryId, mediaType (= item.media_type, maßgeblich), item (TMDB-Kerndaten),
  * rating (0 = ohne Sterne → 6), kind (Gruppe, nur Info), maxSeason, name, seen (schon gesehen, bewusst angehakt)}].
  */
-export function startImport(sel) {
+export function startImport(sel, opts) {
   if (!root || !session) return;
   flushSave();
-  return runImport(sel, { root, drop: dropEntries, finish: finishImport, lock });
+  const api = {
+    root, lock, finish: finishImport, retry: retryImport,
+    drop: (ids) => { dropEntries(ids); if (session) flushSave(); }, // sofort sichern: nach einem Absturz nicht doppelt senden
+  };
+  return runImport(sel, api, opts);
+}
+
+/** „Erneut versuchen“: nur diese Einträge, mit ihrem aktuellen Stand (Häkchen, Sterne). */
+export function retryImport(ids) {
+  if (!session) return;
+  const sel = selection().filter((s) => ids.has(s.entryId));
+  if (!sel.length) { toast("Keiner dieser Titel ist noch ausgewählt."); return; }
+  return startImport(sel, { ask: false });
 }
 
 /** Während des Speicherns ist die Vorschau gesperrt (nur die Fortschrittskarte bleibt bedienbar). */

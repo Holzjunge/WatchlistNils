@@ -80,6 +80,32 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     }
   }
 
+  /**
+   * Like batchItems, but sends every chunk and returns one boolean per item (true = accepted).
+   * Rejected items and chunks with a 4xx/5xx answer count as false. 401, 403, 404 and network errors throw.
+   */
+  async function batchItemsEach(method, listId, items) {
+    const ok = [];
+    for (let i = 0; i < items.length; i += 50) {
+      const chunk = items.slice(i, i + 50);
+      let data;
+      try {
+        data = await listRequest(method, `/list/${listId}/items`, { body: { items: chunk } });
+      } catch (err) {
+        if (!(err instanceof TmdbError) || [401, 403, 404].includes(err.status)) throw err;
+        ok.push(...chunk.map(() => false));
+        continue;
+      }
+      const results = Array.isArray(data?.results) ? data.results : [];
+      chunk.forEach((it, j) => {
+        const hit = results.find((r) => r?.media_id === it.media_id && (r.media_type == null || r.media_type === it.media_type))
+          ?? (results[j] && results[j].media_id == null ? results[j] : null);
+        ok.push(hit ? hit.success !== false : true);
+      });
+    }
+    return ok;
+  }
+
   return {
     async createRequestTokenV4(redirectTo) {
       const data = await request("POST", "/auth/request_token", { v4: true, body: { redirect_to: redirectTo } });
@@ -184,6 +210,9 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     addListItems: (listId, items) => batchItems("POST", listId, items),
     updateListItems: (listId, items) => batchItems("PUT", listId, items),
     removeListItems: (listId, items) => batchItems("DELETE", listId, items),
+    addListItemsEach: (listId, items) => batchItemsEach("POST", listId, items),
+    updateListItemsEach: (listId, items) => batchItemsEach("PUT", listId, items),
+    removeListItemsEach: (listId, items) => batchItemsEach("DELETE", listId, items),
     async getListComments(listId) {
       // Private Detail-Liste: Benutzer-Token (getListFull nutzt den Lesetoken).
       const comments = {};

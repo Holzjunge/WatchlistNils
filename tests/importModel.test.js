@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft } from "../js/importModel.js";
+import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, readPending, writePending } from "../js/importModel.js";
 
 const group = (name, extra = {}) => ({
   name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
@@ -72,4 +72,19 @@ test("toDraft/fromDraft: gekürzte Präfix-Gruppe ist markiert (kein unvollstän
   assert.equal(back.entries[1].group.truncated, false);
   // bleibt markiert, auch wenn erneut gespeichert wird
   assert.equal(toDraft(back).entries[0].g.truncated, true);
+});
+
+test("readPending/writePending: je Konto, kaputte Einträge fallen weg", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  try {
+    const good = { key: "tv:1", mediaType: "tv", id: 1, seasons: 4, count: 1 };
+    writePending(42, [good, { key: "tv:2", mediaType: "tv", id: 3, seasons: 1, count: 1 }, { key: "x" }]);
+    assert.deepEqual(readPending(42), [good]);
+    assert.deepEqual(readPending(7), []);
+    writePending(42, []);
+    assert.equal(store.size, 0);
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

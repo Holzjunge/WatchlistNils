@@ -199,3 +199,27 @@ export function clearDraft() {
 export function draftSummary(session) {
   return { titles: session.entries.length, rated: session.entries.filter((e) => e.rating > 0).length };
 }
+
+// ---------- Offene Staffel-Kommentare ----------
+// Bewertung gespeichert, Kommentar noch nicht: überlebt Neuladen/Abmelden und wird später nachgeholt.
+export const PENDING_KEY = "watchlist.importPending";
+
+/** [{key, mediaType, id, seasons, count}] dieses Kontos; kaputte Einträge fallen weg. */
+export function readPending(account) {
+  try {
+    const d = JSON.parse(localStorage.getItem(PENDING_KEY));
+    if (!d || d.account !== (account ?? null) || !Array.isArray(d.items)) return [];
+    return d.items.filter((p) => p && (p.mediaType === "movie" || p.mediaType === "tv") && Number.isInteger(p.id)
+      && p.key === `${p.mediaType}:${p.id}` && (p.seasons === null || (Number.isInteger(p.seasons) && p.seasons > 0))
+      && Number.isInteger(p.count) && p.count >= 1);
+  } catch {
+    return [];
+  }
+}
+
+export function writePending(account, items) {
+  try {
+    if (items.length) localStorage.setItem(PENDING_KEY, JSON.stringify({ account: account ?? null, items }));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch { /* Speicher voll oder gesperrt */ }
+}
