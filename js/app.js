@@ -10,6 +10,7 @@ import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { bindImport, resetImport } from "./views/importView.js";
+import { bindInsights, resetInsights } from "./views/insights.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
@@ -26,6 +27,7 @@ function showSetup(message, kind = "error") {
   if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
+  resetInsights();
   $("read-token").value = state.settings.readToken || "";
   const msg = $("setup-message");
   msg.hidden = !message;
@@ -216,6 +218,7 @@ function bindEvents() {
   });
   bindSeenDialog();
   bindImport();
+  bindInsights();
   bindShare();
 }
 

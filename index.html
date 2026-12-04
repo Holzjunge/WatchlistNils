@@ -86,6 +86,7 @@
           <p id="seen-split" class="stats-line"></p>
           <p id="seen-rewatch" class="stats-line stats-rewatch" hidden></p>
           <p id="seen-note" class="stats-note" hidden></p>
+          <button type="button" id="insights-open" class="stats-more">Statistik ansehen →</button>
         </div>
         <div class="filters">
           <div id="seen-filters" class="segmented" role="group" aria-label="Art" hidden>
@@ -102,6 +103,19 @@
             <h2 id="import-heading" class="compare-title">Seh-Verlauf importieren</h2>
           </div>
           <div id="import-body"></div>
+        </div>
+        <div id="insights-view" class="insights" hidden>
+          <div class="compare-head">
+            <button type="button" id="insights-back" class="btn btn-quiet compare-back">← Zurück</button>
+            <h2 id="insights-heading" class="compare-title">Rückblick</h2>
+          </div>
+          <div id="insights-years" class="chips insights-years" role="group" aria-label="Zeitraum"></div>
+          <div class="insights-status" role="status" aria-live="polite">
+            <p id="insights-busy" class="insights-busy" hidden>Laufzeiten fehlen noch – wird berechnet …</p>
+            <div id="insights-progress" class="insights-progress" hidden></div>
+          </div>
+          <p id="insights-note" class="notice info insights-note" hidden></p>
+          <div id="insights-body"></div>
         </div>
       </section>
 
