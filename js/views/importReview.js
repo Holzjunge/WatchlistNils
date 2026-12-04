@@ -135,8 +135,11 @@ function selection() {
   }));
 }
 
-function dateSelection() {
-  return session.entries.filter(backfills).map((e) => ({ item: e.item, ...fileDates(e.group, e.item.media_type) }));
+/** „Datum nachtragen“: nie für einen Titel, der auch ausgewählt ist (der bekommt sein Datum über record). */
+function dateSelection(sel) {
+  const chosen = new Set(sel.map((s) => itemKey(s.item)));
+  return session.entries.filter((e) => backfills(e) && !chosen.has(itemKey(e.item)))
+    .map((e) => ({ item: e.item, ...fileDates(e.group, e.item.media_type) }));
 }
 
 // ---------- Liste, Filter, Kopfzeile ----------
@@ -280,7 +283,7 @@ export function showReview(container, sess, opts) {
     el("button", { type: "button", class: "btn btn-ghost import-more", hidden: "", onclick: showMore }),
     el("div", { class: "import-bar" },
       el("p", { class: "import-summary", role: "status", "aria-live": "polite" }, ...twin()),
-      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => startImport(selection(), { dates: dateSelection() }) }, ...twin())));
+      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => { const sel = selection(); startImport(sel, { dates: dateSelection(sel) }); } }, ...twin())));
   renderList();
   scheduleSave();
 }

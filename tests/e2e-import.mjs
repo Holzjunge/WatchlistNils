@@ -74,6 +74,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
   const details = { name: "Watchlist-App: Gesehen-Details", description: "", items: new Map() };
   const rateMode = {}; // key → "hang" | Statuscode
   let expect500 = false;
+  let listDown = false; // Details-Liste nicht ladbar → seenCommentsFailed
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -95,6 +96,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     if (u.pathname.startsWith("/4/")) {
       if (bearer !== `Bearer ${ACC}`) return json(route, 401, {});
       if (u.pathname === "/4/account/obj_im/lists") return json(route, 200, { page: 1, total_pages: 1, results: [{ id: 50, name: details.name }] });
+      if (u.pathname === "/4/list/50" && method === "GET" && listDown) return json(route, 500, { status_message: "Interner Fehler" });
       if (u.pathname === "/4/list/50" && method === "GET") {
         return json(route, 200, { name: details.name, description: details.description, public: false, page: 1, total_pages: 1,
           results: [...details.items.keys()].map((k) => byKey.get(k)), comments: Object.fromEntries(details.items) });
@@ -160,6 +162,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     if (/fonts\.(googleapis|gstatic)\.com/.test(url)) return;
     // Einzige erwartete Fehlermeldung: der absichtliche 500 beim Bewerten von „Der Pass“
     if (expect500 && /status of 500/.test(msg.text()) && /\/3\/tv\/3002\/rating/.test(url)) return;
+    if (listDown && /status of 500/.test(msg.text()) && /\/4\/list\/50/.test(url)) return; // Schritt 8: absichtlich
     problems.push(`Konsolenfehler: ${msg.text()} (${url})`);
   });
   const dialogs = [];
@@ -376,6 +379,22 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
       && !since(t3, (e) => e.method !== "GET" && (e.body.items || []).some((it) => it.media_id === 2001)).length);
     const kleo = await page.evaluate(async () => (await import("./js/state.js")).state.seen.find((s) => s.key === "tv:2003"));
     check("Gesehen: Kleo mit Zeitraum, Staffel und Anzahl", kleo?.from === "2026-08-01" && kleo?.to === "2026-08-20" && kleo?.seasons === 1 && kleo?.count === 2, JSON.stringify(kleo));
+
+    // ---------- 8. Details-Liste nicht ladbar (seenCommentsFailed): kein Nachtragen ----------
+    listDown = true;
+    await page.reload();
+    await page.waitForSelector("#app:not([hidden])");
+    const t4 = log.length;
+    await openImport();
+    await upload("NetflixViewingHistory.csv", NETFLIX2);
+    await page.click("text=Titel erkennen");
+    await page.waitForSelector(".import-list");
+    await page.waitForFunction(async () => (await import("./js/state.js")).state.seenCommentsFailed === true);
+    await page.waitForFunction(() => document.querySelector(".import-row .flag")); // „schon gesehen“ markiert
+    check("seenCommentsFailed: Schalter versteckt, kein Hinweis, Knopf gesperrt",
+      !(await page.isVisible(".import-backfill")) && (await page.locator(".flag-date:visible").count()) === 0 && (await page.isDisabled(".import-go")));
+    check("seenCommentsFailed: keine Listen-Schreibzugriffe", !since(t4, (e) => e.path.startsWith("/4/list/50/items")).length);
+    listDown = false;
 
     check("Import: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

@@ -4,11 +4,11 @@
 import { normalizeResult } from "../logic.js";
 import { formatSeenComment, parseSeenComment } from "../stats.js";
 import { readPending, writePending } from "../importModel.js";
-import { getRuntimeInfo } from "../runtimeCache.js";
 import { state, keyOf, onList, seenEntry, onSeenChanged } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, withDetailsList, dropManyFromWatchlistLocal } from "../actions.js";
 import { seenAddedMany } from "./seen.js";
+import { record, dated } from "./importRecord.js";
 
 const CONCURRENCY = 3;
 const DEFAULT_STARS = 6;
@@ -142,63 +142,6 @@ onSeenChanged(() => { replay(); });
 
 // ---------- Lauf ----------
 
-/** Staffel für Gesehen: aus der Datei; bestehende Einträge behalten ihre Staffel, außer die neue ist größer. */
-function seasonsFor(s, prev) {
-  if (s.mediaType !== "tv") return null;
-  const total = state.details.get(`tv:${s.item.id}`)?.number_of_seasons ?? getRuntimeInfo(`tv:${s.item.id}`)?.number_of_seasons;
-  const fromFile = Number.isInteger(s.maxSeason) && s.maxSeason >= 1 ? s.maxSeason : null;
-  const capped = fromFile != null && total && fromFile >= total ? null : fromFile; // alle Staffeln = null
-  if (!prev) return capped;
-  if (fromFile == null || prev.seasons == null || fromFile <= prev.seasons) return prev.seasons;
-  return capped;
-}
-
-/** Gesehen-Eintrag für einen gespeicherten Titel; pending = Kommentar muss geschrieben werden. */
-function record(s, stars) {
-  const n = normalizeResult(s.item);
-  const key = keyOf(n);
-  const prev = seenEntry(n);
-  const count = prev?.count ?? 1;
-  // Details-Liste nicht ladbar: Staffeln/Anzahl auf dem Server nicht anfassen (wie im Gesehen-Dialog).
-  const seasons = state.seenCommentsFailed ? (prev ? prev.seasons : null) : seasonsFor(s, prev);
-  // Ein vorhandenes Datum bleibt erhalten (Kommentar wird mit allen Feldern neu geschrieben), sonst das aus der Datei.
-  const keep = state.seenCommentsFailed || !!prev?.from;
-  const from = keep ? prev?.from ?? null : s.from ?? null;
-  const to = keep ? prev?.to ?? null : s.to ?? null;
-  const entry = { ...n, key, userRating: stars, seasons, count, from, to };
-  const write = !state.seenCommentsFailed && (prev
-    ? seasons !== prev.seasons || from !== (prev.from ?? null) || to !== (prev.to ?? null)
-    : seasons != null || from != null);
-  const pending = write
-    ? { key, mediaType: n.mediaType, id: n.id, seasons, count, from, to, base: state.seenComments[key] ?? null, at: Date.now() }
-    : null;
-  return { entry, prev, pending };
-}
-
-/**
- * „Datum nachtragen“ für einen schon gesehenen Titel ohne Datum: nur der Kommentar, s/n bleiben wie in
- * state.seenComments. Keine Bewertung, keine Watchlist. → {entry, prev, pending} oder null (nichts zu tun).
- */
-function dated(d) {
-  if (state.seenCommentsFailed || !d.from) return null;
-  const n = normalizeResult(d.item);
-  const key = keyOf(n);
-  const prev = seenEntry(n);
-  const base = state.seenComments[key] ?? null;
-  const c = parseSeenComment(base);
-  if (!prev || prev.from || c.from) return null; // nicht (mehr) gesehen oder schon mit Datum: nicht anfassen
-  const old = pending().get(key);
-  const keepOld = old && old.base === base; // noch offener Staffel-Kommentar: dessen Stand übernehmen
-  const seasons = keepOld ? old.seasons : c.seasons;
-  const count = keepOld ? old.count : c.count;
-  const to = n.mediaType === "tv" ? d.to ?? null : null;
-  return {
-    entry: { ...prev, from: d.from, to },
-    prev,
-    pending: { key, mediaType: n.mediaType, id: n.id, seasons, count, from: d.from, to, base, at: Date.now() },
-  };
-}
-
 const titles = (n) => (n === 1 ? "1 schon gesehenen Titel" : `${num(n)} schon gesehenen Titeln`);
 const datesText = (n) => (n === 1 ? "1 Datum" : `${num(n)} Daten`);
 
@@ -226,7 +169,8 @@ export async function runImport(selection, api, { ask = true, dates = [] } = {})
   let finished = false;
   root.querySelector(".import-run")?.remove();
   const text = el("p", { class: "import-run-text" });
-  const stop = el("button", { type: "button", class: "btn btn-ghost btn-small", text: "Abbrechen" });
+  // Nur Daten nachtragen: nichts abzubrechen (die Kommentare werden in einem Block geschrieben).
+  const stop = el("button", { type: "button", class: "btn btn-ghost btn-small", text: "Abbrechen", disabled: selection.length ? null : "" });
   stop.addEventListener("click", () => { me.cancelled = true; stop.disabled = true; stop.textContent = "Wird abgebrochen …"; });
   root.prepend(el("div", { class: "import-card import-run", role: "status", "aria-live": "polite" }, text, stop));
   api.lock(true);
@@ -264,7 +208,7 @@ export async function runImport(selection, api, { ask = true, dates = [] } = {})
   try {
     // Daten nachtragen: vorab vormerken (überlebt Neuladen), geschrieben wird mit den übrigen Kommentaren.
     for (const d of dates) {
-      const r = dated(d);
+      const r = dated(d, pending().get(keyOf(normalizeResult(d.item))));
       if (!r) continue;
       datedRecs.set(r.pending.key, r);
       pending().set(r.pending.key, r.pending);
@@ -337,7 +281,8 @@ export async function runImport(selection, api, { ask = true, dates = [] } = {})
     if (watchFailed) toast(`${num(watchFailed)} Titel konnten nicht von der Watchlist entfernt werden.`, "error");
 
     dropManyFromWatchlistLocal(unlisted);
-    for (const k of [...datedRecs.keys()]) if (!written.has(k)) datedRecs.delete(k); // z. B. inzwischen im Dialog geändert
+    // Nicht geschrieben (z. B. inzwischen im Dialog geändert) oder Gesehen-Eintrag inzwischen ersetzt: nicht anwenden.
+    for (const [k, r] of [...datedRecs]) if (!written.has(k) || seenEntry(r.prev) !== r.prev) datedRecs.delete(k);
     applySeen([...recs.values(), ...datedRecs.values()]);
     // Nichts mehr übrig (auch nach spätem Abbrechen): abgeschlossen.
     const complete = !api.active() || (!me.cancelled && !failed.length);
