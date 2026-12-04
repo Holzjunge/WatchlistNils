@@ -6,6 +6,7 @@ import { $, el, toast } from "../ui.js";
 import { handleError } from "../actions.js";
 import { showReview, closeReview, getSession, refreshReview } from "./importReview.js";
 import { searchTitle } from "./importRow.js";
+import { cancelSave } from "./importSave.js";
 
 const LABELS = { netflix: "Netflix-Verlauf", prime: "Prime-Video-Verlauf", disney: "Disney+-Verlauf", generic: "Unbekanntes Format" };
 const fmtLabel = (fmt) => LABELS[fmt?.kind] || "CSV-Datei";
@@ -35,6 +36,7 @@ function closeImport() {
 /** Abmelden oder anderes Konto: laufende Sitzung beenden (der Entwurf bleibt beim alten Konto). */
 export function resetImport() {
   if (run) { run.cancelled = true; run = null; }
+  cancelSave();
   closeReview();
   if ($("import-view")) closeImport();
   body()?.replaceChildren();
@@ -117,7 +119,11 @@ function showSameFile(draft, file) {
     el("p", { class: "import-resume-text", text: `Diese Datei hast du schon angefangen${who}.` }),
     el("div", { class: "import-buttons" },
       el("button", { type: "button", class: "btn btn-primary", text: "Fortsetzen", onclick: () => resume(draft) }),
-      el("button", { type: "button", class: "btn btn-ghost", text: "Neu beginnen (anderes Profil)", onclick: () => showFormat(file) }))));
+      el("button", { type: "button", class: "btn btn-ghost", text: "Neu beginnen (anderes Profil)", onclick: () => {
+        const { titles, rated } = draftSummary(draft);
+        if (rated && !confirm(`Angefangenen Import (${num(titles)} Titel, ${num(rated)} bewertet) verwerfen?`)) return;
+        showFormat(file);
+      } }))));
 }
 
 // ---------- Schritt 2: Format, Spalten, Profil ----------
@@ -141,7 +147,7 @@ function previewTable(headers, data) {
 /** prev: beim Abbrechen des Erkennens gewählte Spalten und Profil behalten. */
 function showFormat(file, prev = null) {
   let fmt = { ...(prev?.fmt || file.fmt) };
-  const needCols = file.fmt.kind === "generic" || file.fmt.titleCol == null 
+  const needCols = file.fmt.kind === "generic" || file.fmt.titleCol == null
     || (prev && ["titleCol", "seasonCol", "episodeCol"].some((k) => prev.fmt[k] !== file.fmt[k]));
   const profiles = profilesOf(file.data, fmt);
   let profile = prev ? prev.profile : profiles[0] || null;

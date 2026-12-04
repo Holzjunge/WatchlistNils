@@ -3,6 +3,7 @@ import { itemKey, writeDraft, clearDraft } from "../importModel.js";
 import { state, onSeenChanged } from "../state.js";
 import { el, toast } from "../ui.js";
 import { rowFor, togglePanel, restoreQuery } from "./importRow.js";
+import { runImport } from "./importSave.js";
 
 const PAGE = 50;
 const FILTERS = [
@@ -69,12 +70,19 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 // ---------- Schnittstelle für Task 3 ----------
 
 /**
- * Speichert die Auswahl (Task 3). selection: [{entryId, mediaType (= item.media_type, maßgeblich), item (TMDB-Kerndaten),
+ * Speichert die Auswahl (importSave.js). selection: [{entryId, mediaType (= item.media_type, maßgeblich), item (TMDB-Kerndaten),
  * rating (0 = ohne Sterne → 6), kind (Gruppe, nur Info), maxSeason, name, seen (schon gesehen, bewusst angehakt)}].
  */
-export async function startImport(selection) {
-  console.info("startImport", selection.length);
-  toast(`${selection.length} Titel ausgewählt. Das Speichern folgt in Kürze.`);
+export function startImport(sel) {
+  if (!root || !session) return;
+  flushSave();
+  return runImport(sel, { root, drop: dropEntries, finish: finishImport, lock });
+}
+
+/** Während des Speicherns ist die Vorschau gesperrt (nur die Fortschrittskarte bleibt bedienbar). */
+function lock(on) {
+  if (!root) return;
+  for (const c of root.children) if (!c.classList.contains("import-run")) c.inert = on;
 }
 
 /** Gespeicherte Einträge aus Vorschau und Entwurf entfernen. Sind alle weg, ist der Import beendet. */

@@ -89,7 +89,7 @@ export function rowFor(e, ctx) {
         el("label", { class: "check import-check" }, box, "übernehmen"),
         el("button", { type: "button", class: "btn btn-quiet btn-small import-other", "aria-expanded": "false", text: "Anderer Treffer",
           onclick: () => togglePanel(e, li, ctx) }),
-        e.group.via === "prefix" && e.group.members?.length > 1 ? splitButton(e, ctx) : null));
+        e.group.via === "prefix" && !e.group.truncated && e.group.members?.length > 1 ? splitButton(e, ctx) : null));
   } else {
     li.classList.add("missing");
     flags.append(el("span", { class: "flag flag-warn", text: e.failed ? "Suche fehlgeschlagen" : "nicht gefunden" }));
@@ -112,6 +112,14 @@ function splitButton(e, ctx) {
 }
 
 // ---------- Anderer Treffer ----------
+
+const lastSearch = new WeakMap(); // Eintrag → {query, results} der letzten eigenen Suche (übersteht Neuaufbau)
+
+/** Nach Auswahl/Aufteilen: Fokus auf die (neue) Zeile statt auf body. */
+function focusRow(id) {
+  const li = document.querySelector(`.import-row[data-id="${id}"]`);
+  (li?.querySelector(".import-other, input, button") || document.querySelector(".import-list button, .import-list input"))?.focus();
+}
 
 function matchButton(e, r, ctx) {
   const n = normalizeResult(r);
@@ -139,6 +147,7 @@ function panel(e, ctx, query) {
     try {
       const { results, failed } = await searchTitle(q);
       if (failed) { hint.textContent = "Die Suche hat nicht geklappt. Versuche es noch einmal."; return; }
+      lastSearch.set(e, { query: q, results });
       show(results);
     } catch (err) {
       hint.textContent = "";
@@ -148,7 +157,11 @@ function panel(e, ctx, query) {
   const form = el("form", { class: "import-search" }, input,
     el("button", { type: "submit", class: "btn btn-ghost btn-small", text: "Suchen" }));
   form.addEventListener("submit", (ev) => { ev.preventDefault(); if (input.value.trim()) run(input.value.trim()); });
-  if (e.item) {
+  const last = lastSearch.get(e);
+  if (last) {
+    if (query == null) input.value = last.query;
+    show(last.results);
+  } else if (e.item) {
     if (e.alternatives.length) show(e.alternatives);
     else run(e.group.name);
   }
@@ -183,7 +196,10 @@ function choose(e, r, ctx) {
   const before = session.entries.length;
   session.entries = mergeDuplicates(session.entries);
   if (session.entries.length < before) toast(`Mit dem vorhandenen Eintrag „${normalizeResult(e.item).title}“ zusammengeführt.`);
+  lastSearch.delete(e);
+  const kept = session.entries.find((x) => x.item && itemKey(x.item) === itemKey(e.item));
   ctx.relist();
+  focusRow(kept?.id ?? e.id);
 }
 
 async function splitEntry(e, btn, label, ctx) {
@@ -212,4 +228,6 @@ async function splitEntry(e, btn, label, ctx) {
   session.entries.splice(i, 1, ...made);
   session.entries = mergeDuplicates(session.entries);
   ctx.relist();
+  const first = made.find((m) => session.entries.includes(m)) || made[0];
+  if (first) focusRow(first.id);
 }

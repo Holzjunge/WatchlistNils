@@ -269,4 +269,13 @@ export function seenUpdated(entry) {
   hooks.seenChanged();
 }
 
+/** After an import: many new/replaced entries at once, one seenChanged. */
+export function seenAddedMany(entries) {
+  for (const e of entries) cards.delete(e.key);
+  if (!$("seen-view").hidden) renderSeen();
+  syncDetailToggle();
+  if (entries.length) loadRuntimes(entries);
+  hooks.seenChanged();
+}
+
 hooks.renderSeen = renderSeen;

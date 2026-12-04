@@ -58,3 +58,18 @@ test("fromDraft: members und memberInfo bleiben gepaart, kaputte Einträge falle
   assert.equal(s.entries[0].rating, 4);
   assert.equal(fromDraft({ v: 2 }), null);
 });
+
+test("toDraft/fromDraft: gekürzte Präfix-Gruppe ist markiert (kein unvollständiges Aufteilen)", () => {
+  const many = Array.from({ length: 60 }, (_, i) => `Serie: Folge ${i}`);
+  const info = many.map(() => ({ lastDate: null, episodes: 1 }));
+  const big = makeEntry(group("Serie", { via: "prefix", members: many, memberInfo: info }), {});
+  const small = makeEntry(group("Klein", { via: "prefix", members: many.slice(0, 3), memberInfo: info.slice(0, 3) }), {});
+  const d = toDraft({ hash: "abc", account: 1, fmt: { kind: "netflix" }, profile: null, entries: [big, small] });
+  assert.equal(d.entries[0].g.truncated, true);
+  assert.equal(d.entries[1].g.truncated, false);
+  const back = fromDraft(JSON.parse(JSON.stringify(d)));
+  assert.equal(back.entries[0].group.truncated, true);
+  assert.equal(back.entries[1].group.truncated, false);
+  // bleibt markiert, auch wenn erneut gespeichert wird
+  assert.equal(toDraft(back).entries[0].g.truncated, true);
+});

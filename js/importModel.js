@@ -94,7 +94,10 @@ export function mergeDuplicates(entries) {
 function trimGroup(g, maxMembers) {
   const keep = g.via === "prefix" ? Math.min(maxMembers, 50) : 0;
   const members = (g.members || []).slice(0, keep);
+  // Gekürzte Präfix-Gruppen lassen sich nicht mehr vollständig aufteilen (sonst fielen Titel still weg).
+  const truncated = !!g.truncated || (g.via === "prefix" && (g.members || []).length > keep);
   return {
+    truncated,
     name: g.name, kind: g.kind, maxSeason: g.maxSeason ?? null, episodes: g.episodes || 1,
     lastDate: g.lastDate ?? null, via: g.via || "single", singleKind: g.singleKind || "unknown",
     sourceTitles: (g.sourceTitles || []).slice(0, 3),
@@ -156,6 +159,7 @@ export function fromDraft(d) {
       sourceTitles: Array.isArray(g.sourceTitles) ? g.sourceTitles.filter((t) => typeof t === "string").slice(0, 3) : [],
       members,
       memberInfo,
+      truncated: g.truncated === true,
     };
     const e = makeEntry(group, { item: raw.item, confident: raw.c === 1 }, raw.f === 1);
     e.rating = Number.isInteger(raw.r) && raw.r >= 0 && raw.r <= 10 ? raw.r : 0;
