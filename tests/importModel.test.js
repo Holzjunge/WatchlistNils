@@ -78,11 +78,16 @@ test("readPending/writePending: je Konto, kaputte Einträge fallen weg", () => {
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
   try {
-    const good = { key: "tv:1", mediaType: "tv", id: 1, seasons: 4, count: 1 };
+    const good = { key: "tv:1", mediaType: "tv", id: 1, seasons: 4, count: 1, base: '{"s":2}', at: 5 };
     writePending(42, [good, { key: "tv:2", mediaType: "tv", id: 3, seasons: 1, count: 1 }, { key: "x" }]);
     assert.deepEqual(readPending(42), [good]);
     assert.deepEqual(readPending(7), []);
+    // eigener Platz je Konto: ein anderes Konto überschreibt nichts
+    writePending(7, [{ key: "movie:9", mediaType: "movie", id: 9, seasons: null, count: 1 }]);
+    assert.deepEqual(readPending(42), [good]);
+    assert.deepEqual(readPending(7), [{ key: "movie:9", mediaType: "movie", id: 9, seasons: null, count: 1, base: null, at: 0 }]);
     writePending(42, []);
+    writePending(7, []);
     assert.equal(store.size, 0);
   } finally {
     delete globalThis.localStorage;

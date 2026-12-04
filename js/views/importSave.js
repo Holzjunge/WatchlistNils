@@ -11,6 +11,7 @@ import { seenAddedMany } from "./seen.js";
 const CONCURRENCY = 3;
 const DEFAULT_STARS = 6;
 const CHUNK = 25; // ab so vielen offenen Kommentaren wird während des Laufs geschrieben
+const REPLAY_GRACE = 10 * 60 * 1000; // so lange darf ein Titel in TMDBs Bewertungsliste noch fehlen
 const SEASONS_FAILED = "Bewertungen gespeichert, aber Staffeln konnten nicht gespeichert werden.";
 let run = null; // laufender Speichervorgang: {cancelled, aborted}
 
@@ -33,19 +34,24 @@ function pending() {
 }
 const savePending = () => writePending(pend.account, [...pend.items.values()]);
 
+/** Gesehen-Dialog speichert/entfernt selbst: einen offenen Import-Kommentar für diesen Titel verwerfen. */
+export function forgetPending(key) {
+  if (pending().delete(key)) savePending();
+}
+
 const commentOf = (p) => formatSeenComment({ seasons: p.seasons, count: p.count });
 const ref = (p) => ({ media_type: p.mediaType, media_id: p.id });
 
 let chain = Promise.resolve();
 /** Schreibt alle offenen Kommentare (seriell, nie zwei Läufe gleichzeitig). → {ok, failed} (Sets von keys) oder null. */
-function flushPending(aborted = () => false) {
-  const p = chain.then(() => sendPending(aborted));
+function flushPending(aborted = () => false, only = null) {
+  const p = chain.then(() => sendPending(aborted, only));
   chain = p.catch(() => {});
   return p;
 }
 
-async function sendPending(aborted) {
-  const items = [...pending().values()];
+async function sendPending(aborted, only) {
+  const items = [...pending().values()].filter((p) => !only || only.has(p.key));
   if (!items.length || aborted() || state.seenCommentsFailed || !state.client) return { ok: new Set(), failed: new Set() };
   let attempt = 0;
   const res = await withDetailsList(async (id) => {
@@ -82,12 +88,17 @@ async function replay() {
   if (run || replaying || !state.seenLoaded || state.seenFailed || state.seenCommentsFailed || !pending().size) return;
   replaying = true;
   const acc = account();
-  // Nur Titel, die (noch) bewertet sind.
-  for (const k of [...pending().keys()]) if (!seenEntry({ mediaType: k.split(":")[0], id: Number(k.split(":")[1]) })) pending().delete(k);
+  // Veraltet (Kommentar inzwischen anders gesetzt) → verwerfen. Noch nicht bewertet → bei jungen Einträgen später erneut.
+  const byKey = new Map();
+  for (const p of [...pending().values()]) {
+    if ((state.seenComments[p.key] ?? null) !== p.base) pending().delete(p.key);
+    else if (seenEntry(p)) byKey.set(p.key, p);
+    else if (Date.now() - p.at > REPLAY_GRACE) pending().delete(p.key);
+  }
   savePending();
-  const byKey = new Map(pending());
+  if (!byKey.size) { replaying = false; return; }
   try {
-    const res = await flushPending(() => account() !== acc || !!run);
+    const res = await flushPending(() => account() !== acc || !!run, new Set(byKey.keys()));
     if (!res) return;
     const changed = [];
     state.seen = state.seen.map((s) => {
@@ -131,7 +142,8 @@ function record(s, stars) {
   const seasons = state.seenCommentsFailed ? (prev ? prev.seasons : null) : seasonsFor(s, prev);
   const entry = { ...n, key, userRating: stars, seasons, count };
   const write = !state.seenCommentsFailed && (prev ? seasons !== prev.seasons : seasons != null);
-  return { entry, prev, pending: write ? { key, mediaType: n.mediaType, id: n.id, seasons, count } : null };
+  const pending = write ? { key, mediaType: n.mediaType, id: n.id, seasons, count, base: state.seenComments[key] ?? null, at: Date.now() } : null;
+  return { entry, prev, pending };
 }
 
 /**

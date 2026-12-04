@@ -203,15 +203,18 @@ export function draftSummary(session) {
 // ---------- Offene Staffel-Kommentare ----------
 // Bewertung gespeichert, Kommentar noch nicht: überlebt Neuladen/Abmelden und wird später nachgeholt.
 export const PENDING_KEY = "watchlist.importPending";
+const pendingKey = (account) => `${PENDING_KEY}.${account ?? "none"}`; // je Konto ein eigener Speicherplatz
 
-/** [{key, mediaType, id, seasons, count}] dieses Kontos; kaputte Einträge fallen weg. */
+/** [{key, mediaType, id, seasons, count, base, at}] dieses Kontos; kaputte Einträge fallen weg.
+ * base: Kommentar beim Vormerken (ändert er sich inzwischen, ist der Eintrag veraltet), at: Zeitpunkt. */
 export function readPending(account) {
   try {
-    const d = JSON.parse(localStorage.getItem(PENDING_KEY));
+    const d = JSON.parse(localStorage.getItem(pendingKey(account)));
     if (!d || d.account !== (account ?? null) || !Array.isArray(d.items)) return [];
     return d.items.filter((p) => p && (p.mediaType === "movie" || p.mediaType === "tv") && Number.isInteger(p.id)
       && p.key === `${p.mediaType}:${p.id}` && (p.seasons === null || (Number.isInteger(p.seasons) && p.seasons > 0))
-      && Number.isInteger(p.count) && p.count >= 1);
+      && Number.isInteger(p.count) && p.count >= 1)
+      .map((p) => ({ ...p, base: typeof p.base === "string" ? p.base : null, at: Number.isFinite(p.at) ? p.at : 0 }));
   } catch {
     return [];
   }
@@ -219,7 +222,7 @@ export function readPending(account) {
 
 export function writePending(account, items) {
   try {
-    if (items.length) localStorage.setItem(PENDING_KEY, JSON.stringify({ account: account ?? null, items }));
-    else localStorage.removeItem(PENDING_KEY);
+    if (items.length) localStorage.setItem(pendingKey(account), JSON.stringify({ account: account ?? null, items }));
+    else localStorage.removeItem(pendingKey(account));
   } catch { /* Speicher voll oder gesperrt */ }
 }

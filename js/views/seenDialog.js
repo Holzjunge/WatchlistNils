@@ -5,6 +5,7 @@ import { state, keyOf, onList, seenEntry } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, fetchDetails, withDetailsList, dropFromWatchlistLocal } from "../actions.js";
 import { seenUpdated } from "./seen.js";
+import { forgetPending } from "./importSave.js";
 import { syncDetailToggle } from "./detail.js";
 
 const MAX_COUNT = 99;
@@ -119,6 +120,7 @@ async function save() {
 
   // Staffeln/Anzahl in der privaten Liste; die Sterne bleiben auch, wenn das scheitert.
   const comment = formatSeenComment({ seasons, count });
+  forgetPending(key); // ein offener Import-Kommentar darf diese Eingabe nicht überschreiben
   let saved = { seasons, count };
   try {
     // Konnten die Details nicht geladen werden, bleiben Staffeln/Anzahl auf dem Server unangetastet.
@@ -173,6 +175,7 @@ async function remove() {
     handleError(err, "Aus Gesehen entfernen");
     return;
   }
+  forgetPending(key);
   // Immer versuchen, den Listeneintrag zu löschen (auch wenn die Kommentare nicht geladen wurden).
   try {
     await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
