@@ -679,3 +679,121 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Lange Anzeigenamen von Freunden umbrechen */
 .compare-box .section-title, #tips-empty { overflow-wrap: anywhere; }
+
+/* Seh-Verlauf importieren */
+.list-head-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.btn-small { min-height: 36px; padding: 0 14px; font-size: 0.9rem; }
+.btn-quiet.btn-small { padding: 0 8px; }
+.import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 760px; }
+.import-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+#import-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.import-card .section-title { margin: 0; }
+.import-card .notice { margin: 0; }
+.import-guides { margin: 0; display: grid; gap: 4px; }
+.import-guides dt { font-weight: 700; }
+.import-guides dd { margin: 0 0 6px; color: var(--muted); font-size: 0.92rem; overflow-wrap: anywhere; }
+.import-file { width: 100%; min-width: 0; color: var(--muted); }
+.import-file::file-selector-button {
+  min-height: 44px; margin-right: 12px; padding: 0 18px; border-radius: var(--radius-pill);
+  border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer;
+}
+.import-resume { border-color: rgba(242, 180, 82, 0.45); }
+.import-resume-text, .import-lead { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.import-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.import-format { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.import-cols { display: grid; gap: 10px; min-width: 0; }
+.import-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.import-field { display: grid; gap: 4px; flex: 1 1 160px; min-width: 0; }
+.import-field label { font-weight: 600; font-size: 0.9rem; }
+.import-field select, .import-search input {
+  min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); min-width: 0; width: 100%;
+}
+.import-search input:focus { border-color: var(--accent); outline: none; }
+.import-table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; }
+.import-table { border-collapse: collapse; font-size: 0.82rem; min-width: 100%; }
+.import-table th, .import-table td {
+  padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line);
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.import-table th { color: var(--muted); font-weight: 600; background: var(--bg); }
+.import-table tr:last-child td { border-bottom: 0; }
+.import-progress { width: 100%; height: 10px; accent-color: var(--accent); }
+
+.import-review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.import-help { margin-top: -8px; }
+.import-chips { flex: none; margin: 0 -2px; }
+.import-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.import-row {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.import-row.off .import-top, .import-row.off .import-stars { opacity: 0.5; }
+.import-row.missing { border-style: dashed; }
+.import-top { display: flex; gap: 12px; min-width: 0; }
+.import-poster { width: 52px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; flex: none; background: var(--surface-2); align-self: flex-start; }
+.import-text { display: grid; gap: 3px; min-width: 0; align-content: start; }
+.import-title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+.import-year { color: var(--muted); font-weight: 500; }
+.type-badge {
+  display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-pill);
+  border: 1px solid var(--line); color: var(--muted); font-family: var(--font-body); font-size: 0.72rem; font-weight: 600;
+  vertical-align: 2px; line-height: 1.6;
+}
+.import-src { margin: 0; color: var(--muted); font-size: 0.84rem; overflow-wrap: anywhere; }
+.import-flags { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.flag {
+  padding: 1px 8px; border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 700;
+  background: var(--surface-2); color: var(--text);
+}
+.flag-warn { background: rgba(242, 180, 82, 0.14); color: var(--accent); }
+.import-stars { max-width: 420px; }
+.import-stars .star { height: 38px; font-size: 1.35rem; }
+.import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.import-check { min-height: 36px; margin-right: auto; font-weight: 600; }
+.import-alt { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; min-width: 0; }
+.import-alt .match-list { gap: 6px; }
+.import-alt .match-row { background: var(--bg); }
+.import-alt .hint:empty { display: none; }
+.import-search { display: flex; gap: 8px; min-width: 0; }
+.import-search input { flex: 1 1 auto; }
+.import-more { justify-self: center; }
+.import-empty { padding: 12px 0; }
+.import-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(44, 36, 64, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.8);
+}
+.import-summary { margin: 0; font-size: 0.9rem; flex: 1 1 220px; min-width: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .import-bar { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .import-bar { padding: 8px 8px 8px 14px; }
+  .import-summary { font-size: 0.85rem; }
+  .import-row { padding: 10px; }
+}

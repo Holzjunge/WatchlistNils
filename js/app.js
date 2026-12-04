@@ -9,6 +9,7 @@ import { syncDetailToggle } from "./views/detail.js";
 import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
+import { bindImport } from "./views/importView.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
@@ -213,6 +214,7 @@ function bindEvents() {
     if (state.detailItem) openSeenDialog(state.detailItem);
   });
   bindSeenDialog();
+  bindImport();
   bindShare();
 }
 

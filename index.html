@@ -72,9 +72,13 @@
       </section>
 
       <section id="seen-view" aria-labelledby="seen-heading" hidden>
+        <div id="seen-main">
         <div class="list-head">
           <h2 id="seen-heading">Gesehen</h2>
-          <span id="seen-count" class="count" role="status" aria-live="polite"></span>
+          <div class="list-head-side">
+            <span id="seen-count" class="count" role="status" aria-live="polite"></span>
+            <button type="button" id="import-open" class="btn btn-ghost btn-small">Importieren</button>
+          </div>
         </div>
         <div id="seen-stats" class="stats" hidden>
           <p class="stats-hours"><span id="seen-hours"></span> <span id="seen-days" class="stats-days"></span></p>
@@ -91,6 +95,14 @@
           </div>
         </div>
         <div id="seen-grid" class="grid"></div>
+        </div>
+        <div id="import-view" class="import" hidden>
+          <div class="compare-head">
+            <button type="button" id="import-back" class="btn btn-quiet compare-back">← Zurück</button>
+            <h2 id="import-heading" class="compare-title">Seh-Verlauf importieren</h2>
+          </div>
+          <div id="import-body"></div>
+        </div>
       </section>
 
       <section id="suggest-view" aria-labelledby="suggest-heading" hidden>

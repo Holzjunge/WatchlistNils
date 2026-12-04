@@ -1,0 +1,179 @@
+// Import-Vorschau: Einträge (Gruppe + gewählter Treffer + Sterne), Duplikate zusammenführen und
+// der Entwurf im localStorage. Kein DOM; localStorage nur in readDraft/writeDraft/clearDraft.
+
+export const DRAFT_KEY = "watchlist.importDraft";
+const CORE_FIELDS = ["title", "name", "original_title", "original_name", "poster_path", "release_date", "first_air_date", "vote_average"];
+
+/** Nur die Kerndaten eines TMDB-Treffers (für Anzeige, Entwurf und später normalizeResult). */
+export function coreItem(r) {
+  if (!r || !Number.isFinite(Number(r.id)) || (r.media_type !== "movie" && r.media_type !== "tv")) return null;
+  const out = { id: Number(r.id), media_type: r.media_type };
+  for (const k of CORE_FIELDS) if (r[k] != null && r[k] !== "") out[k] = r[k];
+  return out;
+}
+
+export const itemKey = (r) => `${r.media_type}:${r.id}`;
+
+let nextId = 1;
+/** Gruppe + pickMatch-Ergebnis → Eintrag. include: null = Standard (übernehmen, außer schon gesehen). */
+export function makeEntry(group, match = {}, failed = false) {
+  const item = coreItem(match.item);
+  return {
+    id: nextId++,
+    group,
+    item,
+    confident: !!(item && match.confident),
+    alternatives: (match.alternatives || []).map(coreItem).filter(Boolean),
+    rating: 0,
+    include: null,
+    failed: !!failed && !item,
+  };
+}
+
+function mergeGroups(a, b) {
+  const members = [...(a.members || [])];
+  const memberInfo = [...(a.memberInfo || [])];
+  (b.members || []).forEach((m, i) => {
+    if (members.includes(m)) return;
+    members.push(m);
+    memberInfo.push(b.memberInfo?.[i] || { lastDate: null, episodes: 1 });
+  });
+  const sourceTitles = [...(a.sourceTitles || [])];
+  for (const t of b.sourceTitles || []) if (sourceTitles.length < 3 && !sourceTitles.includes(t)) sourceTitles.push(t);
+  const seasons = [a.maxSeason, b.maxSeason].filter((s) => s != null);
+  const dates = [a.lastDate, b.lastDate].filter(Boolean).sort();
+  return {
+    ...a,
+    kind: a.kind === "tv" || b.kind === "tv" ? "tv" : a.kind,
+    maxSeason: seasons.length ? Math.max(...seasons) : null,
+    episodes: (a.episodes || 0) + (b.episodes || 0),
+    lastDate: dates.length ? dates[dates.length - 1] : null,
+    sourceTitles,
+    members,
+    memberInfo,
+  };
+}
+
+/** b in a: höchste Staffel, Summe der Folgen; gesetzte Sterne/Häkchen bleiben erhalten. */
+export function mergeEntry(a, b) {
+  const seen = new Set([itemKey(a.item)]);
+  const alternatives = [];
+  for (const r of [...a.alternatives, b.item, ...b.alternatives]) {
+    if (!r || seen.has(itemKey(r))) continue;
+    seen.add(itemKey(r));
+    alternatives.push(r);
+  }
+  const include = a.include === true || b.include === true ? true : a.include ?? b.include;
+  return {
+    ...a,
+    group: mergeGroups(a.group, b.group),
+    confident: a.confident || b.confident,
+    alternatives: alternatives.slice(0, 5),
+    rating: a.rating || b.rating,
+    include,
+  };
+}
+
+/** Einträge mit demselben TMDB-Titel zusammenführen (Reihenfolge des ersten Auftretens). */
+export function mergeDuplicates(entries) {
+  const out = [];
+  const byKey = new Map();
+  for (const e of entries) {
+    if (!e.item) { out.push(e); continue; }
+    const k = itemKey(e.item);
+    if (!byKey.has(k)) { byKey.set(k, out.length); out.push(e); continue; }
+    const i = byKey.get(k);
+    out[i] = mergeEntry(out[i], e);
+  }
+  return out;
+}
+
+// ---------- Entwurf ----------
+
+function trimGroup(g, maxMembers) {
+  const members = (g.members || []).slice(0, maxMembers);
+  return {
+    name: g.name, kind: g.kind, maxSeason: g.maxSeason ?? null, episodes: g.episodes || 1,
+    lastDate: g.lastDate ?? null, via: g.via || "single", singleKind: g.singleKind || "unknown",
+    sourceTitles: (g.sourceTitles || []).slice(0, 3),
+    members, memberInfo: (g.memberInfo || []).slice(0, members.length),
+  };
+}
+
+/** Sitzung {hash, fmt, profile, entries} → speicherbares Objekt (ohne alternatives). */
+export function toDraft(session, maxMembers = 300) {
+  return {
+    v: 1,
+    hash: session.hash,
+    fmt: session.fmt,
+    profile: session.profile ?? null,
+    at: Date.now(),
+    entries: session.entries.map((e) => ({
+      g: trimGroup(e.group, maxMembers),
+      item: e.item,
+      c: e.confident ? 1 : 0,
+      r: e.rating || 0,
+      i: e.include,
+      f: e.failed ? 1 : 0,
+    })),
+  };
+}
+
+const str = (v) => (typeof v === "string" ? v : "");
+
+/** Gespeicherter Entwurf → Sitzung; kaputte Teile werden verworfen, nie geworfen. */
+export function fromDraft(d) {
+  if (!d || d.v !== 1 || typeof d.hash !== "string" || !Array.isArray(d.entries)) return null;
+  const entries = [];
+  for (const raw of d.entries) {
+    const g = raw?.g;
+    if (!g || !str(g.name)) continue;
+    const members = Array.isArray(g.members) ? g.members.filter((m) => typeof m === "string") : [g.name];
+    const group = {
+      name: g.name,
+      kind: ["tv", "movie", "unknown"].includes(g.kind) ? g.kind : "unknown",
+      maxSeason: Number.isInteger(g.maxSeason) && g.maxSeason > 0 ? g.maxSeason : null,
+      episodes: Number.isInteger(g.episodes) && g.episodes > 0 ? g.episodes : 1,
+      lastDate: str(g.lastDate) || null,
+      via: ["marker", "prefix", "column", "single"].includes(g.via) ? g.via : "single",
+      singleKind: g.singleKind === "movie" ? "movie" : "unknown",
+      sourceTitles: Array.isArray(g.sourceTitles) ? g.sourceTitles.filter((t) => typeof t === "string").slice(0, 3) : [],
+      members,
+      memberInfo: Array.isArray(g.memberInfo) ? g.memberInfo.slice(0, members.length) : [],
+    };
+    const e = makeEntry(group, { item: raw.item, confident: raw.c === 1 }, raw.f === 1);
+    e.rating = Number.isInteger(raw.r) && raw.r >= 0 && raw.r <= 10 ? raw.r : 0;
+    e.include = typeof raw.i === "boolean" ? raw.i : null;
+    entries.push(e);
+  }
+  return { hash: d.hash, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null, profile: str(d.profile) || null, entries };
+}
+
+export function readDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? fromDraft(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Speichert die Sitzung; bei zu wenig Platz mit weniger Originaltiteln. false = ging nicht. */
+export function writeDraft(session) {
+  for (const max of [300, 20, 1]) {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(toDraft(session, max)));
+      return true;
+    } catch { /* zu groß oder gesperrt: kleiner versuchen */ }
+  }
+  return false;
+}
+
+export function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch { /* egal */ }
+}
+
+/** Für „Angefangenen Import fortsetzen (N Titel, M bewertet)“. */
+export function draftSummary(session) {
+  return { titles: session.entries.length, rated: session.entries.filter((e) => e.rating > 0).length };
+}
