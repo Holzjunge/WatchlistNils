@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
+import { runFriendsE2E } from "./e2e-friends.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -439,6 +440,10 @@ try {
   check("Angemeldet + fremder request_token zeigt die App", await tab.locator("#setup").isHidden());
   check("URL nach fremdem request_token bereinigt", !tab.url().includes("request_token") && !tab.url().includes("approved"), tab.url());
   await tab.close();
+
+  // 11. Freunde: Profil freigeben, Freund per Link, Vergleich, Freigabe beenden (eigener Kontext und Mock)
+  await runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Freunde-Screenshots gespeichert (390 und 1280 px)", shotOk("freunde") && shotOk("vergleich"));
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

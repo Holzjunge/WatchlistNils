@@ -52,6 +52,32 @@ Der Tab **Vorschläge** hat zwei Bereiche:
 
 Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen. Mit **„+ Watchlist“** setzt du einen Vorschlag direkt auf deine Liste.
 
+### Freunde
+
+Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutzen.
+
+**Profil freigeben:** Unter „Dein Profil“ gibst du einen Anzeigenamen ein (vorbelegt mit deinem TMDB-Benutzernamen), setzt das Häkchen bei „Verstanden“ und tippst auf **„Profil freigeben“**. Die App legt dafür bei TMDB eine **öffentliche** Liste „Watchlist-App: Profil“ an und hält sie automatisch aktuell (wenige Sekunden nach jeder Änderung; mit „Jetzt aktualisieren“ auch sofort).
+
+> **Datenschutz:** Die Profil-Liste ist öffentlich. Jeder mit dem Link sieht deine gesehenen Titel, deine Sterne und deine Watchlist. Die Liste erscheint auch in deinem TMDB-Profil.
+
+**Link teilen:** Mit **„Link teilen“** schickst du deinen Profil-Link (…`#freund=` und eine Nummer) per Messenger oder kopierst ihn.
+
+**Gegenseitig:** Freundschaften sind nicht automatisch beidseitig. Jeder gibt sein eigenes Profil frei und schickt dem anderen seinen Link. Nur wer freigegeben hat, kann von anderen verglichen werden.
+
+**Freund hinzufügen:** Einfach den Link eines Freundes öffnen und die Rückfrage bestätigen. Oder unter „Freunde“ den Link oder nur die Nummer einfügen und auf „Hinzufügen“ tippen. Deine Freundesliste wird in deiner privaten TMDB-Liste „Watchlist-App: Gesehen-Details“ gespeichert. Sie ist deshalb auf allen deinen Geräten gleich.
+
+**Der Vergleich** („Du vs. Name“) zeigt:
+
+- **Stunden-Duell:** geschaute Stunden (mit Tagen), Filme, Serien, Folgen, Rewatch-Stunden und Titel auf der Watchlist, jeweils mit Gewinner. Die Werte des Freundes stammen von seiner letzten Aktualisierung („Stand: …“).
+- **Geschmacks-Match:** Für alle Titel, die ihr beide mit Sternen bewertet habt, zählt der Unterschied eurer Sterne. Match = 100 % × (1 − durchschnittlicher Unterschied ÷ 9). Ab 3 gemeinsamen Titeln gibt es eine Prozentzahl. Dazu kommen Listen, wo ihr euch einig seid und wo eure Meinungen auseinandergehen.
+- **Tipps:** Titel, die dein Freund mit mindestens 7 Sternen bewertet hat und die du weder gesehen noch auf deiner Liste hast. Mit „+ Watchlist“ übernimmst du einen Tipp direkt.
+
+Ist das Profil eines Freundes nicht mehr freigegeben, zeigt die App „Dieses Profil ist nicht mehr freigegeben“. Du kannst ihn dann entfernen.
+
+**Freigabe beenden:** **„Freigabe beenden“** löscht deine Profil-Liste bei TMDB, nachdem du bestätigt hast. Freunde sehen dein Profil danach nicht mehr. Du kannst später jederzeit neu freigeben.
+
+Bitte die Liste „Watchlist-App: Profil“ **nicht von Hand bei TMDB ändern**. Die App überschreibt sie beim nächsten Abgleich, und fehlerhafte Einträge stören den Vergleich.
+
 ## Tests ausführen (optional)
 
 ```
@@ -59,7 +85,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge; je 390 und 1280 px breit) in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich; je 390 und 1280 px breit) in `tests/screenshots/` ab.
 
 ## Technik
 
