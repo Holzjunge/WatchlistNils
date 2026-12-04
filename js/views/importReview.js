@@ -1,5 +1,5 @@
 // Import-Vorschau: Liste, Filter, Kopfzeile, Entwurf speichern. Zeilen in importRow.js.
-import { itemKey, writeDraft, clearDraft, mergeDuplicates } from "../importModel.js";
+import { itemKey, writeDraft, clearDraft, mergeDuplicates, fileDates } from "../importModel.js";
 import { state, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { el, toast } from "../ui.js";
 import { handleError } from "../actions.js";
@@ -34,6 +34,10 @@ const seenReady = () => state.seenLoaded && !state.seenFailed;
 const listReady = () => state.loaded && !state.listFailed;
 /** Wird mit 6 gespeichert: angehakt, ohne neue Sterne und ohne bisherige Bewertung. */
 const unratedSel = (e) => included(e) && !e.rating && !seenOf(e)?.userRating;
+/** Schon gesehen ohne Datum, Datei hat eines: Kandidat für „Datum nachtragen“. */
+const datable = (e) => !state.seenCommentsFailed && !!e.group.lastDate && !!seenOf(e) && !seenOf(e).from;
+/** Wird beim Import nur mit Datum nachgetragen (Schalter an, nicht angehakt). */
+const backfills = (e) => session?.backfill !== false && datable(e) && !included(e);
 
 const MATCHERS = {
   all: () => true,
@@ -51,7 +55,7 @@ function ordered() {
 
 export function getSession() { return session; }
 
-const ctx = { session: () => session, seenOf, included, changed, relist: () => { renderList(); scheduleSave(); } };
+const ctx = { session: () => session, seenOf, included, backfills, changed, relist: () => { renderList(); scheduleSave(); } };
 
 // ---------- Entwurf ----------
 
@@ -76,7 +80,8 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 /**
  * Speichert die Auswahl (importSave.js). selection: [{entryId, mediaType (= item.media_type, maßgeblich), item (TMDB-Kerndaten),
- * rating (0 = ohne Sterne → 6), kind (Gruppe, nur Info), maxSeason, name, seen (schon gesehen, bewusst angehakt)}].
+ * rating (0 = ohne Sterne → 6), kind (Gruppe, nur Info), maxSeason, name, seen (schon gesehen, bewusst angehakt),
+ * from/to (Datum aus der Datei)}]. opts.dates: [{item, from, to}] nur Datum nachtragen.
  */
 export function startImport(sel, opts) {
   if (!root || !session) return;
@@ -126,7 +131,12 @@ function selection() {
   return session.entries.filter(included).map((e) => ({
     entryId: e.id, mediaType: e.item.media_type, item: e.item, rating: e.rating, kind: e.group.kind,
     maxSeason: e.group.maxSeason, name: e.group.name, seen: !!seenOf(e), oldRating: seenOf(e)?.userRating || 0,
+    ...fileDates(e.group, e.item.media_type),
   }));
+}
+
+function dateSelection() {
+  return session.entries.filter(backfills).map((e) => ({ item: e.item, ...fileDates(e.group, e.item.media_type) }));
 }
 
 // ---------- Liste, Filter, Kopfzeile ----------
@@ -141,6 +151,8 @@ function renderHead() {
   if (!root || !session) return;
   const counts = { all: 0, unrated: 0, unsure: 0, missing: 0, seen: 0 };
   let sel = 0;
+  let dates = 0;
+  let datables = 0;
   let failedSearches = 0;
   for (const e of session.entries) {
     counts.all++;
@@ -149,7 +161,11 @@ function renderHead() {
     if (!e.confident) counts.unsure++;
     if (seenOf(e)) counts.seen++;
     if (included(e)) { sel++; if (unratedSel(e)) counts.unrated++; }
+    if (datable(e)) { datables++; if (backfills(e)) dates++; }
   }
+  const backfill = root.querySelector(".import-backfill");
+  backfill.hidden = !datables;
+  backfill.querySelector("input").checked = session.backfill !== false;
   const research = root.querySelector(".import-research");
   if (!research.disabled) research.hidden = !failedSearches;
   const de = (n) => n.toLocaleString("de-DE");
@@ -177,11 +193,12 @@ function renderHead() {
       ? `${de(sel)} ausgewählt · davon ${de(counts.unrated)} ohne Sterne (werden mit 6 gespeichert)`
       : `${de(sel)} ausgewählt`;
     short.textContent = counts.unrated ? `${de(sel)} · ${de(counts.unrated)} ohne ★` : `${de(sel)} ausgewählt`;
-    btn.disabled = !sel;
+    btn.disabled = !sel && !dates;
   }
-  btn.setAttribute("aria-label", `${de(sel)} Titel importieren`);
-  btn.querySelector(".long").textContent = `${de(sel)} Titel importieren`;
-  btn.querySelector(".short").textContent = `Importieren (${de(sel)})`;
+  const extra = dates ? ` · ${dates === 1 ? "1 Datum" : `${de(dates)} Daten`}` : "";
+  btn.setAttribute("aria-label", `${de(sel)} Titel importieren${dates ? `, bei ${de(dates)} das Datum nachtragen` : ""}`);
+  btn.querySelector(".long").textContent = `${de(sel)} Titel importieren${extra}`;
+  btn.querySelector(".short").textContent = `Importieren (${de(sel)})${extra}`;
 }
 
 function setMore(rest) {
@@ -255,12 +272,15 @@ export function showReview(container, sess, opts) {
           onclick: (ev) => researchAll(ev.currentTarget) }),
         el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Neu beginnen", onclick: opts.onRestart }))),
     el("p", { class: "hint import-help", text: "Tippe Sterne an. Ohne Sterne werden angehakte Titel mit 6 gespeichert." }),
+    el("label", { class: "check import-backfill", hidden: "" },
+      el("input", { type: "checkbox", onchange: (ev) => { session.backfill = ev.currentTarget.checked; rerenderKeepingState(); scheduleSave(); } }),
+      "Bei schon gesehenen Titeln das Datum nachtragen"),
     el("div", { class: "chips import-chips", role: "group", "aria-label": "Filter" }),
     el("ul", { class: "import-list" }),
     el("button", { type: "button", class: "btn btn-ghost import-more", hidden: "", onclick: showMore }),
     el("div", { class: "import-bar" },
       el("p", { class: "import-summary", role: "status", "aria-live": "polite" }, ...twin()),
-      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => startImport(selection()) }, ...twin())));
+      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => startImport(selection(), { dates: dateSelection() }) }, ...twin())));
   renderList();
   scheduleSave();
 }

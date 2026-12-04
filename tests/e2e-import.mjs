@@ -1,5 +1,5 @@
 // End-to-End-Checks für „Seh-Verlauf importieren“: Datei, Spaltenwahl, Vorschau mit Sternen, Entwurf, Speichern,
-// offene Staffeln nach Neuladen, Fehler und „Erneut versuchen“.
+// offene Staffeln nach Neuladen, Fehler und „Erneut versuchen“, Datum aus der Datei und „Datum nachtragen“.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 
@@ -16,6 +16,7 @@ const PASS = tv(3002, "Der Pass", 2019);
 const MISSION = mv(954, "Mission: Impossible", 1996);
 const PHANTOM = mv(56292, "Mission: Impossible – Phantom Protokoll", 2011);
 const OPPENHEIMER = mv(1003, "Oppenheimer", 2023);
+const KLEO = tv(2003, "Kleo", 2022);
 const SEARCH = {
   "dark": [DARK, { ...mv(9001, "Dark", 2005), popularity: 2 }],
   "babylon berlin": [BABYLON],
@@ -23,6 +24,7 @@ const SEARCH = {
   "mission impossible": [MISSION, mv(955, "Mission: Impossible II", 2000)],
   "mission impossible phantom protokoll": [PHANTOM],
   "oppenheimer": [OPPENHEIMER],
+  "kleo": [KLEO],
 };
 const SHOW_SEASONS = { 2001: 3, 2002: 5, 3002: 3 };
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -39,6 +41,12 @@ const NETFLIX = `Title,Date
 "Oppenheimer","21.09.26"
 "Dark: Staffel 2: Verloren","14.09.26"
 "Dark: Staffel 1: Geheimnisse","02.09.26"
+`;
+// Zweiter Import: Kleo (schon gesehen, Kommentar ohne Datum) und Dark (schon gesehen, mit Datum aus dem ersten Import)
+const NETFLIX2 = `Title,Date
+"Dark: Staffel 3: Das Paradies","30.11.26"
+"Kleo: Staffel 1: Folge 3","20.08.26"
+"Kleo: Staffel 1: Folge 1","01.08.26"
 `;
 // Unbekanntes Format → Spaltenwahl
 const GENERIC = `Sendung;Wann;Notiz
@@ -176,7 +184,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.importDraft.42") || "null"));
   // Offene Staffel-Kommentare (Schlüssel „watchlist.importPending“, ggf. mit Konto-Suffix)
   const pending = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("watchlist.importPending"))
-    .flatMap((k) => JSON.parse(localStorage.getItem(k) || "null")?.items || []).map((x) => `${x.key}:${x.seasons}`).sort());
+    .flatMap((k) => JSON.parse(localStorage.getItem(k) || "null")?.items || []).map((x) => `${x.key}:${x.seasons}:${x.from}`).sort());
   async function openImport() {
     await page.click('#tabs [data-view="seen"]');
     await page.click("#import-open");
@@ -234,6 +242,13 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
       (await badge("Mission: Impossible")) === "Film" && (await badge("Mission: Impossible – Phantom Protokoll")) === "Film");
     check("Serien als Serie erkannt", (await badge("Dark")) === "Serie" && (await badge("Babylon Berlin")) === "Serie" && (await badge("Der Pass")) === "Serie");
     check("Oppenheimer: „schon gesehen ★ 8“ und abgewählt", (await row("Oppenheimer").textContent()).includes("schon gesehen ★ 8") && !(await box("Oppenheimer").isChecked()));
+    const dateFlag = (t) => row(t).locator(".flag-date").isVisible();
+    check("Nachtragen: Schalter sichtbar und an", (await page.isVisible(".import-backfill")) && (await page.isChecked(".import-backfill input")));
+    check("Oppenheimer (gesehen ohne Datum): „Datum wird nachgetragen“", await dateFlag("Oppenheimer"));
+    check("Neue Titel: kein Nachtragen-Hinweis", !(await dateFlag("Dark")) && !(await dateFlag("Mission: Impossible")));
+    await box("Oppenheimer").check();
+    check("Oppenheimer angehakt: kein Nachtragen-Hinweis", !(await dateFlag("Oppenheimer")));
+    await box("Oppenheimer").uncheck();
 
     // ---------- 3. Sterne, abwählen ----------
     await stars("Dark", 9);
@@ -244,6 +259,8 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     check("Sterne gesetzt (Dark 9, Mission 7, Der Pass 8)", (await starsOn("Dark")) === 9 && (await starsOn("Mission: Impossible")) === 7 && (await starsOn("Der Pass")) === 8);
     const summary = await page.textContent(".import-summary .long");
     check("Leiste: 4 ausgewählt · davon 1 ohne Sterne", summary === "4 ausgewählt · davon 1 ohne Sterne (werden mit 6 gespeichert)", summary);
+    const goShort = await page.textContent(".import-go .short");
+    check("Knopf: „Importieren (4) · 1 Datum“", goShort === "Importieren (4) · 1 Datum", goShort);
     await at360("Vorschau");
     await page.waitForTimeout(600); // gedrosseltes Speichern des Entwurfs
     await shoot("import");
@@ -266,23 +283,29 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     const t0 = log.length;
     await page.click(".import-go");
     await page.waitForFunction(() => /Speichere 3 \/ 4/.test(document.querySelector(".import-run")?.textContent || ""));
-    check("Rückfrage: „4 Titel als gesehen speichern? 1 davon ohne Sterne werden mit 6 gespeichert.“",
-      dialogs.at(-1) === "4 Titel als gesehen speichern? 1 davon ohne Sterne werden mit 6 gespeichert.", dialogs.at(-1));
+    check("Rückfrage: „4 Titel als gesehen speichern? 1 davon ohne Sterne … Bei 1 schon gesehenen Titel wird das Datum nachgetragen.“",
+      dialogs.at(-1) === "4 Titel als gesehen speichern? 1 davon ohne Sterne werden mit 6 gespeichert. Bei 1 schon gesehenen Titel wird das Datum nachgetragen.", dialogs.at(-1));
     const r1 = ratings(log.slice(t0));
     check("Gesendet: Dark 9, Babylon Berlin ohne Sterne → 6, Mission 7 (Der Pass hängt)",
       JSON.stringify(r1, Object.keys(r1).sort()) === JSON.stringify({ "movie:954": 7, "tv:2001": 9, "tv:2002": 6, "tv:3002": 8 }), JSON.stringify(r1));
     check("Mission: Impossible von der Watchlist entfernt",
       since(t0, (e) => e.path === "/3/account/42/watchlist" && e.body.media_id === 954 && e.body.watchlist === false).length === 1 && !myWatch.movie.includes(954));
-    check("Offene Staffeln im localStorage (Dark 2, Babylon Berlin 4)", JSON.stringify(await pending()) === '["tv:2001:2","tv:2002:4"]', JSON.stringify(await pending()));
+    const pend1 = JSON.stringify(await pending());
+    check("Offene Kommentare im localStorage (Dark 2, Babylon Berlin 4, Mission und Oppenheimer nur Datum)",
+      pend1 === '["movie:1003:null:2026-09-21","movie:954:null:2026-10-03","tv:2001:2:2026-09-02","tv:2002:4:2026-10-15"]', pend1);
     const t1 = log.length;
     await page.reload();
     await page.waitForSelector("#app:not([hidden])");
     await page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith("watchlist.importPending")), null, { timeout: 10000 });
-    check("Nach Neuladen: Staffel-Kommentare nachgeholt (Dark {\"s\":2}, Babylon Berlin {\"s\":4})",
-      details.items.get("tv:2001") === '{"s":2}' && details.items.get("tv:2002") === '{"s":4}', JSON.stringify([...details.items]));
-    check("Staffeln als ein PUT geschrieben", since(t1, (e) => e.method === "PUT" && e.path === "/4/list/50/items").length === 1);
-    const seenTv = await page.evaluate(async () => (await import("./js/state.js")).state.seen.filter((s) => s.mediaType === "tv").map((s) => `${s.key}:${s.seasons}`).sort());
-    check("Gesehen zeigt die nachgeholten Staffeln", JSON.stringify(seenTv) === '["tv:2001:2","tv:2002:4"]', JSON.stringify(seenTv));
+    check("Nach Neuladen: neue Serien mit Staffel und a/b (Dark, Babylon Berlin)",
+      details.items.get("tv:2001") === '{"s":2,"a":"2026-09-02","b":"2026-09-14"}' && details.items.get("tv:2002") === '{"s":4,"a":"2026-10-15","b":"2026-11-05"}',
+      JSON.stringify([...details.items]));
+    check("Nach Neuladen: neuer Film mit a = letztes Datum (Mission {\"a\":\"2026-10-03\"})", details.items.get("movie:954") === '{"a":"2026-10-03"}', details.items.get("movie:954"));
+    check("Nach Neuladen: Oppenheimer-Datum nachgetragen (nur Kommentar)", details.items.get("movie:1003") === '{"a":"2026-09-21"}', details.items.get("movie:1003"));
+    check("Kommentare als ein PUT geschrieben", since(t1, (e) => e.method === "PUT" && e.path === "/4/list/50/items").length === 1);
+    const seenNow = await page.evaluate(async () => (await import("./js/state.js")).state.seen.map((s) => `${s.key}:${s.seasons}:${s.from}:${s.to}`).sort());
+    check("Gesehen zeigt nachgeholte Staffeln und Daten", JSON.stringify(seenNow) === JSON.stringify([
+      "movie:1003:null:2026-09-21:null", "movie:954:null:2026-10-03:null", "tv:2001:2:2026-09-02:2026-09-14", "tv:2002:4:2026-10-15:2026-11-05"]), JSON.stringify(seenNow));
     const d1 = await draft();
     check("Entwurf: nur Ungespeichertes (Der Pass, Phantom Protokoll, Oppenheimer)",
       JSON.stringify((d1?.entries || []).map((e) => e.g.name).sort()) === JSON.stringify(["Der Pass", "Mission: Impossible – Phantom Protokoll", "Oppenheimer"]),
@@ -293,6 +316,8 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.click('.import-resume button:has-text("Fortsetzen")');
     await page.waitForSelector(".import-list");
     await page.waitForFunction(() => !document.querySelector(".import-go").disabled);
+    check("Fortsetzen: Oppenheimer hat jetzt ein Datum → kein Nachtragen mehr",
+      !(await row("Oppenheimer").locator(".flag-date").isVisible()) && (await page.textContent(".import-go .short")) === "Importieren (1)");
     rateMode["tv:3002"] = 500;
     expect500 = true;
     await page.click(".import-go");
@@ -307,7 +332,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.waitForFunction(() => document.querySelector(".import-done .import-run-text")?.textContent === "1 Titel importiert");
     expect500 = false;
     check("Erneut versuchen: nur Der Pass (8) gesendet", JSON.stringify(ratings(log.slice(t2))) === '{"tv:3002":8}', JSON.stringify(ratings(log.slice(t2))));
-    check("Erneut versuchen: Staffel-Kommentar Der Pass {\"s\":2}", details.items.get("tv:3002") === '{"s":2}', JSON.stringify([...details.items]));
+    check("Erneut versuchen: Kommentar Der Pass {\"s\":2,\"a\":…,\"b\":…}", details.items.get("tv:3002") === '{"s":2,"a":"2026-11-12","b":"2026-11-28"}', JSON.stringify([...details.items]));
     check("Danach Entwurf gelöscht", !(await draft()));
     const all = ratings(log);
     check("Abgewählt (Phantom Protokoll) und schon gesehen (Oppenheimer) nie gesendet", !("movie:56292" in all) && !("movie:1003" in all), JSON.stringify(all));
@@ -315,6 +340,42 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.click('.import-done button:has-text("Zu Gesehen")');
     await page.waitForSelector("#seen-grid .card");
     check("Gesehen: 5 Titel", (await page.$$eval("#seen-grid .card", (c) => c.length)) === 5);
+    check("Oppenheimer nie auf/von der Watchlist geändert", !log.some((e) => e.path === "/3/account/42/watchlist" && e.body.media_id === 1003));
+
+    // ---------- 7. Zweiter Import: nur Datum nachtragen (Kleo), vorhandenes Datum bleibt (Dark) ----------
+    myRated.set("tv:2003", 7);
+    details.items.set("tv:2003", '{"s":1,"n":2}');
+    const darkBefore = details.items.get("tv:2001");
+    await page.reload();
+    await page.waitForSelector("#app:not([hidden])");
+    await openImport();
+    await upload("NetflixViewingHistory.csv", NETFLIX2);
+    await page.click("text=Titel erkennen");
+    await page.waitForSelector(".import-list");
+    await page.waitForFunction(() => !document.querySelector(".import-go").disabled);
+    const dateFlag2 = (t) => row(t).locator(".flag-date").isVisible();
+    check("Kleo (gesehen, ohne Datum): abgewählt, „Datum wird nachgetragen“", !(await box("Kleo").isChecked()) && (await dateFlag2("Kleo")));
+    check("Dark (gesehen, mit Datum): kein Nachtragen", !(await box("Dark").isChecked()) && !(await dateFlag2("Dark")));
+    check("Nur Daten: Knopf „Importieren (0) · 1 Datum“ und aktiv",
+      (await page.textContent(".import-go .short")) === "Importieren (0) · 1 Datum" && !(await page.isDisabled(".import-go")));
+    await page.uncheck(".import-backfill input");
+    check("Schalter aus: kein Hinweis, Knopf gesperrt", !(await dateFlag2("Kleo")) && (await page.isDisabled(".import-go")));
+    await page.check(".import-backfill input");
+    await at360("Vorschau mit „Datum nachtragen“");
+    const t3 = log.length;
+    await page.click(".import-go");
+    await page.waitForSelector(".import-done");
+    check("Rückfrage nennt die Anzahl", dialogs.at(-1) === "Bei 1 schon gesehenen Titel das Datum nachtragen?", dialogs.at(-1));
+    const done2 = await page.textContent(".import-done .import-run-text");
+    check("Zusammenfassung: „1 Datum nachgetragen“", done2 === "1 Datum nachgetragen", done2);
+    check("Kleo: nur Kommentar mit s/n erhalten {\"s\":1,\"n\":2,\"a\":…,\"b\":…}",
+      details.items.get("tv:2003") === '{"s":1,"n":2,"a":"2026-08-01","b":"2026-08-20"}', details.items.get("tv:2003"));
+    check("Nachtragen: keine Bewertung, keine Watchlist-Änderung",
+      !since(t3, (e) => /\/rating$/.test(e.path) || e.path === "/3/account/42/watchlist").length && myRated.get("tv:2003") === 7);
+    check("Dark (mit Datum) unverändert", details.items.get("tv:2001") === darkBefore
+      && !since(t3, (e) => e.method !== "GET" && (e.body.items || []).some((it) => it.media_id === 2001)).length);
+    const kleo = await page.evaluate(async () => (await import("./js/state.js")).state.seen.find((s) => s.key === "tv:2003"));
+    check("Gesehen: Kleo mit Zeitraum, Staffel und Anzahl", kleo?.from === "2026-08-01" && kleo?.to === "2026-08-20" && kleo?.seasons === 1 && kleo?.count === 2, JSON.stringify(kleo));
 
     check("Import: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

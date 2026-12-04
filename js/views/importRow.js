@@ -61,7 +61,7 @@ function starsFor(e, ctx) {
 }
 
 /**
- * Zeile für einen Eintrag. ctx: {session(), seenOf(e), included(e), changed(), relist()}.
+ * Zeile für einen Eintrag. ctx: {session(), seenOf(e), included(e), backfills(e), changed(), relist()}.
  */
 export function rowFor(e, ctx) {
   const flags = el("p", { class: "import-flags" });
@@ -71,9 +71,17 @@ export function rowFor(e, ctx) {
     const seen = ctx.seenOf(e);
     if (!e.confident) flags.append(el("span", { class: "flag flag-warn", text: "unsicher" }));
     if (seen) flags.append(el("span", { class: "flag", text: seen.userRating ? `schon gesehen ★ ${seen.userRating}` : "schon gesehen" }));
+    const dateFlag = el("span", { class: "flag flag-date", text: "Datum wird nachgetragen" });
+    dateFlag.hidden = !ctx.backfills(e);
+    if (seen) flags.append(dateFlag);
     const box = el("input", { type: "checkbox" });
     box.checked = ctx.included(e);
-    box.addEventListener("change", () => { e.include = box.checked; li.classList.toggle("off", !box.checked); ctx.changed(); });
+    box.addEventListener("change", () => {
+      e.include = box.checked;
+      li.classList.toggle("off", !box.checked);
+      dateFlag.hidden = !ctx.backfills(e);
+      ctx.changed();
+    });
     li.classList.toggle("off", !box.checked);
     li.append(
       el("div", { class: "import-top" },

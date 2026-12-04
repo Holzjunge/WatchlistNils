@@ -1,69 +1,7 @@
 // Reine Import-Logik für Seh-Verläufe (kein DOM, kein fetch).
 // Dateiinhalte sind fremde Eingaben: tolerant parsen, nie werfen.
 
-// ---------- CSV ----------
-
-function detectDelimiter(text) {
-  const counts = { ",": 0, ";": 0, "\t": 0 };
-  let inQ = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') inQ = !inQ;
-    else if (!inQ && (c === "\n" || c === "\r")) break;
-    else if (!inQ && c in counts) counts[c]++;
-  }
-  let best = ",";
-  for (const d of [";", "\t"]) if (counts[d] > counts[best]) best = d;
-  return best;
-}
-
-/** CSV-Text → Zeilen. Trennzeichen (, ; Tab) aus der ersten Zeile, BOM weg, leere Zeilen weg. */
-export function parseCsv(text) {
-  if (typeof text !== "string") return [];
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  if (!text) return [];
-  const delim = detectDelimiter(text);
-  const rows = [];
-  let row = [];
-  let field = "";
-  let inQ = false;
-  let qStart = -1; // Position des offenen Anführungszeichens
-  let qRows = 0;
-  let qRow = null;
-  const endRow = () => {
-    row.push(field);
-    field = "";
-    if (row.some((f) => f.trim() !== "")) rows.push(row);
-    row = [];
-  };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inQ) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
-      } else field += c;
-      if (inQ && i === text.length - 1) {
-        // Nie geschlossen: danach kommt kein '"' mehr. Zurück und als Zeichen lesen.
-        rows.length = qRows;
-        row = qRow;
-        field = '"';
-        inQ = false;
-        i = qStart;
-      }
-    } else if (c === '"' && field === "") {
-      inQ = true;
-      qStart = i;
-      qRows = rows.length;
-      qRow = row.slice();
-      if (i === text.length - 1) { field = '"'; inQ = false; }
-    } else if (c === delim) { row.push(field); field = ""; }
-    else if (c === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
-    else if (c === "\n") endRow();
-    else field += c;
-  }
-  if (field !== "" || row.length) endRow();
-  return rows;
-}
+export { parseCsv } from "./importCsv.js";
 
 // ---------- Formaterkennung ----------
 
@@ -232,9 +170,9 @@ export function profilesOf(rows, fmt) {
 
 /**
  * Zeilen (ohne Kopfzeile) → Gruppen je Titel. opts.profile filtert nach Profil (falls profileCol).
- * Group = {name, kind: "tv"|"movie"|"unknown", maxSeason, episodes, lastDate ("JJJJ-MM-TT"|null),
+ * Group = {name, kind: "tv"|"movie"|"unknown", maxSeason, episodes, firstDate/lastDate ("JJJJ-MM-TT"|null),
  *          sourceTitles (max. 3), via: "marker"|"prefix"|"column"|"single", members (alle Original-
- *          titel), memberInfo ([{lastDate, episodes}] parallel zu members), singleKind (für splitGroup)}
+ *          titel), memberInfo ([{firstDate, lastDate, episodes}] parallel zu members), singleKind (für splitGroup)}
  */
 export function groupEntries(rows, fmt, opts = {}) {
   if (!fmt || fmt.titleCol == null || !Array.isArray(rows)) return [];
@@ -310,7 +248,7 @@ export function groupEntries(rows, fmt, opts = {}) {
     let g = groups.get(key);
     if (!g) {
       g = {
-        name, kind, maxSeason: null, episodes: 0, lastDate: null, sourceTitles: [],
+        name, kind, maxSeason: null, episodes: 0, firstDate: null, lastDate: null, sourceTitles: [],
         via, members: [], memberInfo: [], singleKind: single,
       };
       groups.set(key, g);
@@ -320,19 +258,26 @@ export function groupEntries(rows, fmt, opts = {}) {
     if (VIA_RANK[via] > VIA_RANK[g.via]) g.via = via;
     if (season != null && (g.maxSeason == null || season > g.maxSeason)) g.maxSeason = season;
     g.episodes++;
-    if (e.date && (!g.lastDate || e.date > g.lastDate)) g.lastDate = e.date;
+    widen(g, e.date);
     if (g.sourceTitles.length < 3 && !g.sourceTitles.includes(source)) g.sourceTitles.push(source);
     let mi = memberIdx.get(key).get(title);
     if (mi === undefined) {
       mi = g.members.push(title) - 1;
       memberIdx.get(key).set(title, mi);
-      g.memberInfo.push({ lastDate: null, episodes: 0 });
+      g.memberInfo.push({ firstDate: null, lastDate: null, episodes: 0 });
     }
     const info = g.memberInfo[mi];
     info.episodes++;
-    if (e.date && (!info.lastDate || e.date > info.lastDate)) info.lastDate = e.date;
+    widen(info, e.date);
   }
   return sortGroups([...groups.values()]);
+}
+
+/** Zeitraum {firstDate, lastDate} um ein Datum erweitern. */
+function widen(o, date) {
+  if (!date) return;
+  if (!o.firstDate || date < o.firstDate) o.firstDate = date;
+  if (!o.lastDate || date > o.lastDate) o.lastDate = date;
 }
 
 // Stabil: mit Datum neueste zuerst, ohne Datum danach in Reihenfolge des Auftretens.
@@ -351,11 +296,13 @@ export function splitGroup(group) {
   const kind = group?.singleKind === "movie" ? "movie" : "unknown";
   return members.map((title, i) => {
     const info = group?.memberInfo?.[i] || {};
+    const lastDate = info.lastDate ?? null;
+    const firstDate = info.firstDate ?? lastDate; // ältere Entwürfe kennen nur lastDate
     return {
       name: title, kind, maxSeason: null,
-      episodes: info.episodes || 1, lastDate: info.lastDate ?? null,
+      episodes: info.episodes || 1, firstDate, lastDate,
       sourceTitles: [title], via: "single", members: [title],
-      memberInfo: [{ lastDate: info.lastDate ?? null, episodes: info.episodes || 1 }], singleKind: kind,
+      memberInfo: [{ firstDate, lastDate, episodes: info.episodes || 1 }], singleKind: kind,
     };
   });
 }

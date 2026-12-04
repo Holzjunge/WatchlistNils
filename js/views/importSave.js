@@ -1,5 +1,6 @@
-// Import speichern: Bewertungen (max. 3 gleichzeitig), Staffel-Kommentare in Blöcken (seriell, offene im localStorage),
-// Watchlist bereinigen, Gesehen einmal aktualisieren. Fortschritt, Abbrechen, Fehlerliste, Zusammenfassung.
+// Import speichern: Bewertungen (max. 3 gleichzeitig), Staffel-/Datums-Kommentare in Blöcken (seriell, offene im
+// localStorage), „Datum nachtragen“ (nur Kommentare), Watchlist bereinigen, Gesehen einmal aktualisieren.
+// Fortschritt, Abbrechen, Fehlerliste, Zusammenfassung.
 import { normalizeResult } from "../logic.js";
 import { formatSeenComment, parseSeenComment } from "../stats.js";
 import { readPending, writePending } from "../importModel.js";
@@ -120,8 +121,11 @@ async function replay() {
     const changed = [];
     state.seen = state.seen.map((s) => {
       const p = byKey.get(s.key);
-      if (!p || !res.ok.has(s.key) || s.seasons === p.seasons) return s;
-      const e = { ...s, seasons: s.mediaType === "tv" ? p.seasons : null, count: p.count };
+      if (!p || !res.ok.has(s.key)) return s;
+      const dates = "from" in p ? { from: p.from ?? null, to: p.to ?? null } : {};
+      const same = s.seasons === p.seasons && (!("from" in dates) || (dates.from === (s.from ?? null) && dates.to === (s.to ?? null)));
+      if (same) return s;
+      const e = { ...s, seasons: s.mediaType === "tv" ? p.seasons : null, count: p.count, ...dates };
       changed.push(e);
       return e;
     });
@@ -157,11 +161,14 @@ function record(s, stars) {
   const count = prev?.count ?? 1;
   // Details-Liste nicht ladbar: Staffeln/Anzahl auf dem Server nicht anfassen (wie im Gesehen-Dialog).
   const seasons = state.seenCommentsFailed ? (prev ? prev.seasons : null) : seasonsFor(s, prev);
-  // Ein vorhandenes Datum bleibt erhalten (Kommentar wird mit allen Feldern neu geschrieben).
-  const from = prev?.from ?? null;
-  const to = prev?.to ?? null;
+  // Ein vorhandenes Datum bleibt erhalten (Kommentar wird mit allen Feldern neu geschrieben), sonst das aus der Datei.
+  const keep = state.seenCommentsFailed || !!prev?.from;
+  const from = keep ? prev?.from ?? null : s.from ?? null;
+  const to = keep ? prev?.to ?? null : s.to ?? null;
   const entry = { ...n, key, userRating: stars, seasons, count, from, to };
-  const write = !state.seenCommentsFailed && (prev ? seasons !== prev.seasons : seasons != null);
+  const write = !state.seenCommentsFailed && (prev
+    ? seasons !== prev.seasons || from !== (prev.from ?? null) || to !== (prev.to ?? null)
+    : seasons != null || from != null);
   const pending = write
     ? { key, mediaType: n.mediaType, id: n.id, seasons, count, from, to, base: state.seenComments[key] ?? null, at: Date.now() }
     : null;
@@ -169,16 +176,48 @@ function record(s, stars) {
 }
 
 /**
- * Speichert die Auswahl. api: {root, drop(ids), finish(), lock(on), retry(ids)}. ask=false: ohne Rückfrage.
+ * „Datum nachtragen“ für einen schon gesehenen Titel ohne Datum: nur der Kommentar, s/n bleiben wie in
+ * state.seenComments. Keine Bewertung, keine Watchlist. → {entry, prev, pending} oder null (nichts zu tun).
  */
-export async function runImport(selection, api, { ask = true } = {}) {
-  if (run || !selection.length) return;
+function dated(d) {
+  if (state.seenCommentsFailed || !d.from) return null;
+  const n = normalizeResult(d.item);
+  const key = keyOf(n);
+  const prev = seenEntry(n);
+  const base = state.seenComments[key] ?? null;
+  const c = parseSeenComment(base);
+  if (!prev || prev.from || c.from) return null; // nicht (mehr) gesehen oder schon mit Datum: nicht anfassen
+  const old = pending().get(key);
+  const keepOld = old && old.base === base; // noch offener Staffel-Kommentar: dessen Stand übernehmen
+  const seasons = keepOld ? old.seasons : c.seasons;
+  const count = keepOld ? old.count : c.count;
+  const to = n.mediaType === "tv" ? d.to ?? null : null;
+  return {
+    entry: { ...prev, from: d.from, to },
+    prev,
+    pending: { key, mediaType: n.mediaType, id: n.id, seasons, count, from: d.from, to, base, at: Date.now() },
+  };
+}
+
+const titles = (n) => (n === 1 ? "1 schon gesehenen Titel" : `${num(n)} schon gesehenen Titeln`);
+const datesText = (n) => (n === 1 ? "1 Datum" : `${num(n)} Daten`);
+
+/**
+ * Speichert die Auswahl. api: {root, drop(ids), finish(), lock(on), retry(ids)}. ask=false: ohne Rückfrage.
+ * dates: [{item, from, to}] schon gesehene Titel, bei denen nur das Datum nachgetragen wird.
+ */
+export async function runImport(selection, api, { ask = true, dates = [] } = {}) {
+  if (run || (!selection.length && !dates.length)) return;
   const unrated = selection.filter((s) => !s.rating && !s.oldRating).length; // schon gesehen behält die bisherigen Sterne
   if (ask) {
-    const q = `${num(selection.length)} Titel als gesehen speichern?` +
-      (unrated ? ` ${num(unrated)} davon ohne Sterne werden mit ${DEFAULT_STARS} gespeichert.` : "") +
-      (state.share.listId ? " Dein freigegebenes Profil zeigt diese Titel danach auch öffentlich." : "");
-    if (!confirm(q)) return;
+    const q = [];
+    if (selection.length) {
+      q.push(`${num(selection.length)} Titel als gesehen speichern?`);
+      if (unrated) q.push(`${num(unrated)} davon ohne Sterne werden mit ${DEFAULT_STARS} gespeichert.`);
+    }
+    if (dates.length) q.push(selection.length ? `Bei ${titles(dates.length)} wird das Datum nachgetragen.` : `Bei ${titles(dates.length)} das Datum nachtragen?`);
+    if (selection.length && state.share.listId) q.push("Dein freigegebenes Profil zeigt diese Titel danach auch öffentlich.");
+    if (!confirm(q.join(" "))) return;
   }
   const me = { cancelled: false, aborted: false };
   run = me;
@@ -192,27 +231,46 @@ export async function runImport(selection, api, { ask = true } = {}) {
   root.prepend(el("div", { class: "import-card import-run", role: "status", "aria-live": "polite" }, text, stop));
   api.lock(true);
   window.scrollTo({ top: 0 });
-  const progress = () => { text.textContent = `Speichere ${num(done)} / ${num(selection.length)} …`; };
+  const progress = () => {
+    text.textContent = selection.length ? `Speichere ${num(done)} / ${num(selection.length)} …` : "Speichere Daten …";
+  };
   progress();
 
   const recs = new Map(); // key → record
   const runKeys = new Set(); // offene Kommentare dieses Laufs (nur die werden hier geschrieben)
+  const datedRecs = new Map(); // key → „Datum nachtragen“ (nur Kommentar)
+  const written = new Set(); // erfolgreich geschriebene Kommentare
   const unlisted = []; // von der Watchlist entfernt (lokal erst am Ende, ein watchlistChanged)
   const failed = [];
   let authErr = null;
   let watchFailed = 0;
   let seasonsFailed = 0;
+  let datesFailed = 0;
   const aborted = () => me.aborted;
   const onFlushed = (res) => {
+    for (const k of res?.ok || []) written.add(k);
     for (const k of res?.failed || []) {
       const r = recs.get(k);
-      if (r) { r.entry.seasons = r.prev ? r.prev.seasons : null; seasonsFailed++; }
+      if (r) {
+        Object.assign(r.entry, { seasons: r.prev ? r.prev.seasons : null, from: r.prev?.from ?? null, to: r.prev?.to ?? null });
+        seasonsFailed++;
+      }
+      if (datedRecs.delete(k)) datesFailed++;
     }
   };
   const fail401 = (err) => { authErr = authErr || err; me.cancelled = true; };
   let midFlush = null;
 
   try {
+    // Daten nachtragen: vorab vormerken (überlebt Neuladen), geschrieben wird mit den übrigen Kommentaren.
+    for (const d of dates) {
+      const r = dated(d);
+      if (!r) continue;
+      datedRecs.set(r.pending.key, r);
+      pending().set(r.pending.key, r.pending);
+      runKeys.add(r.pending.key);
+    }
+    if (datedRecs.size) savePending();
     let next = 0;
     const worker = async () => {
       while (!me.cancelled && next < selection.length) {
@@ -256,8 +314,8 @@ export async function runImport(selection, api, { ask = true } = {}) {
     if (me.aborted) return;
     if (authErr) { handleError(authErr, "Import"); return; }
 
-    // Staffeln schreiben: nicht mehr abbrechbar.
-    text.textContent = "Speichere Staffeln …";
+    // Staffeln und Daten schreiben: nicht mehr abbrechbar.
+    text.textContent = datedRecs.size ? "Speichere Staffeln und Daten …" : "Speichere Staffeln …";
     stop.disabled = true;
     stop.textContent = "Abbrechen";
     try {
@@ -268,21 +326,25 @@ export async function runImport(selection, api, { ask = true } = {}) {
       if (me.aborted) return;
       if (err?.status === 401) { handleError(err, "Import"); return; } // offene Kommentare werden später nachgeholt
       console.warn("Import: Staffeln", err);
-      for (const k of [...pending().keys()]) if (recs.has(k)) { pending().delete(k); onFlushed({ failed: [k] }); }
+      for (const k of [...pending().keys()]) {
+        if (recs.has(k) || datedRecs.has(k)) { pending().delete(k); onFlushed({ failed: [k] }); }
+      }
       savePending();
     }
     if (me.aborted) return;
     if (seasonsFailed) toast(SEASONS_FAILED, "error");
+    if (datesFailed) toast(`${datesText(datesFailed)} konnten nicht nachgetragen werden.`, "error");
     if (watchFailed) toast(`${num(watchFailed)} Titel konnten nicht von der Watchlist entfernt werden.`, "error");
 
     dropManyFromWatchlistLocal(unlisted);
-    applySeen([...recs.values()]);
+    for (const k of [...datedRecs.keys()]) if (!written.has(k)) datedRecs.delete(k); // z. B. inzwischen im Dialog geändert
+    applySeen([...recs.values(), ...datedRecs.values()]);
     // Nichts mehr übrig (auch nach spätem Abbrechen): abgeschlossen.
     const complete = !api.active() || (!me.cancelled && !failed.length);
     if (complete) api.finish();
     finished = true;
     showSummary(root, {
-      count: recs.size, failed, cancelled: me.cancelled, complete,
+      count: recs.size, dates: datedRecs.size, failed, cancelled: me.cancelled, complete,
       retry: () => api.retry(new Set(failed.map((s) => s.entryId))),
     });
   } catch (err) {
@@ -312,9 +374,10 @@ function goSeen() {
   window.scrollTo({ top: 0 });
 }
 
-function showSummary(root, { count, failed, cancelled, complete, retry }) {
+function showSummary(root, { count, dates, failed, cancelled, complete, retry }) {
   root.querySelector(".import-run")?.remove();
-  const head = [`${num(count)} Titel importiert`];
+  const head = count || failed.length || !dates ? [`${num(count)} Titel importiert`] : [];
+  if (dates) head.push(`${datesText(dates)} nachgetragen`);
   if (failed.length) head.push(`${num(failed.length)} fehlgeschlagen`);
   const parts = [el("p", { class: "import-run-text", text: head.join(" · ") })];
   if (cancelled && !complete) parts.push(el("p", { class: "hint", text: "Abgebrochen. Die übrigen Titel bleiben in der Vorschau." }));

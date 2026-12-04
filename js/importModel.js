@@ -1,5 +1,6 @@
 // Import-Vorschau: Einträge (Gruppe + gewählter Treffer + Sterne), Duplikate zusammenführen und
 // der Entwurf im localStorage. Kein DOM; localStorage nur in readDraft/writeDraft/clearDraft.
+import { isoDate } from "./stats.js";
 
 export const DRAFT_KEY = "watchlist.importDraft"; // + ".<Konto>"; ohne Zusatz: alter gemeinsamer Platz
 const draftKey = (account) => `${DRAFT_KEY}.${account ?? "none"}`;
@@ -37,22 +38,35 @@ function mergeGroups(a, b) {
   (b.members || []).forEach((m, i) => {
     if (members.includes(m)) return;
     members.push(m);
-    memberInfo.push(b.memberInfo?.[i] || { lastDate: null, episodes: 1 });
+    memberInfo.push(b.memberInfo?.[i] || { firstDate: null, lastDate: null, episodes: 1 });
   });
   const sourceTitles = [...(a.sourceTitles || [])];
   for (const t of b.sourceTitles || []) if (sourceTitles.length < 3 && !sourceTitles.includes(t)) sourceTitles.push(t);
   const seasons = [a.maxSeason, b.maxSeason].filter((s) => s != null);
-  const dates = [a.lastDate, b.lastDate].filter(Boolean).sort();
+  const dates = [a.firstDate, a.lastDate, b.firstDate, b.lastDate].filter(Boolean).sort();
   return {
     ...a,
     kind: a.kind === "tv" || b.kind === "tv" ? "tv" : a.kind,
     maxSeason: seasons.length ? Math.max(...seasons) : null,
     episodes: (a.episodes || 0) + (b.episodes || 0),
+    firstDate: dates.length ? dates[0] : null,
     lastDate: dates.length ? dates[dates.length - 1] : null,
     sourceTitles,
     members,
     memberInfo,
   };
+}
+
+/**
+ * Datum aus der Datei für den Kommentar: Serie a = erstes, b = letztes Datum; Film a = letztes Datum.
+ * Ältere Entwürfe ohne firstDate: Serie beginnt am letzten Datum. → {from, to} (ISO oder null).
+ */
+export function fileDates(group, mediaType) {
+  const last = isoDate(group?.lastDate);
+  if (!last) return { from: null, to: null };
+  if (mediaType !== "tv") return { from: last, to: null };
+  const first = isoDate(group?.firstDate) || last;
+  return first < last ? { from: first, to: last } : { from: last, to: null };
 }
 
 /** b in a: höchste Staffel, Summe der Folgen; gesetzte Sterne/Häkchen bleiben erhalten. */
@@ -100,9 +114,9 @@ function trimGroup(g, maxMembers) {
   return {
     truncated,
     name: g.name, kind: g.kind, maxSeason: g.maxSeason ?? null, episodes: g.episodes || 1,
-    lastDate: g.lastDate ?? null, via: g.via || "single", singleKind: g.singleKind || "unknown",
+    firstDate: g.firstDate ?? null, lastDate: g.lastDate ?? null, via: g.via || "single", singleKind: g.singleKind || "unknown",
     sourceTitles: (g.sourceTitles || []).slice(0, 3),
-    members, memberInfo: members.map((_, i) => g.memberInfo?.[i] || { lastDate: null, episodes: 1 }),
+    members, memberInfo: members.map((_, i) => g.memberInfo?.[i] || { firstDate: null, lastDate: null, episodes: 1 }),
   };
 }
 
@@ -123,6 +137,7 @@ export function toDraft(session, maxMembers = 50) {
       i: e.include,
       f: e.failed ? 1 : 0,
     })),
+    ...(session.backfill === false ? { nd: 0 } : {}), // „Datum nachtragen“ ausgeschaltet
   };
 }
 
@@ -143,8 +158,10 @@ export function fromDraft(d) {
         if (typeof m !== "string") return;
         const info = Array.isArray(g.memberInfo) ? g.memberInfo[i] : null;
         members.push(m);
+        const lastDate = isoDate(info?.lastDate);
         memberInfo.push({
-          lastDate: str(info?.lastDate) || null,
+          firstDate: isoDate(info?.firstDate) || lastDate,
+          lastDate,
           episodes: Number.isInteger(info?.episodes) && info.episodes > 0 ? info.episodes : 1,
         });
       });
@@ -154,7 +171,8 @@ export function fromDraft(d) {
       kind: ["tv", "movie", "unknown"].includes(g.kind) ? g.kind : "unknown",
       maxSeason: Number.isInteger(g.maxSeason) && g.maxSeason > 0 ? g.maxSeason : null,
       episodes: Number.isInteger(g.episodes) && g.episodes > 0 ? g.episodes : 1,
-      lastDate: str(g.lastDate) || null,
+      firstDate: isoDate(g.firstDate) || isoDate(g.lastDate),
+      lastDate: isoDate(g.lastDate),
       via: ["marker", "prefix", "column", "single"].includes(g.via) ? g.via : "single",
       singleKind: g.singleKind === "movie" ? "movie" : "unknown",
       sourceTitles: Array.isArray(g.sourceTitles) ? g.sourceTitles.filter((t) => typeof t === "string").slice(0, 3) : [],
@@ -167,7 +185,10 @@ export function fromDraft(d) {
     e.include = typeof raw.i === "boolean" ? raw.i : null;
     entries.push(e);
   }
-  return { hash: d.hash, account: d.account ?? null, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null, profile: str(d.profile) || null, entries };
+  return {
+    hash: d.hash, account: d.account ?? null, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null,
+    profile: str(d.profile) || null, entries, backfill: d.nd !== 0,
+  };
 }
 
 /** Entwurf dieses Kontos (je Konto ein eigener Platz; ein Entwurf eines anderen Kontos wird nicht angeboten). */
@@ -217,7 +238,7 @@ export function draftSummary(session) {
 export const PENDING_KEY = "watchlist.importPending";
 const pendingKey = (account) => `${PENDING_KEY}.${account ?? "none"}`; // je Konto ein eigener Speicherplatz
 
-/** [{key, mediaType, id, seasons, count, base, at}] dieses Kontos; kaputte Einträge fallen weg.
+/** [{key, mediaType, id, seasons, count, from, to, base, at}] dieses Kontos; kaputte Einträge fallen weg.
  * base: Kommentar beim Vormerken (ändert er sich inzwischen, ist der Eintrag veraltet), at: Zeitpunkt. */
 export function readPending(account) {
   try {
@@ -226,7 +247,10 @@ export function readPending(account) {
     return d.items.filter((p) => p && (p.mediaType === "movie" || p.mediaType === "tv") && Number.isInteger(p.id)
       && p.key === `${p.mediaType}:${p.id}` && (p.seasons === null || (Number.isInteger(p.seasons) && p.seasons > 0))
       && Number.isInteger(p.count) && p.count >= 1)
-      .map((p) => ({ ...p, base: typeof p.base === "string" ? p.base : null, at: Number.isFinite(p.at) ? p.at : 0 }));
+      .map((p) => ({
+        ...p, base: typeof p.base === "string" ? p.base : null, at: Number.isFinite(p.at) ? p.at : 0,
+        ...("from" in p ? { from: isoDate(p.from), to: isoDate(p.to) } : {}), // ältere Einträge: ohne from (→ base)
+      }));
   } catch {
     return [];
   }

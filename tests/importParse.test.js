@@ -132,6 +132,16 @@ test("parseDate: DE, EN, ISO", () => {
   assert.equal(parseDate("3/5/2024"), "2024-03-05");
   assert.equal(parseDate("2023-01-05 20:13:44 UTC"), "2023-01-05");
   assert.equal(parseDate("2023-01-05T20:13:44.000Z"), "2023-01-05");
+  // Netflix-Varianten: DE ohne/mit führender Null, EN-Profil, ViewingActivity (UTC-Zeitstempel), Excel mit Uhrzeit
+  assert.equal(parseDate("02.09.26"), "2026-09-02");
+  assert.equal(parseDate("2.9.26"), "2026-09-02");
+  assert.equal(parseDate("9/2/26"), "2026-09-02");
+  assert.equal(parseDate("09/02/2026"), "2026-09-02");
+  assert.equal(parseDate("2026-09-02 21:45:10"), "2026-09-02");
+  assert.equal(parseDate(" 02.09.2026 21:45 "), "2026-09-02");
+  assert.equal(parseDate("29.02.24"), "2024-02-29");
+  assert.equal(parseDate("29.02.25"), null);
+  assert.equal(parseDate("13/24/26"), null);
   assert.equal(parseDate("31.02.25"), null);
   assert.equal(parseDate("gestern"), null);
   assert.equal(parseDate(""), null);
@@ -503,4 +513,36 @@ test("fix: Platzhalter in Staffel-/Folgenspalte", () => {
 
 test("fix: normTitle ß → ss", () => {
   assert.equal(normTitle("Die Straße"), normTitle("Die Strasse"));
+});
+
+test("firstDate: erstes und letztes Datum je Gruppe und je Originaltitel", () => {
+  const rows = parseCsv(`Title,Date
+"Dark: Staffel 2: Verloren","14.09.26"
+"Inception","20.09.26"
+"Dark: Staffel 1: Geheimnisse","02.09.26"
+"Dark: Staffel 1: Lügen","kaputt"
+"Inception","01.01.25"
+"Ohne Datum",""
+`).slice(1);
+  const g = Object.fromEntries(groupEntries(rows, detectFormat(["Title", "Date"])).map((x) => [x.name, x]));
+  assert.deepEqual([g.Dark.firstDate, g.Dark.lastDate], ["2026-09-02", "2026-09-14"]);
+  assert.deepEqual([g.Inception.firstDate, g.Inception.lastDate], ["2025-01-01", "2026-09-20"]);
+  assert.deepEqual([g["Ohne Datum"].firstDate, g["Ohne Datum"].lastDate], [null, null]);
+  assert.deepEqual(g.Dark.memberInfo.map((i) => [i.firstDate, i.lastDate]),
+    [["2026-09-14", "2026-09-14"], ["2026-09-02", "2026-09-02"], [null, null]]);
+});
+
+test("firstDate: ViewingActivity-Zeitstempel und splitGroup", () => {
+  const f = detectFormat(VA_HEAD);
+  const rows = [
+    va("Nils", "2026-11-24 20:00:00", "Serie: Anfang"),
+    va("Nils", "2026-10-01 20:00:00", "Serie: Ende"),
+    va("Nils", "2026-11-02 20:00:00", "Serie: Anfang"),
+  ];
+  const [g] = groupEntries(rows, f);
+  assert.deepEqual([g.via, g.firstDate, g.lastDate], ["prefix", "2026-10-01", "2026-11-24"]);
+  assert.deepEqual(splitGroup(g).map((x) => [x.name, x.firstDate, x.lastDate]),
+    [["Serie: Anfang", "2026-11-02", "2026-11-24"], ["Serie: Ende", "2026-10-01", "2026-10-01"]]);
+  // Ältere Entwürfe kennen in memberInfo nur lastDate
+  assert.equal(splitGroup({ ...g, memberInfo: [{ lastDate: "2026-11-24", episodes: 2 }, { lastDate: null, episodes: 1 }] })[0].firstDate, "2026-11-24");
 });

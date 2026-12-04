@@ -621,8 +621,10 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--bg);
   color: inherit;
   font: inherit;
-  min-width: 0;
+  min-width: 9.5em; /* iOS: leeres Datumsfeld fällt sonst zusammen */
   max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
 }
 .seen-date input:disabled { opacity: 0.5; }
 .seen-date span { min-width: 2.2em; }
@@ -751,6 +753,7 @@ button, input, select { font: inherit; color: inherit; }
 .import-review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .import-head-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .import-help { margin-top: -8px; }
+.import-backfill { margin-top: -10px; font-weight: 500; }
 .import-chips { flex: none; flex-wrap: wrap; overflow: visible; margin: 0 -2px; }
 .import-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .import-row {
@@ -782,6 +785,7 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--surface-2); color: var(--text);
 }
 .flag-warn { background: rgba(242, 180, 82, 0.14); color: var(--accent); }
+.flag-date { background: transparent; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
 .import-stars { max-width: 420px; }
 .import-stars .star { height: 38px; font-size: 1.35rem; }
 .import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }

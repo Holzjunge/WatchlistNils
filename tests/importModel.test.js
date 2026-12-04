@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
+import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, fileDates, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
 
 const group = (name, extra = {}) => ({
   name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
@@ -54,7 +54,8 @@ test("fromDraft: members und memberInfo bleiben gepaart, kaputte Einträge falle
   assert.equal(s.account, 42);
   assert.equal(s.entries.length, 1);
   assert.deepEqual(s.entries[0].group.members, ["A", "B"]);
-  assert.deepEqual(s.entries[0].group.memberInfo, [{ lastDate: null, episodes: 2 }, { lastDate: "2026-01-02", episodes: 3 }]);
+  assert.deepEqual(s.entries[0].group.memberInfo,
+    [{ firstDate: null, lastDate: null, episodes: 2 }, { firstDate: "2026-01-02", lastDate: "2026-01-02", episodes: 3 }]);
   assert.equal(s.entries[0].rating, 4);
   assert.equal(fromDraft({ v: 2 }), null);
 });
@@ -114,4 +115,46 @@ test("Entwurf je Konto: eigener Platz, alter gemeinsamer Platz wird übernommen"
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test("fileDates: Serie a = erstes, b = letztes Datum; Film a = letztes; ungültig → null", () => {
+  const g = { firstDate: "2026-09-02", lastDate: "2026-09-14" };
+  assert.deepEqual(fileDates(g, "tv"), { from: "2026-09-02", to: "2026-09-14" });
+  assert.deepEqual(fileDates(g, "movie"), { from: "2026-09-14", to: null });
+  assert.deepEqual(fileDates({ firstDate: "2026-09-14", lastDate: "2026-09-14" }, "tv"), { from: "2026-09-14", to: null });
+  assert.deepEqual(fileDates({ lastDate: "2026-09-14" }, "tv"), { from: "2026-09-14", to: null }); // alter Entwurf
+  assert.deepEqual(fileDates({ firstDate: "2026-02-30", lastDate: "2026-03-01" }, "tv"), { from: "2026-03-01", to: null });
+  assert.deepEqual(fileDates({ firstDate: null, lastDate: null }, "tv"), { from: null, to: null });
+  assert.deepEqual(fileDates(null, "movie"), { from: null, to: null });
+});
+
+test("mergeDuplicates und Entwurf: Zeitraum bleibt erhalten, Schalter „Datum nachtragen“", () => {
+  const a = makeEntry(group("Dark", { firstDate: "2026-03-01", lastDate: "2026-03-05" }), { item: tv(8, "Dark") });
+  const b = makeEntry(group("Dark", { firstDate: "2026-01-10", lastDate: "2026-02-01" }), { item: tv(8, "Dark") });
+  const [m] = mergeDuplicates([a, b]);
+  assert.deepEqual([m.group.firstDate, m.group.lastDate], ["2026-01-10", "2026-03-05"]);
+  const sess = { hash: "h", account: 1, fmt: {}, entries: [m] };
+  const back = fromDraft(JSON.parse(JSON.stringify(toDraft(sess))));
+  assert.deepEqual([back.entries[0].group.firstDate, back.entries[0].group.lastDate], ["2026-01-10", "2026-03-05"]);
+  assert.equal(back.backfill, true);
+  assert.equal(fromDraft(JSON.parse(JSON.stringify(toDraft({ ...sess, backfill: false })))).backfill, false);
+  const old = toDraft(sess);
+  delete old.entries[0].g.firstDate;
+  old.entries[0].g.lastDate = "kaputt";
+  assert.deepEqual([fromDraft(old).entries[0].group.firstDate, fromDraft(old).entries[0].group.lastDate], [null, null]);
+});
+
+test("readPending: from/to werden geprüft, ältere Einträge ohne from bleiben ohne", () => {
+  globalThis.localStorage = globalThis.localStorage || (() => {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  })();
+  writePending(7, [
+    { key: "tv:1", mediaType: "tv", id: 1, seasons: 2, count: 1, from: "2026-01-01", to: "2026-13-01", base: null, at: 1 },
+    { key: "tv:2", mediaType: "tv", id: 2, seasons: 2, count: 1, base: null, at: 1 },
+  ]);
+  const [x, y] = readPending(7);
+  assert.deepEqual([x.from, x.to], ["2026-01-01", null]);
+  assert.equal("from" in y, false);
+  writePending(7, []);
 });
