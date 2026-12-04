@@ -252,3 +252,65 @@ test("flagEmoji und countryName", () => {
   assert.equal(countryName("1"), "1");
   assert.equal(countryName(null), "");
 });
+
+// ---------- Nachträge aus dem Review ----------
+
+test("countryName/flagEmoji: historische Codes", () => {
+  const hist = { SU: "Sowjetunion", XC: "Tschechoslowakei", XG: "DDR", YU: "Jugoslawien", CS: "Serbien und Montenegro", AN: "Niederländische Antillen" };
+  for (const [iso, name] of Object.entries(hist)) {
+    assert.equal(countryName(iso), name);
+    assert.equal(flagEmoji(iso), "");
+  }
+  const c = summarize({ entries: [E({ key: "movie:1", mediaType: "movie", year: 1980 })], minutesByKey: new Map([["movie:1", { minutes: 90 }]]),
+    info: new Map([["movie:1", { genres: [], countries: ["SU"] }]]), year: null }).countries;
+  assert.deepEqual(c, [{ iso: "SU", name: "Sowjetunion", flag: "", minutes: 90, titles: 1 }]);
+});
+
+test("Jahre: Monatsschlüssel vierstellig, Daten vor 1900 zählen als ohne Datum", () => {
+  assert.equal(allocate(E({ mediaType: "movie", from: "0999-05-01" }), 100).size, 0);
+  assert.equal(allocate(E({ mediaType: "movie", from: "1899-12-31" }), 100).size, 0);
+  assert.deepEqual([...allocate(E({ mediaType: "movie", from: "1900-01-01" }), 100)], [["1900-01", 100]]);
+  // Ende gültig, Anfang vor 1900 → nur das Ende zählt
+  assert.deepEqual([...allocate(E({ mediaType: "tv", from: "1850-01-01", to: "1990-02-03" }), 60)], [["1990-02", 60]]);
+  const entries = [E({ key: "movie:1", mediaType: "movie", from: "0500-01-01", year: 2000 })];
+  const minutesByKey = new Map([["movie:1", { minutes: 90 }]]);
+  const s = summarize({ entries, minutesByKey, year: null });
+  assert.deepEqual([s.undated, s.monthly, s.topMonth], [1, [], null]);
+  assert.equal(summarize({ entries, minutesByKey, year: 500 }).movies, 0);
+  assert.deepEqual(yearsWithData(entries), []);
+});
+
+test("today: Zeiträume werden auf heute begrenzt – keine Zukunftsmonate, -jahre oder topMonth", () => {
+  const today = "2026-12-04";
+  // Serie bis 2027: Teil ab heute fällt weg, Minuten bleiben vollständig (Summe exakt)
+  const m = allocate(E({ mediaType: "tv", from: "2026-11-27", to: "2027-01-31" }), 800, today);
+  assert.deepEqual([...m], [["2026-11", 400], ["2026-12", 400]]);
+  // ganz in der Zukunft → auf heute
+  assert.deepEqual([...allocate(E({ mediaType: "movie", from: "2027-05-01" }), 90, today)], [["2026-12", 90]]);
+  const entries = [
+    E({ key: "tv:1", mediaType: "tv", from: "2026-11-27", to: "2027-01-31", year: 2020 }),
+    E({ key: "movie:2", mediaType: "movie", from: "2028-03-01", year: 2020 }),
+  ];
+  const minutesByKey = new Map([["tv:1", { minutes: 800, episodes: 8 }], ["movie:2", { minutes: 90 }]]);
+  assert.deepEqual(yearsWithData(entries, today), [2026]);
+  assert.deepEqual(yearsWithData(entries), [2028, 2027, 2026]); // ohne today: ungekürzt
+  const all = summarize({ entries, minutesByKey, year: null, today });
+  assert.deepEqual(all.monthly, [{ key: "2026", label: "2026", minutes: 890 }]);
+  assert.deepEqual(all.topMonth, { key: "2026-12", label: "Dezember 2026", minutes: 490 });
+  const y26 = summarize({ entries, minutesByKey, year: 2026, today });
+  assert.deepEqual([y26.minutes, y26.movies, y26.shows, y26.episodes], [890, 1, 1, 8]);
+  assert.deepEqual(y26.monthly.slice(10).map((x) => x.minutes), [400, 490]);
+  assert.equal(summarize({ entries, minutesByKey, year: 2027, today }).minutes, 0);
+});
+
+test("Genres ohne Namen werden übersprungen", () => {
+  const entries = [E({ key: "movie:1", mediaType: "movie", from: "2026-01-01", year: 2000 })];
+  const info = new Map([["movie:1", { genres: [{ id: 28, name: "Action" }, { id: 99, name: "" }, { id: 7 }], countries: [] }]]);
+  const g = summarize({ entries, minutesByKey: new Map([["movie:1", { minutes: 100 }]]), info, year: null }).genres.all;
+  assert.deepEqual(g.hours, [{ id: 28, name: "Action", value: 100, share: 1 }]);
+  assert.deepEqual(g.titles, [{ id: 28, name: "Action", value: 1, share: 1 }]);
+  // nur namenlose Genres → Titel ohne Genre-Info
+  const none = summarize({ entries, minutesByKey: new Map([["movie:1", { minutes: 100 }]]),
+    info: new Map([["movie:1", { genres: [{ id: 99, name: "" }] }]]), year: null }).genres.all;
+  assert.deepEqual(none, { hours: [], titles: [] });
+});

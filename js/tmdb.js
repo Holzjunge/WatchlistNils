@@ -28,11 +28,11 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       opts.body = JSON.stringify(body);
     }
     let res = await fetchFn(url.toString(), opts);
-    if (res.status === 429) {
-      // Rate-Limit: einmal nach Retry-After (höchstens 5 s, sonst 1 s) erneut versuchen.
+    // Rate-Limit: bis zu zweimal erneut versuchen, nach Retry-After (höchstens 5 s), sonst 1 s, dann 2 s.
+    for (let retry = 1; res.status === 429 && retry <= 2; retry++) {
       const header = res.headers?.get?.("Retry-After");
       const secs = header ? Number(header) : NaN;
-      await sleep(Number.isFinite(secs) && secs >= 0 ? Math.min(secs, 5) * 1000 : 1000);
+      await sleep(Number.isFinite(secs) && secs >= 0 ? Math.min(secs, 5) * 1000 : retry * 1000);
       res = await fetchFn(url.toString(), opts);
     }
     let data = null;

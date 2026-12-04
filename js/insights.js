@@ -15,14 +15,26 @@ const utc = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) -
 const lookup = (m, k) => (m instanceof Map ? m.get(k) : m?.[k]) ?? null;
 const byName = (a, b) => String(a.name).localeCompare(String(b.name), "de");
 
-/** Zeitraum eines Eintrags {from, to} (to ≥ from) oder null ohne gültiges Datum. */
-function period(entry) {
-  let from = isoDate(entry?.from);
-  let to = isoDate(entry?.to);
+const MIN_DATE = "1900-01-01";
+/** Gültiges Datum ab 1900, sonst null (frühere gelten als Tippfehler → „ohne Datum“). */
+const date = (s) => (isoDate(s) && s >= MIN_DATE ? s : null);
+
+/**
+ * Zeitraum eines Eintrags {from, to} (to ≥ from) oder null ohne gültiges Datum.
+ * Mit today (JJJJ-MM-TT) werden from und to auf heute begrenzt: keine Zukunftsmonate.
+ */
+function period(entry, today = null) {
+  let from = date(entry?.from);
+  let to = date(entry?.to);
   if (!from) [from, to] = [to, null];
   if (!from) return null;
   if (!to) to = from;
   if (to < from) [from, to] = [to, from];
+  const max = date(today);
+  if (max) {
+    if (from > max) from = max;
+    if (to > max) to = max;
+  }
   return { from, to };
 }
 
@@ -37,7 +49,7 @@ function monthDays({ from, to }) {
     const a = Math.max(start, Date.UTC(y, m - 1, 1));
     if (a > end) break;
     const b = Math.min(end, Date.UTC(y, m, 0));
-    out.push([`${y}-${pad(m)}`, Math.round((b - a) / DAY) + 1]);
+    out.push([`${String(y).padStart(4, "0")}-${pad(m)}`, Math.round((b - a) / DAY) + 1]);
     if (++m > 12) { m = 1; y++; }
   }
   return out;
@@ -46,11 +58,11 @@ function monthDays({ from, to }) {
 /**
  * Verteilt die Minuten eines Eintrags (Laufzeit je Sichtung × count, Rewatches also inklusive) tagesgenau
  * über from…to auf Monate. Ganze Minuten (größter Rest), die Summe ist exakt minutes × count.
- * Ohne Datum: leere Map.
+ * Ohne Datum (oder vor 1900): leere Map. Mit today endet der Zeitraum spätestens heute.
  */
-export function allocate(entry, minutes) {
+export function allocate(entry, minutes, today = null) {
   const out = new Map();
-  const p = period(entry);
+  const p = period(entry, today);
   if (!p) return out;
   const total = Math.max(0, Math.round((Number(minutes) || 0) * (entry.count || 1)));
   const days = monthDays(p);
@@ -69,20 +81,26 @@ export function allocate(entry, minutes) {
   return out;
 }
 
-/** Jahre (absteigend), in die mindestens ein datierter Titel fällt. */
-export function yearsWithData(entries) {
+/** Jahre (absteigend), in die mindestens ein datierter Titel fällt (mit today: höchstens das aktuelle Jahr). */
+export function yearsWithData(entries, today = null) {
   const years = new Set();
   for (const e of entries || []) {
-    const p = period(e);
+    const p = period(e, today);
     if (!p) continue;
     for (let y = Number(p.from.slice(0, 4)); y <= Number(p.to.slice(0, 4)); y++) years.add(y);
   }
   return [...years].sort((a, b) => b - a);
 }
 
-/** Flaggen-Emoji aus einem ISO-3166-Code, sonst "". */
+// Historische Codes, die TMDB noch nutzt: eigener Name, keine Flagge.
+const HISTORIC = {
+  SU: "Sowjetunion", XC: "Tschechoslowakei", XG: "DDR", YU: "Jugoslawien",
+  CS: "Serbien und Montenegro", AN: "Niederländische Antillen",
+};
+
+/** Flaggen-Emoji aus einem ISO-3166-Code, sonst "" (auch für historische Codes). */
 export function flagEmoji(iso) {
-  if (typeof iso !== "string" || !/^[A-Za-z]{2}$/.test(iso)) return "";
+  if (typeof iso !== "string" || !/^[A-Za-z]{2}$/.test(iso) || HISTORIC[iso.toUpperCase()]) return "";
   return String.fromCodePoint(...[...iso.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
@@ -90,6 +108,7 @@ let regionNames;
 /** Deutscher Ländername (Intl.DisplayNames), sonst der ISO-Code. */
 export function countryName(iso) {
   if (typeof iso !== "string" || !iso) return "";
+  if (HISTORIC[iso.toUpperCase()]) return HISTORIC[iso.toUpperCase()];
   try {
     regionNames ??= new Intl.DisplayNames(["de"], { type: "region", fallback: "code" });
     return regionNames.of(iso.toUpperCase()) || iso;
@@ -114,12 +133,14 @@ function genreLists(rows, info) {
   let knownMinutes = 0;
   let knownTitles = 0;
   for (const r of rows) {
-    const genres = lookup(info, r.e.key)?.genres;
-    if (!Array.isArray(genres) || !genres.length) continue;
+    const raw = lookup(info, r.e.key)?.genres;
+    // Genres ohne Namen überspringen (statt die ID zu zeigen)
+    const genres = (Array.isArray(raw) ? raw : []).filter((g) => typeof g?.name === "string" && g.name.trim());
+    if (!genres.length) continue;
     knownMinutes += r.minutes;
     knownTitles++;
     for (const g of genres) {
-      const name = g.name || String(g.id);
+      const name = g.name.trim();
       if (!map.has(name)) map.set(name, { id: g.id ?? null, name, minutes: 0, keys: new Set() });
       const x = map.get(name);
       x.minutes += r.minutes / genres.length;
@@ -194,9 +215,10 @@ function persons(rows, people) {
  * oder für „Alle Zeiten“ (year null; Titel ohne Datum zählen mit, monthly enthält dann Jahreswerte).
  * minutesByKey: key → {minutes, episodes} je Sichtung (stats.currentRuntimes); fehlend = 0 Minuten.
  * info: key → {genres, countries, created_by} (Laufzeit-Cache). credits: key → {cast, directors}.
- * Maps oder einfache Objekte.
+ * Maps oder einfache Objekte. today (JJJJ-MM-TT, z. B. actions.today()) begrenzt alle Zeiträume auf heute.
  */
-export function summarize({ entries = [], minutesByKey = new Map(), info = new Map(), credits = new Map(), year = null }) {
+export function summarize({ entries = [], minutesByKey = new Map(), info = new Map(), credits = new Map(), year = null, today = null }) {
+  const yp = year != null ? `${String(year).padStart(4, "0")}-` : null; // Präfix der Monatsschlüssel
   const rows = [];
   const months = new Map(); // "JJJJ-MM" → Minuten
   let undated = 0;
@@ -204,7 +226,7 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
     const rt = lookup(minutesByKey, e.key);
     const runtime = rt?.minutes > 0 ? rt.minutes : 0;
     const count = e.count || 1;
-    const p = period(e);
+    const p = period(e, today);
     if (!p) undated++;
     let minutes = runtime * count;
     let frac = 1;
@@ -212,14 +234,14 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
       if (!p) continue;
       const days = monthDays(p);
       const all = days.reduce((s, [, d]) => s + d, 0);
-      const inYear = days.reduce((s, [k, d]) => s + (k.startsWith(`${year}-`) ? d : 0), 0);
+      const inYear = days.reduce((s, [k, d]) => s + (k.startsWith(yp) ? d : 0), 0);
       if (!inYear) continue;
       frac = inYear / all;
       minutes = 0;
     }
     if (p) {
-      for (const [k, v] of allocate(e, runtime)) {
-        if (year != null && !k.startsWith(`${year}-`)) continue;
+      for (const [k, v] of allocate(e, runtime, today)) {
+        if (year != null && !k.startsWith(yp)) continue;
         months.set(k, (months.get(k) || 0) + v);
         if (year != null) minutes += v;
       }
@@ -235,7 +257,7 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
   let monthly;
   if (year != null) {
     monthly = MONTHS_SHORT.map((label, i) => {
-      const key = `${year}-${pad(i + 1)}`;
+      const key = `${yp}${pad(i + 1)}`;
       return { key, label, minutes: months.get(key) || 0 };
     });
   } else {
@@ -244,7 +266,7 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
     const ys = [...byYear.keys()];
     monthly = [];
     for (let y = Math.min(...ys); ys.length && y <= Math.max(...ys); y++) {
-      monthly.push({ key: String(y), label: String(y), minutes: byYear.get(y) || 0 });
+      monthly.push({ key: String(y).padStart(4, "0"), label: String(y), minutes: byYear.get(y) || 0 });
     }
   }
 

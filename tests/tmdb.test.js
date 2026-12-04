@@ -267,11 +267,23 @@ test("429: Retry-After wird auf 5 s gedeckelt, ohne Header 1 s", async () => {
   assert.deepEqual(sleeps, [5000, 1000]);
 });
 
-test("429: zweite 429 wirft TmdbError", async () => {
+test("429: dritte 429 wirft TmdbError (zwei Retries)", async () => {
   const f = fakeFetch429([429]);
   const c = createClient({ readToken: "RT", fetchFn: f, sleep: async () => {} });
   await assert.rejects(() => c.search("x"), (e) => e instanceof TmdbError && e.status === 429);
-  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls.length, 3);
+});
+
+test("429: zweiter Retry mit Backoff – ohne Header 1 s, dann 2 s; mit Header Retry-After", async () => {
+  const sleeps = [];
+  const sleep = async (ms) => { sleeps.push(ms); };
+  const f = fakeFetch429([429, 429, 200]);
+  await createClient({ readToken: "RT", fetchFn: f, sleep }).search("x");
+  assert.equal(f.calls.length, 3);
+  assert.deepEqual(sleeps, [1000, 2000]);
+  sleeps.length = 0;
+  await createClient({ readToken: "RT", fetchFn: fakeFetch429([429, 429, 200], { "Retry-After": "3" }), sleep }).search("x");
+  assert.deepEqual(sleeps, [3000, 3000]);
 });
 
 test("createList sendet Name, Beschreibung und public", async () => {
