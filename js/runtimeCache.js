@@ -64,11 +64,13 @@ export function flushRuntimeCache(now = Date.now()) {
   let entries = Object.entries(c).filter(([, e]) => fresh(e, now)).sort((a, b) => b[1].at - a[1].at); // neueste zuerst
   for (let tries = 0; tries < 8; tries++) {
     try {
-      mem = Object.fromEntries(entries);
-      localStorage.setItem(RUNTIME_CACHE_KEY, JSON.stringify(mem));
+      const next = Object.fromEntries(entries);
+      localStorage.setItem(RUNTIME_CACHE_KEY, JSON.stringify(next));
+      mem = next;
       return true;
-    } catch {
-      if (!entries.length) return false;
+    } catch (err) {
+      const quota = err?.name === "QuotaExceededError" || err?.name === "NS_ERROR_DOM_QUOTA_REACHED" || err?.code === 22;
+      if (!quota || !entries.length) return false; // Speicher gesperrt: Cache im Speicher behalten
       entries = entries.slice(0, Math.floor(entries.length / 2)); // älteste Hälfte verwerfen
     }
   }

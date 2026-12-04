@@ -6,6 +6,7 @@ import { $, el, toast } from "../ui.js";
 import { handleError, fetchDetails, withDetailsList, dropFromWatchlistLocal } from "../actions.js";
 import { seenUpdated } from "./seen.js";
 import { forgetPending } from "./importSave.js";
+import { getRuntimeInfo } from "../runtimeCache.js";
 import { syncDetailToggle } from "./detail.js";
 
 const MAX_COUNT = 99;
@@ -70,7 +71,7 @@ export async function openSeenDialog(item) {
   const isTv = item.mediaType === "tv";
   $("seen-seasons-row").hidden = !isTv;
   if (isTv) {
-    const known = state.details.get(keyOf(item))?.number_of_seasons;
+    const known = state.details.get(keyOf(item))?.number_of_seasons ?? getRuntimeInfo(keyOf(item))?.number_of_seasons;
     fillSeasons(known, prev?.seasons ?? null);
     $("seen-seasons").disabled = !known || state.seenCommentsFailed;
   }

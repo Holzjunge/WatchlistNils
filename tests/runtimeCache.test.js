@@ -11,7 +11,7 @@ function fakeStorage({ limit = Infinity } = {}) {
   return {
     store,
     getItem: (k) => store.get(k) ?? null,
-    setItem: (k, v) => { if (v.length > limit) throw new Error("QuotaExceededError"); store.set(k, v); },
+    setItem: (k, v) => { if (v.length > limit) throw Object.assign(new Error("voll"), { name: "QuotaExceededError" }); store.set(k, v); },
     removeItem: (k) => store.delete(k),
   };
 }
