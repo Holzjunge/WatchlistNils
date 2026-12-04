@@ -11,10 +11,12 @@ import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
+import { handleFriendLink } from "./views/friends.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
 const PENDING_TTL = 15 * 60 * 1000;
+const FRIEND_KEY = "watchlist.pendingFriend"; // {id, at}: #freund=ID überlebt die Anmeldung
 let searchTimer = null;
 
 function showSetup(message, kind = "error") {
@@ -43,7 +45,37 @@ function showApp() {
   showView("list");
   loadWatchlist();
   loadSeen();
-  initShare();
+  // Eigenes Profil erst kennen (Prüfung „eigenes Profil“), dann einen gemerkten Freund-Link behandeln.
+  initShare().then(() => {
+    if ($("app").hidden || !state.client) return; // Anmeldung abgelaufen: Link bleibt gemerkt
+    const id = takePendingFriend();
+    if (id) handleFriendLink(id);
+  });
+}
+
+// ---------- #freund=ID ----------
+
+/** Remembers #freund=ID (also across the TMDB login redirect) and removes it from the address bar. */
+function rememberFriendHash() {
+  const m = /^#freund=(\d{1,12})$/.exec(location.hash);
+  if (!location.hash.startsWith("#freund=")) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!m) return false;
+  const v = JSON.stringify({ id: m[1], at: Date.now() });
+  try { sessionStorage.setItem(FRIEND_KEY, v); } catch { /* egal */ }
+  try { localStorage.setItem(FRIEND_KEY, v); } catch { /* egal */ }
+  return true;
+}
+
+function takePendingFriend() {
+  let raw = null;
+  try { raw = sessionStorage.getItem(FRIEND_KEY); sessionStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
+  try { raw = raw || localStorage.getItem(FRIEND_KEY); localStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
+  try {
+    const p = JSON.parse(raw);
+    if (p && /^\d+$/.test(p.id) && Date.now() - p.at < PENDING_TTL) return p.id;
+  } catch { /* egal */ }
+  return null;
 }
 
 hooks.showSetup = showSetup;
@@ -183,6 +215,13 @@ function takePendingToken() {
 
 async function init() {
   bindEvents();
+  rememberFriendHash();
+  // Link bei geöffneter App eingefügt: nur der Hash ändert sich.
+  window.addEventListener("hashchange", () => {
+    if (!rememberFriendHash() || $("app").hidden || !state.client) return;
+    const id = takePendingFriend();
+    if (id) handleFriendLink(id);
+  });
   // TMDB leitet ohne verlässliche Parameter zurück: weitermachen nur mit dem hier gemerkten Token.
   // Query nur als Hinweis-Auslöser, nie als Token.
   const q = new URLSearchParams(location.search);

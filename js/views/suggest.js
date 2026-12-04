@@ -1,10 +1,10 @@
 // Vorschläge-Seite: „Für dich“ aus Empfehlungen zu gesehenen/gemerkten Titeln, dazu „Gerade angesagt“.
-import { searchResults, groupProviders, applyFilters } from "../logic.js";
+import { searchResults, applyFilters } from "../logic.js";
 import { pickSeeds, scoreRecommendations } from "../suggest.js";
 import { state, hooks, keyOf, onList, isSeen, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { $, el, skeletonCards, emptyState } from "../ui.js";
-import { handleError, fetchDetails, pooled, toggleWatchlist } from "../actions.js";
-import { cardPoster, cardMeta, providerSlot } from "./cards.js";
+import { handleError, pooled } from "../actions.js";
+import { providerSlot, addCard, loadProviders } from "./cards.js";
 import { loadWatchlist } from "./list.js";
 import { loadSeen } from "./seen.js";
 
@@ -92,26 +92,12 @@ async function loadSuggestions() {
   };
   cards.clear();
   render();
-  loadProviders([...data.forYou, ...data.trending]);
+  loadProviders([...data.forYou, ...data.trending], updateProviders);
 }
 
-async function loadProviders(items) {
-  let authFailed = false;
-  await Promise.all(items.map(async (item) => {
-    try {
-      const d = await pooled(() => (authFailed ? null : fetchDetails(item)));
-      if (!d) return;
-      item.providers = groupProviders(d["watch/providers"]);
-    } catch (err) {
-      if (err?.status === 401) {
-        if (!authFailed) { authFailed = true; handleError(err, "Anbieter laden"); }
-        return;
-      }
-      item.providersFailed = true;
-    }
-    const c = cards.get(keyOf(item));
-    if (c && c.item === item) c.card.querySelector(".card-providers").replaceWith(providerSlot(item));
-  }));
+function updateProviders(item) {
+  const c = cards.get(keyOf(item));
+  if (c && c.item === item) c.card.querySelector(".card-providers").replaceWith(providerSlot(item));
 }
 
 // ---------- Darstellung ----------
@@ -125,18 +111,7 @@ function reasonLine(item) {
 }
 
 function suggestCard(item) {
-  const btn = el("button", { type: "button", class: "btn btn-primary", text: "+ Watchlist" });
-  btn.addEventListener("click", async () => {
-    if (!state.loaded || btn.disabled) return;
-    btn.disabled = true;
-    btn.textContent = "Wird hinzugefügt …";
-    const ok = await toggleWatchlist(item, true);
-    // Erfolg: watchlistChanged hat die Kachel schon entfernt.
-    if (!ok) { btn.disabled = false; btn.textContent = "+ Watchlist"; }
-  });
-  const card = el("article", { class: "card" },
-    cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), reasonLine(item),
-    providerSlot(item), btn);
+  const card = addCard(item, reasonLine(item));
   cards.set(keyOf(item), { card, item });
   return card;
 }

@@ -1,6 +1,7 @@
 import { state, keyOf, onList } from "../state.js";
 import { el, posterImg, streamable } from "../ui.js";
-import { toggleWatchlist } from "../actions.js";
+import { toggleWatchlist, pooled, fetchDetails, handleError } from "../actions.js";
+import { groupProviders } from "../logic.js";
 import { openDetail } from "./detail.js";
 
 export function cardPoster(item) {
@@ -80,4 +81,40 @@ export function searchCard(item) {
   });
   return el("article", { class: "card" },
     cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), btn);
+}
+
+/** Tile with „+ Watchlist“ (Vorschläge, Tipps von Freunden). On success watchlistChanged removes it. */
+export function addCard(item, ...extra) {
+  const btn = el("button", { type: "button", class: "btn btn-primary", text: "+ Watchlist" });
+  btn.addEventListener("click", async () => {
+    if (!state.loaded || btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Wird hinzugefügt …";
+    const ok = await toggleWatchlist(item, true);
+    if (!ok) { btn.disabled = false; btn.textContent = "+ Watchlist"; }
+  });
+  return el("article", { class: "card" },
+    cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), ...extra,
+    providerSlot(item), btn);
+}
+
+/** Loads providers lazily through the shared pool; onLoaded(item) after each one (also on failure). */
+export async function loadProviders(items, onLoaded) {
+  let authFailed = false;
+  await Promise.all(items.map(async (item) => {
+    if (item.providers) return;
+    try {
+      const d = await pooled(() => (authFailed ? null : fetchDetails(item)));
+      if (!d) return;
+      item.providers = groupProviders(d["watch/providers"]);
+      item.providersFailed = false;
+    } catch (err) {
+      if (err?.status === 401) {
+        if (!authFailed) { authFailed = true; handleError(err, "Anbieter laden"); }
+        return;
+      }
+      item.providersFailed = true;
+    }
+    onLoaded(item);
+  }));
 }
