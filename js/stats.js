@@ -99,6 +99,35 @@ export function totals(entries) {
   return t;
 }
 
+/** Laufzeit-Eintrag (state.seenRuntime) passt zum gesehenen Titel: geladen, ohne Fehler, gleiche Staffelzahl. */
+const isCurrent = (s, rt) => !!rt && !rt.failed && rt.forSeasons === s.seasons;
+
+/** Gesehen-Statistik wie auf der Gesehen-Seite: Summen plus Ladezustand der Laufzeiten. */
+export function seenTotals(seen, runtimes) {
+  let pending = 0;
+  let noRuntime = 0;
+  let failedRuntimes = 0;
+  const entries = seen.map((s) => {
+    const rt = runtimes.get(s.key);
+    const current = isCurrent(s, rt);
+    if (!rt || (!rt.failed && !current)) pending++;
+    if (rt?.failed) failedRuntimes++;
+    if (current && rt.noRuntime) noRuntime++;
+    return { mediaType: s.mediaType, count: s.count, minutes: current ? rt.minutes : 0, episodes: current ? rt.episodes : 0 };
+  });
+  return { t: totals(entries), pending, noRuntime, failedRuntimes };
+}
+
+/** key → {minutes, episodes} je Sichtung, nur für aktuelle Laufzeiten (Eingabe für insights.summarize). */
+export function currentRuntimes(seen, runtimes) {
+  const out = new Map();
+  for (const s of seen) {
+    const rt = runtimes.get(s.key);
+    if (isCurrent(s, rt)) out.set(s.key, { minutes: rt.minutes, episodes: rt.episodes });
+  }
+  return out;
+}
+
 export function formatHours(minutes) {
   return `${Math.round(minutes / 60)} Std.`;
 }

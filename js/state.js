@@ -19,7 +19,7 @@ export const state = {
   seenFailed: false,
   seenCommentsFailed: false, // Details-Liste nicht ladbar: Staffeln/Anzahl nicht überschreiben
   seenComments: {}, // Rohkommentare der Details-Liste: "tv:1100" → '{"s":2,"n":4}'
-  seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime} bzw. {failed:true}
+  seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime, info: {genres, countries, created_by}} bzw. {failed:true}
   seenFilter: "all",
   // Freigegebenes Profil (öffentliche TMDB-Liste „Watchlist-App: Profil“).
   share: { listId: null, name: null, syncing: false, lastSync: null, checking: false },

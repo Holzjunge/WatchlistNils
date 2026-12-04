@@ -1,0 +1,254 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  allocate, yearsWithData, summarize, flagEmoji, countryName, OTHER_GENRES,
+} from "../js/insights.js";
+import { seenTotals, currentRuntimes } from "../js/stats.js";
+
+const sum = (m) => [...m.values()].reduce((a, b) => a + b, 0);
+const E = (o) => ({ count: 1, seasons: null, from: null, to: null, poster: null, ...o });
+
+// ---------- allocate ----------
+
+test("allocate: über die Jahresgrenze tagesgenau, Summe = Gesamtminuten", () => {
+  const m = allocate(E({ mediaType: "tv", from: "2025-12-30", to: "2026-01-02" }), 400);
+  assert.deepEqual([...m], [["2025-12", 200], ["2026-01", 200]]);
+  // ungerade Teilung: ganze Minuten, Summe bleibt exakt
+  const u = allocate(E({ mediaType: "tv", from: "2025-12-31", to: "2026-01-02" }), 100);
+  assert.deepEqual([...u], [["2025-12", 33], ["2026-01", 67]]);
+  assert.equal(sum(u), 100);
+  for (const minutes of [1, 7, 599, 12345]) {
+    const r = allocate(E({ mediaType: "tv", from: "2024-11-17", to: "2026-02-03" }), minutes);
+    assert.equal(sum(r), minutes);
+    assert.equal(r.size, 16);
+    assert.ok([...r.values()].every((v) => Number.isInteger(v) && v >= 0));
+  }
+});
+
+test("allocate: Schaltjahr, ganze Monate anteilig", () => {
+  const m = allocate(E({ mediaType: "tv", from: "2024-02-01", to: "2024-03-31" }), 6000); // 29 + 31 Tage
+  assert.deepEqual([...m], [["2024-02", 2900], ["2024-03", 3100]]);
+});
+
+test("allocate: a = b bzw. nur a → alles in einem Monat", () => {
+  assert.deepEqual([...allocate(E({ mediaType: "movie", from: "2026-03-10" }), 120)], [["2026-03", 120]]);
+  assert.deepEqual([...allocate(E({ mediaType: "tv", from: "2026-03-10", to: "2026-03-10" }), 50)], [["2026-03", 50]]);
+});
+
+test("allocate: Rewatches werden mitverteilt", () => {
+  const m = allocate(E({ mediaType: "movie", from: "2026-03-10", count: 3 }), 100);
+  assert.deepEqual([...m], [["2026-03", 300]]);
+  const t = allocate(E({ mediaType: "tv", from: "2025-12-30", to: "2026-01-02", count: 2 }), 400);
+  assert.deepEqual([...t], [["2025-12", 400], ["2026-01", 400]]);
+});
+
+test("allocate: ohne Datum leer, ungültige Werte robust", () => {
+  assert.equal(allocate(E({ mediaType: "movie" }), 100).size, 0);
+  assert.equal(allocate(E({ mediaType: "movie", from: "kaputt" }), 100).size, 0);
+  assert.equal(sum(allocate(E({ mediaType: "movie", from: "2026-01-01" }), 0)), 0);
+  // b < a wird getauscht
+  assert.deepEqual([...allocate(E({ mediaType: "tv", from: "2026-01-02", to: "2025-12-31" }), 30)], [["2025-12", 10], ["2026-01", 20]]);
+});
+
+// ---------- Beispieldaten ----------
+
+const ENTRIES = [
+  E({ key: "movie:1", id: 1, mediaType: "movie", title: "Matrix", year: 1999, from: "2026-03-10", count: 2 }),
+  E({ key: "movie:2", id: 2, mediaType: "movie", title: "Inception", year: 2010, from: "2025-06-01" }),
+  E({ key: "tv:3", id: 3, mediaType: "tv", title: "Dark", year: 2017, from: "2025-12-30", to: "2026-01-02" }),
+  E({ key: "movie:4", id: 4, mediaType: "movie", title: "Ohne Datum", year: 2001 }),
+  E({ key: "tv:5", id: 5, mediaType: "tv", title: "Severance", year: 2022, from: "2026-02-01" }),
+];
+const MINUTES = new Map([
+  ["movie:1", { minutes: 120, episodes: 0 }],
+  ["movie:2", { minutes: 100, episodes: 0 }],
+  ["tv:3", { minutes: 400, episodes: 8 }],
+  ["movie:4", { minutes: 90, episodes: 0 }],
+  ["tv:5", { minutes: 600, episodes: 12 }],
+]);
+const G = (...names) => names.map((name, i) => ({ id: name.length * 10 + i, name }));
+const INFO = new Map([
+  ["movie:1", { genres: G("Action", "Science-Fiction"), countries: ["US", "GB"] }],
+  ["movie:2", { genres: G("Drama"), countries: ["DE"] }],
+  ["tv:3", { genres: G("Drama", "Mystery"), countries: ["DE"], created_by: [{ id: 900, name: "Regie R", profile_path: "/r.jpg" }] }],
+  ["movie:4", { genres: G("Action"), countries: [] }],
+  ["tv:5", { genres: G("Drama"), countries: ["US"], created_by: [] }],
+]);
+const P = (id, name) => ({ id, name, profile_path: `/${id}.jpg` });
+const CREDITS = new Map([
+  ["movie:1", { cast: [P(1, "A"), P(2, "B"), P(1, "A")], directors: [P(900, "Regie R")] }],
+  ["movie:2", { cast: [P(1, "A"), P(3, "C")], directors: [P(900, "Regie R")] }],
+  ["tv:3", { cast: [P(1, "A"), P(2, "B")], directors: [] }],
+  ["movie:4", { cast: [P(4, "D")], directors: [P(901, "Regie Q")] }],
+  ["tv:5", { cast: [P(3, "C")], directors: [] }],
+]);
+const run = (year, o = {}) => summarize({ entries: ENTRIES, minutesByKey: MINUTES, info: INFO, credits: CREDITS, year, ...o });
+
+// ---------- Summen und Jahr-Filter ----------
+
+test("summarize Alle Zeiten: Summen wie die Gesehen-Statistik, ohne Datum zählt mit", () => {
+  const s = run(null);
+  assert.equal(s.minutes, 240 + 100 + 400 + 90 + 600);
+  assert.equal(s.days, s.minutes / 1440);
+  assert.deepEqual([s.movies, s.shows, s.episodes, s.rewatchMinutes, s.undated], [3, 2, 20, 120, 1]);
+  // Alle Zeiten: Jahreswerte; Titel ohne Datum haben kein Jahr
+  assert.deepEqual(s.monthly, [
+    { key: "2025", label: "2025", minutes: 300 },
+    { key: "2026", label: "2026", minutes: 1040 },
+  ]);
+  assert.deepEqual(s.topMonth, { key: "2026-02", label: "Februar 2026", minutes: 600 });
+});
+
+test("summarize Jahr: nur Anteile aus dem Jahr, ohne Datum zählt nicht", () => {
+  const s = run(2026);
+  assert.equal(s.minutes, 240 + 200 + 600);
+  assert.deepEqual([s.movies, s.shows, s.episodes, s.rewatchMinutes], [1, 2, 16, 120]);
+  assert.equal(s.undated, 1); // Hinweis: unabhängig vom Jahr
+  assert.equal(s.monthly.length, 12);
+  assert.deepEqual(s.monthly[0], { key: "2026-01", label: "Jan", minutes: 200 });
+  assert.deepEqual(s.monthly.map((m) => m.minutes), [200, 600, 240, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(s.topMonth, { key: "2026-02", label: "Februar", minutes: 600 });
+
+  const y25 = run(2025);
+  assert.equal(y25.minutes, 300);
+  assert.deepEqual([y25.movies, y25.shows, y25.episodes, y25.rewatchMinutes], [1, 1, 4, 0]);
+  assert.equal(y25.monthly[11].minutes, 200);
+  // Jahr ohne Daten
+  const y20 = run(2020);
+  assert.deepEqual([y20.minutes, y20.movies, y20.shows, y20.topMonth], [0, 0, 0, null]);
+  assert.deepEqual(y20.topShows, []);
+  // Teile der Jahre ergeben die datierte Gesamtsumme
+  assert.equal(run(2025).minutes + run(2026).minutes, run(null).minutes - 90);
+});
+
+test("summarize: Titel mit Datum, aber noch ohne Laufzeit, zählt (wie die Gesehen-Statistik)", () => {
+  const s = summarize({ entries: [E({ key: "movie:9", mediaType: "movie", from: "2026-01-05", year: 2000 })], minutesByKey: new Map(), year: 2026 });
+  assert.deepEqual([s.movies, s.minutes], [1, 0]);
+});
+
+test("yearsWithData: absteigend, nur datierte Titel", () => {
+  assert.deepEqual(yearsWithData(ENTRIES), [2026, 2025]);
+  assert.deepEqual(yearsWithData([E({ mediaType: "tv", from: "2022-12-01", to: "2024-01-01" })]), [2024, 2023, 2022]);
+  assert.deepEqual(yearsWithData([E({ mediaType: "movie" })]), []);
+});
+
+test("Gesamtsummen der Gesehen-Statistik bleiben gleich (über currentRuntimes)", () => {
+  const runtimes = new Map([
+    ["movie:1", { minutes: 120, episodes: 0, forSeasons: null }],
+    ["movie:2", { failed: true }],
+    ["tv:3", { minutes: 400, episodes: 8, forSeasons: null }],
+    ["movie:4", { minutes: 90, episodes: 0, forSeasons: null }],
+    ["tv:5", { minutes: 600, episodes: 12, forSeasons: 1 }], // veraltet
+  ]);
+  const { t } = seenTotals(ENTRIES, runtimes);
+  const s = summarize({ entries: ENTRIES, minutesByKey: currentRuntimes(ENTRIES, runtimes), year: null });
+  assert.deepEqual(
+    [s.minutes, s.movies, s.shows, s.episodes, s.rewatchMinutes],
+    [t.minutes, t.movies, t.shows, t.episodes, t.rewatchMinutes],
+  );
+});
+
+// ---------- Genres ----------
+
+test("Genres: mehrere teilen sich die Minuten; nach Stunden und nach Titeln", () => {
+  const g = run(null).genres;
+  assert.deepEqual(g.all.hours.map((x) => [x.name, x.value]), [["Drama", 900], ["Action", 210], ["Mystery", 200], ["Science-Fiction", 120]]);
+  assert.equal(g.all.hours[0].share, 900 / 1430);
+  assert.deepEqual(g.all.titles.map((x) => [x.name, x.value]), [["Drama", 3], ["Action", 2], ["Mystery", 1], ["Science-Fiction", 1]]);
+  assert.equal(g.all.titles[0].share, 3 / 5);
+  assert.deepEqual(g.movie.hours.map((x) => [x.name, x.value]), [["Action", 210], ["Science-Fiction", 120], ["Drama", 100]]);
+  assert.deepEqual(g.tv.hours.map((x) => [x.name, x.value]), [["Drama", 800], ["Mystery", 200]]);
+  assert.deepEqual(g.tv.titles.map((x) => [x.name, x.value]), [["Drama", 2], ["Mystery", 1]]);
+  // Jahr: nur Anteile aus dem Jahr
+  const g26 = run(2026).genres;
+  assert.deepEqual(g26.all.hours.map((x) => [x.name, x.value]), [["Drama", 700], ["Action", 120], ["Science-Fiction", 120], ["Mystery", 100]]);
+  assert.deepEqual(g26.movie.titles.map((x) => [x.name, x.value]), [["Action", 1], ["Science-Fiction", 1]]);
+});
+
+test("Genres: Top 8 + Sonstige; Titel ohne Infos fallen heraus", () => {
+  const entries = [];
+  const info = new Map();
+  const minutes = new Map();
+  for (let i = 0; i < 10; i++) {
+    const key = `movie:${i}`;
+    entries.push(E({ key, mediaType: "movie", from: "2026-01-01", year: 2000 }));
+    info.set(key, { genres: [{ id: i, name: `G${i}` }], countries: [] });
+    minutes.set(key, { minutes: 100 - i, episodes: 0 });
+  }
+  entries.push(E({ key: "movie:x", mediaType: "movie", from: "2026-01-01", year: 2000 })); // ohne Info
+  minutes.set("movie:x", { minutes: 500, episodes: 0 });
+  const g = summarize({ entries, minutesByKey: minutes, info, year: 2026 }).genres.all;
+  assert.equal(g.hours.length, 9);
+  assert.deepEqual(g.hours.slice(0, 8).map((x) => x.name), ["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7"]);
+  assert.deepEqual(g.hours[8], { id: null, name: OTHER_GENRES, value: 92 + 91, share: 183 / 955 });
+  assert.equal(g.titles[8].name, OTHER_GENRES);
+  assert.equal(g.titles[8].value, 2);
+  assert.equal(g.titles[8].share, 2 / 10);
+});
+
+// ---------- Jahrzehnte, Länder ----------
+
+test("Jahrzehnte nach Erscheinungsjahr", () => {
+  assert.deepEqual(run(null).decades, [
+    { decade: 1990, label: "1990er", minutes: 240, titles: 1 },
+    { decade: 2000, label: "2000er", minutes: 90, titles: 1 },
+    { decade: 2010, label: "2010er", minutes: 500, titles: 2 },
+    { decade: 2020, label: "2020er", minutes: 600, titles: 1 },
+  ]);
+  assert.deepEqual(run(2025).decades.map((d) => [d.label, d.minutes]), [["2010er", 300]]);
+});
+
+test("Länder: Minuten werden geteilt, sortiert nach Minuten", () => {
+  const c = run(null).countries;
+  assert.deepEqual(c.map((x) => [x.iso, x.minutes, x.titles]), [["US", 720, 2], ["DE", 500, 2], ["GB", 120, 1]]);
+  assert.equal(c[1].name, countryName("DE"));
+  assert.equal(c[1].flag, "🇩🇪");
+  assert.deepEqual(run(2025).countries.map((x) => [x.iso, x.minutes]), [["DE", 300]]);
+});
+
+// ---------- Top-Listen ----------
+
+test("Top-Listen: Serien, Rewatches, längste Filme", () => {
+  const s = run(null);
+  assert.deepEqual(s.topShows.map((x) => [x.key, x.minutes, x.episodes]), [["tv:5", 600, 12], ["tv:3", 400, 8]]);
+  assert.deepEqual(Object.keys(s.topShows[0]).sort(), ["count", "episodes", "id", "key", "mediaType", "minutes", "poster", "title", "year"]);
+  assert.deepEqual(s.rewatchChamps.map((x) => [x.key, x.count, x.minutes]), [["movie:1", 2, 240]]);
+  assert.deepEqual(s.longestMovies.map((x) => [x.key, x.runtime]), [["movie:1", 120], ["movie:2", 100], ["movie:4", 90]]);
+  const y = run(2025);
+  assert.deepEqual(y.topShows.map((x) => [x.key, x.minutes, x.episodes]), [["tv:3", 200, 4]]);
+  assert.deepEqual(y.rewatchChamps, []);
+  assert.deepEqual(y.longestMovies.map((x) => x.key), ["movie:2"]);
+});
+
+// ---------- Personen ----------
+
+test("Schauspieler: erst ab 2 Titeln, nach Titeln, dann Minuten; doppelt im selben Titel zählt einmal", () => {
+  const a = run(null).actors;
+  assert.deepEqual(a.map((p) => [p.name, p.titles, p.minutes]), [["A", 3, 740], ["C", 2, 700], ["B", 2, 640]]);
+  assert.deepEqual(a[0], { id: 1, name: "A", profile_path: "/1.jpg", titles: 3, minutes: 740 });
+  // 2026: C nur noch mit einem Titel → fällt heraus
+  assert.deepEqual(run(2026).actors.map((p) => [p.name, p.titles, p.minutes]), [["A", 2, 440], ["B", 2, 440]]);
+  assert.deepEqual(run(2025).actors.map((p) => [p.name, p.titles, p.minutes]), [["A", 2, 300]]); // B, C je nur 1 Titel
+});
+
+test("Regie: Filme aus credits.directors, Serien aus created_by; Schwelle 2 Titel", () => {
+  const d = run(null).directors;
+  assert.deepEqual(d.map((p) => [p.id, p.name, p.titles, p.minutes]), [[900, "Regie R", 3, 740]]);
+  assert.equal(d[0].profile_path, "/900.jpg");
+  // ohne Credits: nur created_by (1 Titel) → keine Regie
+  assert.deepEqual(run(null, { credits: new Map() }).directors, []);
+  assert.deepEqual(run(null, { credits: new Map() }).actors, []);
+});
+
+// ---------- Hilfen ----------
+
+test("flagEmoji und countryName", () => {
+  assert.equal(flagEmoji("DE"), "🇩🇪");
+  assert.equal(flagEmoji("us"), "🇺🇸");
+  assert.equal(flagEmoji(""), "");
+  assert.equal(flagEmoji("DEU"), "");
+  assert.equal(flagEmoji(null), "");
+  assert.equal(countryName("DE"), "Deutschland");
+  assert.equal(countryName("1"), "1");
+  assert.equal(countryName(null), "");
+});

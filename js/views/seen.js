@@ -1,7 +1,7 @@
 // Gesehen-Seite: Laden der bewerteten Titel, Laufzeiten/Statistik und Raster.
 import { normalizeResult } from "../logic.js";
 import {
-  parseSeenComment, seasonMinutes, seasonNumbersToCount, episodeFallback, totals, formatHours, formatDays,
+  parseSeenComment, seasonMinutes, seasonNumbersToCount, episodeFallback, seenTotals, formatHours, formatDays,
 } from "../stats.js";
 import { state, hooks, keyOf } from "../state.js";
 import { getRuntimeInfo, putRuntimeInfo } from "../runtimeCache.js";
@@ -107,8 +107,10 @@ async function runtimeInfo(entry) {
 
 async function computeRuntime(entry) {
   const d = await runtimeInfo(entry);
+  // Für die Statistik-Seite: Genres, Länder, Serien-Schöpfer (ändert die Summen nicht).
+  const info = { genres: d.genres || [], countries: d.countries || [], created_by: d.created_by || [] };
   if (entry.mediaType === "movie") {
-    return { minutes: d.runtime > 0 ? d.runtime : 0, episodes: 0, noRuntime: !(d.runtime > 0), forSeasons: null };
+    return { minutes: d.runtime > 0 ? d.runtime : 0, episodes: 0, noRuntime: !(d.runtime > 0), forSeasons: null, info };
   }
   const day = today();
   const show = { ...d, id: entry.id };
@@ -119,6 +121,7 @@ async function computeRuntime(entry) {
     totalSeasons: d.number_of_seasons || null,
     forSeasons: entry.seasons,
     noRuntime: false,
+    info,
   };
 }
 
@@ -160,18 +163,7 @@ function scheduleStats() {
 
 /** Gesehen-Statistik wie auf der Gesehen-Seite: Summen plus Ladezustand der Laufzeiten. */
 function computeStats() {
-  let pending = 0;
-  let noRuntime = 0;
-  let failedRuntimes = 0;
-  const entries = state.seen.map((s) => {
-    const rt = state.seenRuntime.get(s.key);
-    const current = rt && !rt.failed && rt.forSeasons === s.seasons;
-    if (!rt || (!rt.failed && !current)) pending++;
-    if (rt?.failed) failedRuntimes++;
-    if (current && rt.noRuntime) noRuntime++;
-    return { mediaType: s.mediaType, count: s.count, minutes: current ? rt.minutes : 0, episodes: current ? rt.episodes : 0 };
-  });
-  return { t: totals(entries), pending, noRuntime, failedRuntimes };
+  return seenTotals(state.seen, state.seenRuntime);
 }
 
 /** Totals for the shared profile; complete = seen loaded and every runtime loaded without error. */

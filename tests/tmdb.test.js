@@ -415,3 +415,49 @@ test("Each-Batches: 401, 404 und Netzwerkfehler werfen", async () => {
   const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: async () => { throw new TypeError("offline"); } });
   await assert.rejects(() => c.addListItemsEach("L1", [{ media_type: "tv", media_id: 1 }]), TypeError);
 });
+
+test("getCredits movie: /credits, Top 10 nach order, Regie aus crew", async () => {
+  const cast = Array.from({ length: 12 }, (_, i) => ({
+    id: 100 + i, name: `S${i}`, profile_path: `/p${i}.jpg`, order: 11 - i, character: "x", popularity: 1,
+  }));
+  const f = fakeFetch(() => ({ body: {
+    id: 603, cast,
+    crew: [
+      { id: 1, name: "Lana", job: "Director", department: "Directing", profile_path: "/l.jpg" },
+      { id: 2, name: "Joel", job: "Producer", department: "Production" },
+      { id: 3, name: "Lilly", job: "Director", department: "Directing", profile_path: null },
+      { id: 1, name: "Lana", job: "Director", department: "Directing", profile_path: "/l.jpg" },
+    ],
+  } }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  const r = await c.getCredits("movie", 603);
+  const u = f.calls[0].url;
+  assert.equal(u.pathname, "/3/movie/603/credits");
+  assert.equal(u.searchParams.get("language"), "de-DE");
+  assert.equal(r.cast.length, 10);
+  assert.deepEqual(r.cast[0], { id: 111, name: "S11", profile_path: "/p11.jpg" });
+  assert.deepEqual(r.cast.map((p) => p.id), [111, 110, 109, 108, 107, 106, 105, 104, 103, 102]);
+  assert.deepEqual(r.directors, [{ id: 1, name: "Lana", profile_path: "/l.jpg" }, { id: 3, name: "Lilly", profile_path: null }]);
+});
+
+test("getCredits tv: /aggregate_credits, Top 10 nach total_episode_count, keine Regie", async () => {
+  const cast = Array.from({ length: 12 }, (_, i) => ({
+    id: 200 + i, name: `T${i}`, profile_path: null, order: i, total_episode_count: i === 0 ? 1 : 10 + i,
+    roles: [{ character: "y", episode_count: 3 }],
+  }));
+  const f = fakeFetch(() => ({ body: { id: 5, cast, crew: [{ id: 9, name: "D", job: "Director" }] } }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  const r = await c.getCredits("tv", 5);
+  assert.equal(f.calls[0].url.pathname, "/3/tv/5/aggregate_credits");
+  assert.equal(r.cast.length, 10);
+  assert.deepEqual(r.cast[0], { id: 211, name: "T11", profile_path: null, total_episode_count: 21 });
+  assert.ok(!r.cast.some((p) => p.id === 200)); // nur 1 Folge → nicht in den Top 10
+  assert.deepEqual(r.directors, []);
+});
+
+test("getCredits: fehlende Listen → leer", async () => {
+  const f = fakeFetch(() => ({ body: {} }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  assert.deepEqual(await c.getCredits("movie", 1), { cast: [], directors: [] });
+  assert.deepEqual(await c.getCredits("tv", 1), { cast: [], directors: [] });
+});

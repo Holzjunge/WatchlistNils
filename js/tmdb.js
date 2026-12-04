@@ -248,6 +248,26 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     async getTrending() {
       return (await request("GET", "/trending/all/week")).results || [];
     },
+    // Statistik: Filme /credits (Top 10 nach order, Regie aus crew), Serien /aggregate_credits
+    // (Top 10 nach total_episode_count; Regie kommt dort aus created_by der Details).
+    async getCredits(mediaType, id) {
+      const tv = mediaType === "tv";
+      const data = await request("GET", tv ? `/tv/${id}/aggregate_credits` : `/movie/${id}/credits`);
+      const person = (p) => ({ id: p.id, name: p.name ?? "", profile_path: p.profile_path ?? null });
+      const cast = (Array.isArray(data?.cast) ? data.cast : []).filter((p) => p && Number.isInteger(p.id));
+      const eps = (p) => p.total_episode_count || 0;
+      const order = (p) => (Number.isFinite(p.order) ? p.order : Infinity);
+      const top = tv // sort ist stabil: Gleichstand behält die TMDB-Reihenfolge
+        ? cast.sort((a, b) => eps(b) - eps(a)).slice(0, 10).map((p) => ({ ...person(p), total_episode_count: eps(p) }))
+        : cast.sort((a, b) => order(a) - order(b)).slice(0, 10).map(person);
+      const directors = [];
+      if (!tv) {
+        for (const p of Array.isArray(data?.crew) ? data.crew : []) {
+          if (p?.job === "Director" && Number.isInteger(p.id) && !directors.some((d) => d.id === p.id)) directors.push(person(p));
+        }
+      }
+      return { cast: top, directors };
+    },
     getDetails(mediaType, id) {
       return request("GET", `/${mediaType}/${id}`, {
         params: { append_to_response: "watch/providers,videos", include_video_language: "de,en,null" },

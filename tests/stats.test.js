@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseSeenComment, formatSeenComment, isoDate, seasonMinutes, seasonNumbersToCount,
-  episodeFallback, totals, formatHours, formatDays,
+  episodeFallback, totals, formatHours, formatDays, seenTotals, currentRuntimes,
 } from "../js/stats.js";
 
 const TODAY = "2026-12-03";
@@ -139,4 +139,41 @@ test("totals with rewatches", () => {
 test("formatHours / formatDays", () => {
   assert.equal(formatHours(7344), "122 Std.");
   assert.equal(formatDays(7344), "≈ 5,1 Tage");
+});
+
+// Zustand wie auf der Gesehen-Seite: aktuelle, veraltete (andere Staffelzahl), fehlende und fehlgeschlagene Laufzeiten.
+const SEEN = [
+  { key: "movie:1", mediaType: "movie", count: 2, seasons: null },
+  { key: "tv:2", mediaType: "tv", count: 1, seasons: 2 },
+  { key: "tv:3", mediaType: "tv", count: 3, seasons: null },
+  { key: "movie:4", mediaType: "movie", count: 1, seasons: null },
+  { key: "movie:5", mediaType: "movie", count: 1, seasons: null },
+  { key: "tv:6", mediaType: "tv", count: 1, seasons: 1 },
+];
+const RUNTIMES = new Map([
+  ["movie:1", { minutes: 120, episodes: 0, forSeasons: null, noRuntime: false }],
+  ["tv:2", { minutes: 500, episodes: 10, forSeasons: 2, totalSeasons: 3, noRuntime: false }],
+  ["tv:3", { minutes: 100, episodes: 4, forSeasons: null, noRuntime: false }],
+  ["movie:4", { minutes: 0, episodes: 0, forSeasons: null, noRuntime: true }],
+  ["movie:5", { failed: true }],
+  ["tv:6", { minutes: 900, episodes: 20, forSeasons: 3, noRuntime: false }], // veraltet
+]);
+
+test("seenTotals: Gesamtsummen der Gesehen-Seite (unverändert)", () => {
+  const r = seenTotals(SEEN, RUNTIMES);
+  assert.deepEqual(r.t, {
+    minutes: 240 + 500 + 300, rewatchMinutes: 120 + 0 + 200, movieMinutes: 240, showMinutes: 800,
+    movies: 3, shows: 3, episodes: 10 + 12,
+  });
+  assert.equal(r.pending, 1); // tv:6 (veraltet)
+  assert.equal(r.failedRuntimes, 1);
+  assert.equal(r.noRuntime, 1);
+  assert.deepEqual(seenTotals([], new Map()), { t: totals([]), pending: 0, noRuntime: 0, failedRuntimes: 0 });
+});
+
+test("currentRuntimes: nur aktuelle Laufzeiten, je Sichtung", () => {
+  const m = currentRuntimes(SEEN, RUNTIMES);
+  assert.deepEqual([...m.keys()], ["movie:1", "tv:2", "tv:3", "movie:4"]);
+  assert.deepEqual(m.get("tv:2"), { minutes: 500, episodes: 10 });
+  assert.deepEqual(m.get("movie:4"), { minutes: 0, episodes: 0 });
 });
