@@ -148,8 +148,9 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       if (found) return found;
       return this.createList({ name: DETAILS_LIST_NAME, isPublic: false });
     },
-    async updateListDescription(listId, description) {
-      await listRequest("PUT", `/list/${listId}`, { body: { description } });
+    async updateListDescription(listId, description, { isPublic } = {}) {
+      const body = isPublic === undefined ? { description } : { description, public: isPublic };
+      await listRequest("PUT", `/list/${listId}`, { body });
     },
     async deleteList(listId) {
       await listRequest("DELETE", `/list/${listId}`);

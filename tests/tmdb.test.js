@@ -302,9 +302,11 @@ test("updateListDescription und deleteList", async () => {
   assert.equal(f.calls[0].opts.method, "PUT");
   assert.equal(f.calls[0].url.pathname, "/4/list/L1");
   assert.deepEqual(JSON.parse(f.calls[0].opts.body), { description: "neu" });
+  await c.updateListDescription("L1", "neu", { isPublic: true });
+  assert.deepEqual(JSON.parse(f.calls[1].opts.body), { description: "neu", public: true });
   await c.deleteList("L1");
-  assert.equal(f.calls[1].opts.method, "DELETE");
-  assert.equal(f.calls[1].url.pathname, "/4/list/L1");
+  assert.equal(f.calls[2].opts.method, "DELETE");
+  assert.equal(f.calls[2].url.pathname, "/4/list/L1");
 });
 
 test("getListFull liest alle Seiten mit Lesetoken", async () => {

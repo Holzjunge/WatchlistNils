@@ -182,7 +182,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     const url = msg.location().url || "";
     if (/fonts\.(googleapis|gstatic)\.com/.test(url)) return;
     // Einzige erwartete Fehlermeldung: 404 beim gelöschten Profil (Check 7)
-    if (goneExpected && /status of 404/.test(msg.text()) && new RegExp(`/4/list/${LENA}(\\?|$)`).test(url)) return;
+    if (goneExpected && /status of 404/.test(msg.text()) && new RegExp(`/4/list/(${LENA}|777)(\\?|$)`).test(url)) return;
     problems.push(`Konsolenfehler: ${msg.text()} (${url})`);
   });
   const dialogs = [];
@@ -341,6 +341,13 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
     check("Gelöschtes Profil: weiter angemeldet, keine Einrichtung", st.accessToken === ACC && st.sessionId === "sess_fr" && await page.isVisible("#app") && await page.isHidden("#setup"));
     await page.click("#compare-back");
+
+    // Anderes Gerät hat inzwischen Freund 777 gespeichert; Entfernen hier darf ihn nicht überschreiben.
+    const d50 = JSON.parse(lists.get(50).description);
+    lists.get(50).description = JSON.stringify({ ...d50, friends: [...d50.friends, "777"] });
+    await page.locator("#friend-list .friend-row", { hasText: "Lena" }).getByRole("button", { name: "Entfernen" }).click();
+    await page.waitForFunction(() => ![...document.querySelectorAll("#friend-list .friend-row")].some((n) => n.textContent.includes("Lena")));
+    check("Entfernen baut auf dem Stand bei TMDB auf (Freund vom anderen Gerät bleibt)", JSON.parse(lists.get(50).description).friends.join() === `${JONAS},777`, lists.get(50).description);
 
     // ---------- 8. Freigabe beenden ----------
     const t3 = log.length;

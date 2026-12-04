@@ -676,3 +676,6 @@ button, input, select { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Lange Anzeigenamen von Freunden umbrechen */
+.compare-box .section-title, #tips-empty { overflow-wrap: anywhere; }

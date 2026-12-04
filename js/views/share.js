@@ -105,7 +105,7 @@ async function syncNow(listId) {
   if (!complete && old) return;
   const description = buildProfileDescription({ name, totals, watchCount: state.items.length, today: today() });
   const fresh = parseProfileDescription(description);
-  const same = old && Object.keys(fresh).every((k) => k === "at" || fresh[k] === old[k]);
+  const same = old && Object.keys(fresh).every((k) => fresh[k] === old[k]); // „at“ zählt mit: Stand höchstens 1× pro Tag erneuern
   if (!same) await client.updateListDescription(listId, description);
 }
 
@@ -133,7 +133,7 @@ export function runSync({ manual = false } = {}) {
       await syncNow(listId);
       if (state.share.listId === listId) state.share.lastSync = new Date();
     } catch (err) {
-      if (state.share.listId !== listId) return; // Freigabe inzwischen beendet
+      if (state.share.listId !== listId || busy) return; // Freigabe inzwischen beendet bzw. wird gerade beendet
       if (err?.status === 401) { handleError(err, SYNC_ERROR); return; }
       if (err?.status === 404) {
         forget();
@@ -166,7 +166,7 @@ async function shareProfile() {
     const description = buildProfileDescription({ name, totals, watchCount: state.items.length, today: today() });
     // Schon auf einem anderen Gerät freigegeben? Dann dieselbe Liste weiterverwenden.
     let id = await state.client.findListByName(state.settings.accountObjectId, PROFILE_LIST_NAME);
-    if (id) await state.client.updateListDescription(id, description);
+    if (id) await state.client.updateListDescription(id, description, { isPublic: true });
     else id = await state.client.createList({ name: PROFILE_LIST_NAME, isPublic: true, description });
     busy = false;
     remember(id, name);
@@ -251,10 +251,12 @@ export function loadFriends() {
  */
 export function saveFriends(ids) {
   const run = () => withDetailsList(async (id) => {
-    const clean = [...new Set((typeof ids === "function" ? ids([...state.friends]) : ids).map(String))];
+    // Basis ist der aktuelle Stand bei TMDB (ein anderes Gerät kann inzwischen Freunde ergänzt haben).
     const meta = await state.client.getListMeta(id);
     let obj = null;
     try { obj = JSON.parse(meta.description); } catch { /* leer oder kein JSON */ }
+    const base = obj && Array.isArray(obj.friends) ? parseFriendsDescription(meta.description) : [...state.friends];
+    const clean = [...new Set((typeof ids === "function" ? ids(base) : ids).map(String))];
     const description = obj && typeof obj === "object" && !Array.isArray(obj)
       ? JSON.stringify({ ...obj, friends: clean })
       : buildFriendsDescription(clean);

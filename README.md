@@ -58,7 +58,9 @@ Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutze
 
 **Profil freigeben:** Unter „Dein Profil“ gibst du einen Anzeigenamen ein (vorbelegt mit deinem TMDB-Benutzernamen), setzt das Häkchen bei „Verstanden“ und tippst auf **„Profil freigeben“**. Die App legt dafür bei TMDB eine **öffentliche** Liste „Watchlist-App: Profil“ an und hält sie automatisch aktuell (wenige Sekunden nach jeder Änderung; mit „Jetzt aktualisieren“ auch sofort).
 
-> **Datenschutz:** Die Profil-Liste ist öffentlich. Jeder mit dem Link sieht deine gesehenen Titel, deine Sterne und deine Watchlist. Die Liste erscheint auch in deinem TMDB-Profil.
+> **Datenschutz:** Die Profil-Liste ist öffentlich. Jeder mit dem Link sieht deine gesehenen Titel, deine Sterne und deine Watchlist. Die Liste erscheint auch in deinem TMDB-Profil. Mit veröffentlicht werden außerdem deine Summen (Stunden, Filme, Serien, Folgen, Rewatch-Stunden, Anzahl auf der Watchlist) sowie gewählte Staffeln und Rewatch-Anzahlen je Titel.
+>
+> Der Anzeigename lässt sich nach dem Freigeben nicht ändern. Dafür die Freigabe beenden und neu freigeben.
 
 **Link teilen:** Mit **„Link teilen“** schickst du deinen Profil-Link (…`#freund=` und eine Nummer) per Messenger oder kopierst ihn.
 
