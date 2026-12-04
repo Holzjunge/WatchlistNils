@@ -1,6 +1,7 @@
 export const shareKey = (type, id) => `${type}:${id}`;
 
-const toNum = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
+const MAX_STAT = 1e7; // fremde Profile: unsinnig große Werte kappen (Layout, Vergleich)
+const toNum = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.min(Number(v), MAX_STAT) : 0);
 
 export function buildShareEntries(seen, seenDetails = {}, watchlist = []) {
   const wl = new Set(watchlist.map((w) => w.key));

@@ -1,7 +1,7 @@
 import { createClient } from "./tmdb.js";
 import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, onList } from "./state.js";
-import { $ } from "./ui.js";
+import { $, toast } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
 import { loadWatchlist, setFilter } from "./views/list.js";
 import { runSearch } from "./views/search.js";
@@ -48,8 +48,7 @@ function showApp() {
   // Eigenes Profil erst kennen (Prüfung „eigenes Profil“), dann einen gemerkten Freund-Link behandeln.
   initShare().then(() => {
     if ($("app").hidden || !state.client) return; // Anmeldung abgelaufen: Link bleibt gemerkt
-    const id = takePendingFriend();
-    if (id) handleFriendLink(id);
+    handlePendingFriend();
   });
 }
 
@@ -60,22 +59,43 @@ function rememberFriendHash() {
   const m = /^#freund=(\d{1,12})$/.exec(location.hash);
   if (!location.hash.startsWith("#freund=")) return false;
   history.replaceState(null, "", location.pathname + location.search);
-  if (!m) return false;
+  if (!m) { toast("Ungültiger Freundes-Link", "error"); return false; }
   const v = JSON.stringify({ id: m[1], at: Date.now() });
   try { sessionStorage.setItem(FRIEND_KEY, v); } catch { /* egal */ }
   try { localStorage.setItem(FRIEND_KEY, v); } catch { /* egal */ }
   return true;
 }
 
-function takePendingFriend() {
+function peekPendingFriend() {
   let raw = null;
-  try { raw = sessionStorage.getItem(FRIEND_KEY); sessionStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
-  try { raw = raw || localStorage.getItem(FRIEND_KEY); localStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
+  try { raw = sessionStorage.getItem(FRIEND_KEY); } catch { /* egal */ }
+  try { raw = raw || localStorage.getItem(FRIEND_KEY); } catch { /* egal */ }
   try {
     const p = JSON.parse(raw);
     if (p && /^\d+$/.test(p.id) && Date.now() - p.at < PENDING_TTL) return p.id;
   } catch { /* egal */ }
+  clearPendingFriend(); // abgelaufen oder kaputt
   return null;
+}
+
+function clearPendingFriend() {
+  try { sessionStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
+  try { localStorage.removeItem(FRIEND_KEY); } catch { /* egal */ }
+}
+
+let friendLinkBusy = false;
+/** Handles a remembered #freund= link; it is only forgotten once handled (not when loading/saving failed). */
+async function handlePendingFriend() {
+  const id = peekPendingFriend();
+  if (!id || friendLinkBusy) return;
+  friendLinkBusy = true;
+  try {
+    if (await handleFriendLink(id) && peekPendingFriend() === id) clearPendingFriend();
+  } finally {
+    friendLinkBusy = false;
+  }
+  const next = peekPendingFriend(); // währenddessen kam ein anderer Link
+  if (next && next !== id) handlePendingFriend();
 }
 
 hooks.showSetup = showSetup;
@@ -219,8 +239,7 @@ async function init() {
   // Link bei geöffneter App eingefügt: nur der Hash ändert sich.
   window.addEventListener("hashchange", () => {
     if (!rememberFriendHash() || $("app").hidden || !state.client) return;
-    const id = takePendingFriend();
-    if (id) handleFriendLink(id);
+    handlePendingFriend();
   });
   // TMDB leitet ohne verlässliche Parameter zurück: weitermachen nur mit dem hier gemerkten Token.
   // Query nur als Hinweis-Auslöser, nie als Token.

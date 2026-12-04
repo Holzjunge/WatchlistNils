@@ -129,8 +129,8 @@ function tipsSection(rec, name) {
 
 // ---------- Gesamt ----------
 
-/** Renders the comparison into root. ctx: {id, rec, name, onBack, onRefresh, onRemove}. */
-export function renderCompare(root, { id, rec, name, onBack, onRefresh, onRemove }) {
+/** Renders the comparison into root. ctx: {id, rec, name, removing, onBack, onRefresh, onRemove}. */
+export function renderCompare(root, { id, rec, name, removing, onBack, onRefresh, onRemove }) {
   if (root.dataset.friend !== id) { tipCards.clear(); root.dataset.friend = id; }
   const loading = !rec || rec.status === "loading";
   const hasData = !!rec?.profile && rec.status !== "gone" && rec.status !== "invalid";
@@ -143,7 +143,8 @@ export function renderCompare(root, { id, rec, name, onBack, onRefresh, onRemove
     el("h3", { class: "compare-title", id: "compare-title" }, "Du vs. ", el("span", { class: "compare-name", text: shownName })),
     refresh);
   const remove = el("button", { type: "button", class: "btn btn-ghost btn-danger", id: "compare-remove",
-    text: rec?.status === "gone" || rec?.status === "invalid" ? "Entfernen" : "Freund entfernen", onclick: onRemove });
+    text: removing ? "Wird entfernt …" : rec?.status === "gone" || rec?.status === "invalid" ? "Entfernen" : "Freund entfernen",
+    disabled: removing ? "" : null, onclick: onRemove });
 
   const body = [];
   if (rec?.status === "gone" || rec?.status === "invalid") {

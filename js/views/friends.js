@@ -23,6 +23,7 @@ let current = null; // geöffneter Vergleich (listId) oder null = Freundesliste
 let friendsError = false;
 let addHint = "";
 let adding = false;
+const removing = new Set(); // ids, deren Entfernen gerade gespeichert wird
 
 const visible = () => !$("friends-view").hidden;
 export const friendName = (rec) => String(rec?.profile?.name || "Freund").slice(0, MAX_NAME);
@@ -98,20 +99,27 @@ async function ensureFriends() {
 
 async function addFriendId(id) {
   if (!(await ensureFriends())) throw new Error("Freundesliste nicht geladen");
-  if (!state.friends.includes(id)) await saveFriends([...state.friends, id]);
+  // Liste erst in der Warteschlange bilden: schnelle Änderungen hintereinander gehen nicht verloren.
+  await saveFriends((cur) => (cur.includes(id) ? cur : [...cur, id]));
 }
 
 export async function removeFriend(id) {
+  if (removing.has(id)) return;
   const rec = cache.get(id);
   const name = rec?.profile ? friendName(rec) : "Diesen Freund";
   if (!confirm(`${name} aus deinen Freunden entfernen? Seine Daten bleiben unberührt.`)) return;
+  removing.add(id);
+  rerender();
   try {
-    await saveFriends(state.friends.filter((f) => f !== id));
+    await saveFriends((cur) => cur.filter((f) => f !== id));
   } catch (err) {
     if (err?.status === 401) { handleError(err, "Freund entfernen"); return; }
     console.warn("Freund entfernen", err);
     toast("Der Freund konnte nicht entfernt werden.", "error");
     return;
+  } finally {
+    removing.delete(id);
+    rerender();
   }
   if (current === id) current = null;
   toast(`${name} wurde entfernt.`);
@@ -140,47 +148,53 @@ async function addFromInput() {
   adding = true;
   setHint("Profil wird geprüft …");
   const rec = await fetchFriend(id, { force: true });
-  adding = false;
-  if (rec.status === "gone") { setHint("Dieses Profil gibt es nicht oder es ist nicht freigegeben."); return; }
-  if (rec.status === "invalid") { setHint(NOT_PROFILE); return; }
-  if (rec.status !== "ok") { setHint("Das Profil konnte nicht geladen werden. Versuche es noch einmal."); return; }
+  const done = (text) => { adding = false; setHint(text); };
+  if (rec.status === "gone") { done("Dieses Profil gibt es nicht oder es ist nicht freigegeben."); return; }
+  if (rec.status === "invalid") { done(NOT_PROFILE); return; }
+  if (rec.status !== "ok") { done("Das Profil konnte nicht geladen werden. Versuche es noch einmal."); return; }
   try {
     await addFriendId(id);
   } catch (err) {
+    adding = false;
     if (err?.status === 401) { handleError(err, "Freund speichern"); return; }
     console.warn("Freund speichern", err);
     setHint("Der Freund konnte nicht gespeichert werden. Versuche es noch einmal.");
     return;
   }
+  adding = false;
   input.value = "";
   addHint = "";
   toast(`${friendName(rec)} ist jetzt dein Freund.`);
   openCompare(id);
 }
 
-/** #freund=ID: load profile → confirm → save → open comparison. */
+/**
+ * #freund=ID: load profile → confirm → save → open comparison.
+ * Returns false when the link should be kept for later (friend list or saving failed), else true.
+ */
 export async function handleFriendLink(id) {
-  if (!/^\d+$/.test(String(id || ""))) return;
+  if (!/^\d+$/.test(String(id || ""))) return true;
   id = String(id);
   showView("friends");
-  if (isOwn(id)) { toast(OWN); return; }
-  if (!(await ensureFriends())) { if (friendsError) toast("Deine Freundesliste konnte nicht geladen werden.", "error"); return; }
-  if (state.friends.includes(id)) { openCompare(id); return; }
+  if (isOwn(id)) { toast(OWN); return true; }
+  if (!(await ensureFriends())) { if (friendsError) toast("Deine Freundesliste konnte nicht geladen werden.", "error"); return false; }
+  if (state.friends.includes(id)) { openCompare(id); return true; }
   const rec = await fetchFriend(id, { force: true });
-  if (rec.status === "gone") { toast("Dieses Profil gibt es nicht oder es ist nicht freigegeben.", "error"); return; }
-  if (rec.status === "invalid") { toast(NOT_PROFILE, "error"); return; }
-  if (rec.status !== "ok") { toast("Das Profil konnte nicht geladen werden.", "error"); return; }
-  if (!confirm(`${friendName(rec)} als Freund hinzufügen?`)) return;
+  if (rec.status === "gone") { toast("Dieses Profil gibt es nicht oder es ist nicht freigegeben.", "error"); return true; }
+  if (rec.status === "invalid") { toast(NOT_PROFILE, "error"); return true; }
+  if (rec.status !== "ok") { toast("Das Profil konnte nicht geladen werden.", "error"); return false; }
+  if (!confirm(`${friendName(rec)} als Freund hinzufügen?`)) return true;
   try {
     await addFriendId(id);
   } catch (err) {
-    if (err?.status === 401) { handleError(err, "Freund speichern"); return; }
+    if (err?.status === 401) { handleError(err, "Freund speichern"); return false; }
     console.warn("Freund speichern", err);
     toast("Der Freund konnte nicht gespeichert werden.", "error");
-    return;
+    return false;
   }
   toast(`${friendName(rec)} ist jetzt dein Freund.`);
   openCompare(id);
+  return true;
 }
 
 // ---------- Darstellung ----------
@@ -200,7 +214,8 @@ function friendRow(id) {
       el("div", { class: "friend-main" },
         el("span", { class: "friend-name", text: rec.profile ? friendName(rec) : `Profil ${id}` }),
         el("span", { class: "friend-meta", text: status === "gone" ? GONE : NOT_PROFILE })),
-      el("button", { type: "button", class: "btn btn-ghost btn-danger", text: "Entfernen", onclick: () => removeFriend(id) }));
+      el("button", { type: "button", class: "btn btn-ghost btn-danger", text: removing.has(id) ? "Wird entfernt …" : "Entfernen",
+        disabled: removing.has(id) ? "" : null, onclick: () => removeFriend(id) }));
   }
   const meta = status === "ok"
     ? [rec.profile.at ? `Stand: ${formatDate(rec.profile.at)}` : null, matchText(rec)].filter(Boolean).join(" · ")
@@ -265,6 +280,7 @@ export function renderFriends() {
       name: friendName(cache.get(id)),
       onBack: () => { current = null; rerender(); window.scrollTo({ top: 0 }); },
       onRefresh: () => fetchFriend(id, { force: true }).then(rerender),
+      removing: removing.has(id),
       onRemove: () => removeFriend(id),
     });
     return;

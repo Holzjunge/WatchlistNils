@@ -60,6 +60,7 @@ test("Profil-Beschreibung Rundlauf und Fehlerfälle", () => {
   const p = parseProfileDescription('{"v":1,"name":"A","min":-5,"mov":"x"}');
   assert.equal(p.minutes, 0);
   assert.equal(p.movies, 0);
+  assert.equal(parseProfileDescription('{"v":1,"name":"A","min":1e21}').minutes, 1e7);
 });
 
 test("parseFriendInput", () => {

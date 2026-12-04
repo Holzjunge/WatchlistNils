@@ -245,10 +245,13 @@ export function loadFriends() {
   return friendsPromise;
 }
 
-/** Saves the friend list ids; other fields of the description stay as they are. Throws on errors. */
+/**
+ * Saves the friend list ids; other fields of the description stay as they are. Throws on errors.
+ * ids may be an updater fn(currentIds) → ids; it runs inside the queue, on the latest saved list.
+ */
 export function saveFriends(ids) {
-  const clean = [...new Set(ids.map(String))];
   const run = () => withDetailsList(async (id) => {
+    const clean = [...new Set((typeof ids === "function" ? ids([...state.friends]) : ids).map(String))];
     const meta = await state.client.getListMeta(id);
     let obj = null;
     try { obj = JSON.parse(meta.description); } catch { /* leer oder kein JSON */ }
