@@ -27,6 +27,9 @@ export function parseCsv(text) {
   let row = [];
   let field = "";
   let inQ = false;
+  let qStart = -1; // Position des offenen Anführungszeichens
+  let qRows = 0;
+  let qRow = null;
   const endRow = () => {
     row.push(field);
     field = "";
@@ -39,8 +42,21 @@ export function parseCsv(text) {
       if (c === '"') {
         if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
       } else field += c;
-    } else if (c === '"') inQ = true;
-    else if (c === delim) { row.push(field); field = ""; }
+      if (inQ && i === text.length - 1) {
+        // Nie geschlossen: danach kommt kein '"' mehr. Zurück und als Zeichen lesen.
+        rows.length = qRows;
+        row = qRow;
+        field = '"';
+        inQ = false;
+        i = qStart;
+      }
+    } else if (c === '"' && field === "") {
+      inQ = true;
+      qStart = i;
+      qRows = rows.length;
+      qRow = row.slice();
+      if (i === text.length - 1) { field = '"'; inQ = false; }
+    } else if (c === delim) { row.push(field); field = ""; }
     else if (c === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
     else if (c === "\n") endRow();
     else field += c;
@@ -77,10 +93,19 @@ function findDateCol(heads) {
 /** Kopfzeile → {kind, titleCol, seasonCol, episodeCol, dateCol} (Indizes oder null). */
 export function detectFormat(headers) {
   const heads = (Array.isArray(headers) ? headers : []).map((h) => String(h ?? "").trim().toLowerCase());
+  while (heads.length && heads[heads.length - 1] === "") heads.pop(); // Excel: „Titel;Datum;“
+  const base = { seasonCol: null, episodeCol: null, skipCol: null, profileCol: null };
   const pair = (a, b) => heads.length === 2 && heads.includes(a) && heads.includes(b);
   if (pair("title", "date") || pair("titel", "datum")) {
     const t = heads.indexOf("title") >= 0 ? heads.indexOf("title") : heads.indexOf("titel");
-    return { kind: "netflix", titleCol: t, seasonCol: null, episodeCol: null, dateCol: 1 - t };
+    return { kind: "netflix", titleCol: t, ...base, dateCol: 1 - t };
+  }
+  if (heads.includes("supplemental video type")) { // Netflix ViewingActivity.csv
+    const idx = (h) => (heads.indexOf(h) >= 0 ? heads.indexOf(h) : null);
+    return {
+      kind: "netflix", titleCol: idx("title"), ...base, dateCol: idx("start time"),
+      skipCol: idx("supplemental video type"), profileCol: idx("profile name"),
+    };
   }
   const has = (words) => heads.some((h) => words.some((w) => h.includes(w)));
   let kind = "generic";
@@ -92,35 +117,42 @@ export function detectFormat(headers) {
     seasonCol: findCol(heads, SEASON_CANDIDATES),
     episodeCol: findCol(heads, EPISODE_CANDIDATES),
     dateCol: findDateCol(heads),
+    skipCol: null,
+    profileCol: null,
   };
 }
 
 // ---------- Titel-Zerlegung ----------
 
 // Nur Ziffern zählen: „Teil eins“ / „Part Two“ sind keine Marker.
-const SEASON_MARKER = /^(?:staffel|season|teil|part|book|buch|volume|vol\.?|kapitel|chapter)\s*(\d{1,3})$/i;
+// Stark (Staffel/Season/Miniserie): immer Serie. Schwach (Teil, Volume, …): nur mit Folgentext,
+// sonst bleibt z. B. „Kill Bill: Volume 1“ oder „John Wick: Kapitel 4“ ein Film.
+const STRONG_MARKER = /^(?:(?:staffel|season)\s*(\d{1,3})\b.*|(\d{1,3})\.\s*staffel)$/i;
+const WEAK_MARKER = /^(?:teil|part|book|buch|volume|vol\.?|kapitel|chapter)\s*(\d{1,3})$/i;
 const MINI_MARKER = /^(?:miniserie|mini-serie|limited series)$/i;
 
-/** Wie splitTitle, zusätzlich `rest` (Text nach dem Marker, z. B. Folgentitel) und `marker`. */
+/** Wie splitTitle, zusätzlich `rest` (Text nach dem Marker), `marker` und `strong`. */
 function splitParts(str) {
   const s = typeof str === "string" ? str.trim() : "";
   const parts = s.split(": ");
   for (let i = 1; i < parts.length; i++) {
     const seg = parts[i].trim();
-    const m = SEASON_MARKER.exec(seg);
+    const strong = STRONG_MARKER.exec(seg);
+    const m = strong || WEAK_MARKER.exec(seg);
     const mini = !m && MINI_MARKER.test(seg);
     if (!m && !mini) continue;
     const name = parts.slice(0, i).join(": ").trim();
     if (!name) break;
     return {
       name,
-      season: m ? Number(m[1]) : null,
+      season: m ? Number(m[1] ?? m[2]) : null,
       episodeLike: mini,
       marker: true,
+      strong: !!strong || mini,
       rest: parts.slice(i + 1).join(": ").trim(),
     };
   }
-  return { name: s, season: null, episodeLike: false, marker: false, rest: "" };
+  return { name: s, season: null, episodeLike: false, marker: false, strong: false, rest: "" };
 }
 
 /** „Serie: Staffel N: Folge“ → {name, season, episodeLike}. */
@@ -138,6 +170,7 @@ export function normTitle(s) {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    .replace(/ß/g, "ss")
     .replace(/['’`´]/g, "")
     .replace(/&/g, " and ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -179,29 +212,51 @@ export function hashText(text) {
 // ---------- Gruppierung ----------
 
 const cell = (row, col) => (col != null && Array.isArray(row) ? String(row[col] ?? "").trim() : "");
+const PLACEHOLDER = /^(?:[-–—]?|n\/?a)$/i;
+const realCell = (row, col) => {
+  const v = cell(row, col);
+  return PLACEHOLDER.test(v) ? "" : v;
+};
+const VIA_RANK = { single: 0, prefix: 1, column: 2, marker: 2 };
+
+/** Profilnamen (ViewingActivity.csv) in Reihenfolge des ersten Auftretens. */
+export function profilesOf(rows, fmt) {
+  if (!fmt || fmt.profileCol == null || !Array.isArray(rows)) return [];
+  const out = [];
+  for (const row of rows) {
+    const p = cell(row, fmt.profileCol);
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
 
 /**
- * Zeilen (ohne Kopfzeile) → Gruppen je Titel.
- * Group = {name, kind: "tv"|"movie"|"unknown", maxSeason, episodes, lastDate ("JJJJ-MM-TT"|null), sourceTitles}
+ * Zeilen (ohne Kopfzeile) → Gruppen je Titel. opts.profile filtert nach Profil (falls profileCol).
+ * Group = {name, kind: "tv"|"movie"|"unknown", maxSeason, episodes, lastDate ("JJJJ-MM-TT"|null),
+ *          sourceTitles (max. 3), via: "marker"|"prefix"|"column"|"single", members (alle Original-
+ *          titel), memberInfo ([{lastDate, episodes}] parallel zu members), singleKind (für splitGroup)}
  */
-export function groupEntries(rows, fmt) {
+export function groupEntries(rows, fmt, opts = {}) {
   if (!fmt || fmt.titleCol == null || !Array.isArray(rows)) return [];
   const single = fmt.kind === "netflix" ? "movie" : "unknown";
   const byColumns = fmt.seasonCol != null || fmt.episodeCol != null;
+  const profile = fmt.profileCol != null && opts?.profile ? opts.profile : null;
   const entries = [];
   for (const row of rows) {
     const title = cell(row, fmt.titleCol);
     if (!title) continue;
+    if (fmt.skipCol != null && cell(row, fmt.skipCol)) continue; // Trailer, Vorschauen …
+    if (profile && cell(row, fmt.profileCol) !== profile) continue;
     entries.push({ title, row, date: parseDate(cell(row, fmt.dateCol)), sp: splitParts(title) });
   }
 
-  // Marker mit Folgentext (oder Miniserie) = sichere Serie. Marker ganz am Ende
-  // („Kill Bill: Volume 1“) zählt nur, wenn die Serie auch mit Folgen vorkommt.
-  const isEpisode = (sp) => sp.marker && (sp.rest !== "" || sp.episodeLike);
+  // Starker Marker, Folgentext oder Miniserie = sichere Serie. Schwacher Marker ganz am Ende
+  // („Kill Bill: Volume 1“) zählt nur, wenn die Serie auch so vorkommt.
+  const isEpisode = (sp) => sp.marker && (sp.strong || sp.rest !== "");
   const seriesNames = new Set();
   for (const e of entries) if (isEpisode(e.sp)) seriesNames.add(normTitle(e.sp.name));
 
-  const seriesPrefixes = new Set(seriesNames);
+  const prefixSeries = new Set();
   if (!byColumns) {
     const prefixRests = new Map();
     for (const e of entries) {
@@ -209,11 +264,14 @@ export function groupEntries(rows, fmt) {
       const i = e.title.indexOf(": ");
       if (i <= 0) continue;
       const p = normTitle(e.title.slice(0, i));
-      if (!p) continue;
+      if (!p || seriesNames.has(p)) continue;
       if (!prefixRests.has(p)) prefixRests.set(p, new Set());
       prefixRests.get(p).add(normTitle(e.title.slice(i + 2)));
     }
-    for (const [p, rests] of prefixRests) if (rests.size >= 2) seriesPrefixes.add(p);
+    for (const [p, rests] of prefixRests) {
+      // „Mission: Impossible“ + „Mission: Impossible – …“: gleiches erstes Wort → Filmreihe, keine Serie.
+      if (rests.size >= 2 && new Set([...rests].map((r) => r.split(" ")[0])).size >= 2) prefixSeries.add(p);
+    }
   }
 
   const groups = new Map();
@@ -224,40 +282,59 @@ export function groupEntries(rows, fmt) {
     let kind = single;
     let season = null;
     let source = title;
+    let via = "single";
     if (byColumns) {
-      const sCell = cell(e.row, fmt.seasonCol);
-      const epCell = cell(e.row, fmt.episodeCol);
+      const sCell = realCell(e.row, fmt.seasonCol);
+      const epCell = realCell(e.row, fmt.episodeCol);
       const sNum = /\d+/.exec(sCell);
       if (markerSeries) name = sp.name;
       season = sNum && +sNum[0] > 0 ? +sNum[0] : markerSeries ? sp.season : null;
-      if (sCell || epCell || markerSeries) kind = "tv";
+      if (sCell || epCell || markerSeries) { kind = "tv"; via = "column"; }
       if (epCell) source = `${title}: ${epCell}`;
     } else if (markerSeries) {
       name = sp.name;
       season = sp.season;
       kind = "tv";
+      via = "marker";
     } else if (!sp.marker) {
       const i = title.indexOf(": ");
-      if (i > 0 && seriesPrefixes.has(normTitle(title.slice(0, i)))) {
+      const p = i > 0 ? normTitle(title.slice(0, i)) : "";
+      if (p && (seriesNames.has(p) || prefixSeries.has(p))) {
         name = title.slice(0, i).trim();
         kind = "tv";
+        via = seriesNames.has(p) ? "marker" : "prefix";
       }
     }
     const key = normTitle(name) || name;
     let g = groups.get(key);
     if (!g) {
-      g = { name, kind, maxSeason: null, episodes: 0, lastDate: null, sourceTitles: [] };
+      g = {
+        name, kind, maxSeason: null, episodes: 0, lastDate: null, sourceTitles: [],
+        via, members: [], memberInfo: [], singleKind: single,
+      };
       groups.set(key, g);
     }
     if (kind === "tv") g.kind = "tv";
+    if (VIA_RANK[via] > VIA_RANK[g.via]) g.via = via;
     if (season != null && (g.maxSeason == null || season > g.maxSeason)) g.maxSeason = season;
     g.episodes++;
     if (e.date && (!g.lastDate || e.date > g.lastDate)) g.lastDate = e.date;
     if (g.sourceTitles.length < 3 && !g.sourceTitles.includes(source)) g.sourceTitles.push(source);
+    let mi = g.members.indexOf(title);
+    if (mi < 0) {
+      mi = g.members.push(title) - 1;
+      g.memberInfo.push({ lastDate: null, episodes: 0 });
+    }
+    const info = g.memberInfo[mi];
+    info.episodes++;
+    if (e.date && (!info.lastDate || e.date > info.lastDate)) info.lastDate = e.date;
   }
+  return sortGroups([...groups.values()]);
+}
 
-  // Stabil: mit Datum neueste zuerst, ohne Datum danach in Reihenfolge des Auftretens.
-  return [...groups.values()].sort((a, b) => {
+// Stabil: mit Datum neueste zuerst, ohne Datum danach in Reihenfolge des Auftretens.
+function sortGroups(list) {
+  return list.sort((a, b) => {
     if (a.lastDate && b.lastDate) return a.lastDate < b.lastDate ? 1 : a.lastDate > b.lastDate ? -1 : 0;
     if (a.lastDate) return -1;
     if (b.lastDate) return 1;
@@ -265,9 +342,24 @@ export function groupEntries(rows, fmt) {
   });
 }
 
+/** Gruppe wieder auflösen: ein Film (bzw. „unknown“) je Originaltitel. */
+export function splitGroup(group) {
+  const members = Array.isArray(group?.members) && group.members.length ? group.members : [group?.name ?? ""];
+  const kind = group?.singleKind === "movie" ? "movie" : "unknown";
+  return members.map((title, i) => {
+    const info = group?.memberInfo?.[i] || {};
+    return {
+      name: title, kind, maxSeason: null,
+      episodes: info.episodes || 1, lastDate: info.lastDate ?? null,
+      sourceTitles: [title], via: "single", members: [title],
+      memberInfo: [{ lastDate: info.lastDate ?? null, episodes: info.episodes || 1 }], singleKind: kind,
+    };
+  });
+}
+
 // ---------- Treffer-Auswahl ----------
 
-/** TMDB-Multi-Suchergebnisse → {item, confident, alternatives (max. 5)}. */
+/** TMDB-Multi-Suchergebnisse → {item, confident, alternatives (max. 5)}. Präfix-Gruppen nie sicher. */
 export function pickMatch(results, group) {
   const list = (Array.isArray(results) ? results : [])
     .filter((r) => r && (r.media_type === "movie" || r.media_type === "tv"));
@@ -283,7 +375,7 @@ export function pickMatch(results, group) {
   const [best, ...rest] = scored;
   return {
     item: best.r,
-    confident: best.t === 1 && best.x === 1,
+    confident: best.t === 1 && best.x === 1 && group?.via !== "prefix",
     alternatives: rest.slice(0, 5).map((s) => s.r),
   };
 }

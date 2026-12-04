@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCsv, detectFormat, splitTitle, groupEntries, normTitle, pickMatch, hashText, parseDate,
+  splitGroup, profilesOf,
 } from "../js/importParse.js";
 
 // ---------- parseCsv ----------
@@ -32,7 +33,7 @@ test("parseCsv: Tab und Trennzeichen in Anführungszeichen der Kopfzeile zählen
 test("parseCsv: leer und kaputt stürzt nicht ab", () => {
   assert.deepEqual(parseCsv(""), []);
   assert.deepEqual(parseCsv("﻿"), []);
-  assert.deepEqual(parseCsv('a,b\n"offen,1'), [["a", "b"], ["offen,1"]]);
+  assert.deepEqual(parseCsv('a,b\n"offen,1'), [["a", "b"], ['"offen', "1"]]);
   assert.deepEqual(parseCsv(null), []);
 });
 
@@ -40,31 +41,31 @@ test("parseCsv: leer und kaputt stürzt nicht ab", () => {
 
 test("detectFormat: Netflix DE und EN", () => {
   assert.deepEqual(detectFormat(["Titel", "Datum"]),
-    { kind: "netflix", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: 1 });
+    { kind: "netflix", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: 1, skipCol: null, profileCol: null });
   assert.deepEqual(detectFormat([" title ", "DATE"]),
-    { kind: "netflix", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: 1 });
+    { kind: "netflix", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: 1, skipCol: null, profileCol: null });
   assert.deepEqual(detectFormat(["Date", "Title"]),
-    { kind: "netflix", titleCol: 1, seasonCol: null, episodeCol: null, dateCol: 0 });
+    { kind: "netflix", titleCol: 1, seasonCol: null, episodeCol: null, dateCol: 0, skipCol: null, profileCol: null });
 });
 
 test("detectFormat: Prime-artig", () => {
   const f = detectFormat(["Playback Start Datetime", "ASIN", "Title", "Season", "Episode Title", "Duration"]);
-  assert.deepEqual(f, { kind: "prime", titleCol: 2, seasonCol: 3, episodeCol: 4, dateCol: 0 });
+  assert.deepEqual(f, { kind: "prime", titleCol: 2, seasonCol: 3, episodeCol: 4, dateCol: 0, skipCol: null, profileCol: null });
 });
 
 test("detectFormat: Disney-artig", () => {
   const f = detectFormat(["Content ID", "Program Title", "Season Number", "Episode Name", "Date"]);
-  assert.deepEqual(f, { kind: "disney", titleCol: 1, seasonCol: 2, episodeCol: 3, dateCol: 4 });
+  assert.deepEqual(f, { kind: "disney", titleCol: 1, seasonCol: 2, episodeCol: 3, dateCol: 4, skipCol: null, profileCol: null });
 });
 
 test("detectFormat: unbekannt → generic", () => {
   assert.deepEqual(detectFormat(["Foo", "Bar"]),
-    { kind: "generic", titleCol: null, seasonCol: null, episodeCol: null, dateCol: null });
+    { kind: "generic", titleCol: null, seasonCol: null, episodeCol: null, dateCol: null, skipCol: null, profileCol: null });
   const f = detectFormat(["Show Title", "Watched"]);
   assert.equal(f.kind, "generic");
   assert.equal(f.titleCol, 0);
   assert.deepEqual(detectFormat([]),
-    { kind: "generic", titleCol: null, seasonCol: null, episodeCol: null, dateCol: null });
+    { kind: "generic", titleCol: null, seasonCol: null, episodeCol: null, dateCol: null, skipCol: null, profileCol: null });
 });
 
 // ---------- splitTitle ----------
@@ -118,7 +119,7 @@ test("normTitle", () => {
   assert.equal(normTitle("  Pokémon:   Die  Serie! "), "pokemon die serie");
   assert.equal(normTitle("The Queen's Gambit"), "the queens gambit");
   assert.equal(normTitle("Mission: Impossible – Fallout"), "mission impossible fallout");
-  assert.equal(normTitle("Und täglich grüßt das Murmeltier"), "and taglich grußt das murmeltier");
+  assert.equal(normTitle("Und täglich grüßt das Murmeltier"), "and taglich grusst das murmeltier");
   assert.equal(normTitle(null), "");
 });
 
@@ -164,7 +165,8 @@ test("groupEntries: Netflix DE realistisch", () => {
     "How I Met Your Mother", "Mission: Impossible – Dead Reckoning Teil eins", "Dark",
     "Das Damengambit", "Love, Death & Robots", "Unser Planet", "Inception", "Kaputt",
   ]);
-  assert.deepEqual(by["How I Met Your Mother"], {
+  const himym = by["How I Met Your Mother"];
+  assert.deepEqual({ name: himym.name, kind: himym.kind, maxSeason: himym.maxSeason, episodes: himym.episodes, lastDate: himym.lastDate, sourceTitles: himym.sourceTitles }, {
     name: "How I Met Your Mother", kind: "tv", maxSeason: 4, episodes: 3, lastDate: "2026-11-24",
     sourceTitles: [
       "How I Met Your Mother: Staffel 4: Die Ziege",
@@ -368,4 +370,137 @@ test("hashText: FNV-1a stabil", () => {
   assert.equal(hashText("Titel,Datum\nDark"), hashText("Titel,Datum\nDark"));
   assert.notEqual(hashText("a"), hashText("b"));
   assert.match(hashText("ö"), /^[0-9a-f]{8}$/);
+});
+
+// ---------- Fixes aus dem Review ----------
+
+const names = (g) => g.map((x) => [x.name, x.kind, x.via]);
+
+test("fix: Präfix-Gruppe trägt via/members, pickMatch nie sicher", () => {
+  const rows = [["Star Wars: Episode IV", "2.1.26"], ["Star Wars: Die letzten Jedi", "1.1.26"]];
+  const [g] = groupEntries(rows, NF);
+  assert.deepEqual([g.name, g.kind, g.via], ["Star Wars", "tv", "prefix"]);
+  assert.deepEqual(g.members, ["Star Wars: Episode IV", "Star Wars: Die letzten Jedi"]);
+  const m = pickMatch([{ media_type: "tv", name: "Star Wars", popularity: 9 }], g);
+  assert.equal(m.item.name, "Star Wars");
+  assert.equal(m.confident, false);
+  const m2 = pickMatch([{ media_type: "tv", name: "Mission" }, { media_type: "movie", title: "Mission: Impossible" }],
+    { name: "Mission", kind: "tv", via: "prefix" });
+  assert.equal(m2.confident, false);
+});
+
+test("fix: Präfix nicht, wenn alle Reste mit demselben Wort beginnen", () => {
+  const rows = [["Mission: Impossible", "2.1.26"], ["Mission: Impossible – Phantom Protokoll", "1.1.26"]];
+  assert.deepEqual(names(groupEntries(rows, NF)), [
+    ["Mission: Impossible", "movie", "single"],
+    ["Mission: Impossible – Phantom Protokoll", "movie", "single"],
+  ]);
+});
+
+test("fix: via-Werte und members bei Marker-Serien", () => {
+  const rows = [
+    ["Dark: Staffel 3: Das Paradies", "3.1.26"],
+    ["Dark: Making-of", "2.1.26"],
+    ["Black Mirror: Bandersnatch", "1.1.26"],
+  ];
+  const g = groupEntries(rows, NF);
+  assert.deepEqual(names(g), [["Dark", "tv", "marker"], ["Black Mirror: Bandersnatch", "movie", "single"]]);
+  assert.deepEqual(g[0].members, ["Dark: Staffel 3: Das Paradies", "Dark: Making-of"]);
+  assert.deepEqual(g[1].members, ["Black Mirror: Bandersnatch"]);
+  const f = { kind: "prime", titleCol: 0, seasonCol: 1, episodeCol: null, dateCol: null };
+  assert.deepEqual(names(groupEntries([["The Boys", "1"], ["Arrival", ""]], f)),
+    [["The Boys", "tv", "column"], ["Arrival", "unknown", "single"]]);
+});
+
+test("fix: splitGroup → ein Film je Titel, mit Datum", () => {
+  const rows = [
+    ["Fear Street: Teil 2: 1978", "3.1.26"],
+    ["Fear Street: Teil 1: 1994", "2.1.26"],
+    ["Fear Street: Teil 1: 1994", "5.1.26"],
+  ];
+  const [g] = groupEntries(rows, NF);
+  assert.deepEqual([g.name, g.kind, g.maxSeason, g.via], ["Fear Street", "tv", 2, "marker"]);
+  const parts = splitGroup(g);
+  assert.deepEqual(parts.map((x) => [x.name, x.kind, x.maxSeason, x.episodes, x.lastDate, x.via]), [
+    ["Fear Street: Teil 2: 1978", "movie", null, 1, "2026-01-03", "single"],
+    ["Fear Street: Teil 1: 1994", "movie", null, 2, "2026-01-05", "single"],
+  ]);
+  assert.deepEqual(parts[0].members, ["Fear Street: Teil 2: 1978"]);
+  assert.deepEqual(parts[0].sourceTitles, ["Fear Street: Teil 2: 1978"]);
+  const gen = groupEntries([["A: x"], ["A: y"]], { kind: "generic", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: null });
+  assert.deepEqual(splitGroup(gen[0]).map((x) => [x.name, x.kind, x.lastDate]), [["A: x", "unknown", null], ["A: y", "unknown", null]]);
+  // JSON-Rundlauf (Entwurf) bleibt teilbar
+  assert.equal(splitGroup(JSON.parse(JSON.stringify(g)))[1].lastDate, "2026-01-05");
+  assert.deepEqual(splitGroup({ name: "X", kind: "tv" }).map((x) => [x.name, x.kind]), [["X", "unknown"]]);
+});
+
+test("fix: Excel-Netflix mit leerer Kopfspalte", () => {
+  assert.deepEqual(detectFormat(["Titel", "Datum", ""]),
+    { kind: "netflix", titleCol: 0, seasonCol: null, episodeCol: null, dateCol: 1, skipCol: null, profileCol: null });
+  const rows = parseCsv("Titel;Datum;\nDark: Staffel 1: X;24.11.26;\n");
+  assert.equal(detectFormat(rows[0]).kind, "netflix");
+});
+
+test("fix: starke Marker ohne Folgentext, schwache bleiben Film", () => {
+  const rows = [
+    ["Stranger Things: Staffel 4", "6.1.26"],
+    ["John Wick: Kapitel 4", "5.1.26"],
+    ["Kill Bill: Volume 1", "4.1.26"],
+    ["Das Damengambit: Miniserie", "3.1.26"],
+  ];
+  assert.deepEqual(groupEntries(rows, NF).map((x) => [x.name, x.kind, x.maxSeason]), [
+    ["Stranger Things", "tv", 4],
+    ["John Wick: Kapitel 4", "movie", null],
+    ["Kill Bill: Volume 1", "movie", null],
+    ["Das Damengambit", "tv", null],
+  ]);
+});
+
+test("fix: lockerer Staffel-Marker", () => {
+  assert.deepEqual(splitTitle("Haus des Geldes: Staffel 3 (Teil 2): Folge 1"), { name: "Haus des Geldes", season: 3, episodeLike: false });
+  assert.deepEqual(splitTitle("Attack on Titan: Season 1 Part 2: X"), { name: "Attack on Titan", season: 1, episodeLike: false });
+  assert.deepEqual(splitTitle("Babylon Berlin: 1. Staffel: Folge 2"), { name: "Babylon Berlin", season: 1, episodeLike: false });
+  assert.deepEqual(splitTitle("Show: Seasonal Stuff"), { name: "Show: Seasonal Stuff", season: null, episodeLike: false });
+});
+
+const VA_HEAD = ["Profile Name", "Start Time", "Duration", "Attributes", "Title", "Supplemental Video Type", "Device Type", "Bookmark", "Latest Bookmark", "Country"];
+const va = (profile, start, title, sup = "") => [profile, start, "00:40:00", "", title, sup, "TV", "00:40:00", "00:40:00", "DE (Germany)"];
+
+test("fix: Netflix ViewingActivity.csv", () => {
+  const f = detectFormat(VA_HEAD);
+  assert.deepEqual(f, { kind: "netflix", titleCol: 4, seasonCol: null, episodeCol: null, dateCol: 1, skipCol: 5, profileCol: 0 });
+  const rows = [
+    va("Nils", "2026-11-24 20:00:00", "Dark: Staffel 2: Verloren"),
+    va("Nils", "2026-11-23 20:00:00", "Dark: Staffel 3 (Trailer)", "TRAILER"),
+    va("Kids", "2026-11-22 20:00:00", "Peppa Wutz: Staffel 1: Matschpfützen"),
+    va("Nils", "2026-11-21 20:00:00", "Inception"),
+    va("", "2026-11-20 20:00:00", "Hook"),
+  ];
+  assert.deepEqual(profilesOf(rows, f), ["Nils", "Kids"]);
+  assert.deepEqual(profilesOf(rows, NF), []);
+  assert.deepEqual(groupEntries(rows, f).map((x) => [x.name, x.kind, x.episodes, x.lastDate]), [
+    ["Dark", "tv", 1, "2026-11-24"], ["Peppa Wutz", "tv", 1, "2026-11-22"],
+    ["Inception", "movie", 1, "2026-11-21"], ["Hook", "movie", 1, "2026-11-20"],
+  ]);
+  assert.deepEqual(groupEntries(rows, f, { profile: "Nils" }).map((x) => x.name), ["Dark", "Inception"]);
+  assert.deepEqual(groupEntries(rows, f, { profile: "" }).length, 4);
+});
+
+test("fix: offenes Anführungszeichen frisst nicht den Rest", () => {
+  assert.deepEqual(parseCsv('Titel;Datum\n"kaputt;1.1.26\nDark;2.1.26\n'),
+    [["Titel", "Datum"], ['"kaputt', "1.1.26"], ["Dark", "2.1.26"]]);
+  assert.deepEqual(parseCsv('Titel;Datum\n5" Zoll;1.1.26\n"Dark";"2.1.26"'),
+    [["Titel", "Datum"], ['5" Zoll', "1.1.26"], ["Dark", "2.1.26"]]);
+});
+
+test("fix: Platzhalter in Staffel-/Folgenspalte", () => {
+  const f = { kind: "prime", titleCol: 0, seasonCol: 1, episodeCol: 2, dateCol: null };
+  const g = groupEntries([["Arrival", "-", "n/a"], ["Dune", "—", "N/A"], ["Up", "", "na"], ["The Boys", "2", "–"]], f);
+  assert.deepEqual(g.map((x) => [x.name, x.kind, x.maxSeason]), [
+    ["Arrival", "unknown", null], ["Dune", "unknown", null], ["Up", "unknown", null], ["The Boys", "tv", 2],
+  ]);
+});
+
+test("fix: normTitle ß → ss", () => {
+  assert.equal(normTitle("Die Straße"), normTitle("Die Strasse"));
 });
