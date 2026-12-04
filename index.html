@@ -51,6 +51,7 @@
       <button type="button" data-view="list" aria-current="page">Meine Liste</button>
       <button type="button" data-view="seen">Gesehen</button>
       <button type="button" data-view="suggest">Vorschläge</button>
+      <button type="button" data-view="friends">Freunde</button>
     </nav>
 
     <main class="content">
@@ -115,6 +116,36 @@
             <div id="suggest-trending-grid" class="grid"></div>
           </section>
         </div>
+      </section>
+
+      <section id="friends-view" aria-labelledby="friends-heading" hidden>
+        <div class="list-head">
+          <h2 id="friends-heading">Freunde</h2>
+        </div>
+        <section id="profile-box" class="profile" aria-labelledby="profile-title">
+          <h3 id="profile-title" class="section-title">Dein Profil</h3>
+          <p id="profile-checking" class="hint">Freigabe wird geprüft …</p>
+          <form id="profile-form" class="profile-form" hidden>
+            <p class="profile-text">Gib dein Profil frei, dann können sich deine Freunde mit dir vergleichen: Stunden, Sterne und gemeinsame Titel. Schick ihnen danach einfach deinen Link.</p>
+            <label class="field-label" for="profile-name">Anzeigename</label>
+            <input id="profile-name" type="text" maxlength="40" autocomplete="nickname" required>
+            <p class="notice info profile-privacy">Die Profil-Liste ist öffentlich: Jeder mit dem Link sieht deine gesehenen Titel, Sterne und Watchlist. Sie erscheint auch in deinem TMDB-Profil.</p>
+            <label class="check"><input type="checkbox" id="profile-ok"> Verstanden</label>
+            <div><button type="submit" id="profile-share" class="btn btn-primary" disabled>Profil freigeben</button></div>
+          </form>
+          <div id="profile-on" hidden>
+            <p class="profile-text">Dein Profil ist freigegeben als <strong id="profile-shared-name"></strong></p>
+            <div class="profile-actions">
+              <button type="button" id="profile-share-link" class="btn btn-primary">Link teilen</button>
+              <button type="button" id="profile-sync" class="btn btn-ghost">Jetzt aktualisieren</button>
+              <button type="button" id="profile-stop" class="btn btn-ghost btn-danger">Freigabe beenden</button>
+            </div>
+            <input id="profile-link" class="profile-link" type="text" readonly aria-label="Link zu deinem Profil" hidden>
+            <p id="profile-last" class="hint" role="status"></p>
+          </div>
+        </section>
+        <!-- Freundesliste und Vergleich (Task 3) -->
+        <div id="friends-area"></div>
       </section>
 
       <section id="search-view" aria-labelledby="search-title" hidden>

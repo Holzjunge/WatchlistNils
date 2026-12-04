@@ -10,6 +10,7 @@ import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { setSuggestFilter } from "./views/suggest.js";
+import { bindShare, initShare } from "./views/share.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -42,6 +43,7 @@ function showApp() {
   showView("list");
   loadWatchlist();
   loadSeen();
+  initShare();
 }
 
 hooks.showSetup = showSetup;
@@ -75,7 +77,7 @@ async function finishLogin(token) {
     const { accessToken, accountObjectId } = await client.createAccessToken(token);
     const sessionId = await client.convertToSession(accessToken);
     const accountId = await createClient({ readToken, sessionId }).getAccountId();
-    saveSettings({ accessToken, accountObjectId, sessionId, accountId, detailsListId: null });
+    saveSettings({ accessToken, accountObjectId, sessionId, accountId, detailsListId: null, shareListId: null, shareName: null });
     state.settings = loadSettings();
     return true;
   } catch (err) {
@@ -159,6 +161,7 @@ function bindEvents() {
     if (state.detailItem) openSeenDialog(state.detailItem);
   });
   bindSeenDialog();
+  bindShare();
 }
 
 // ---------- Start ----------

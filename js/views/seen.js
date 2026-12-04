@@ -135,6 +135,7 @@ export async function loadRuntimes(entries) {
     updateSeenCard(entry);
     scheduleStats();
   }));
+  if (seq === loadSeq && !authFailed) hooks.statsChanged();
 }
 
 // ---------- Darstellung ----------
@@ -148,10 +149,8 @@ function scheduleStats() {
   requestAnimationFrame(() => { statsQueued = false; renderStats(); });
 }
 
-function renderStats() {
-  const box = $("seen-stats");
-  if (!state.seenLoaded || !state.seen.length) { box.hidden = true; return; }
-  box.hidden = false;
+/** Gesehen-Statistik wie auf der Gesehen-Seite: Summen plus Ladezustand der Laufzeiten. */
+function computeStats() {
   let pending = 0;
   let noRuntime = 0;
   let failedRuntimes = 0;
@@ -163,7 +162,21 @@ function renderStats() {
     if (current && rt.noRuntime) noRuntime++;
     return { mediaType: s.mediaType, count: s.count, minutes: current ? rt.minutes : 0, episodes: current ? rt.episodes : 0 };
   });
-  const t = totals(entries);
+  return { t: totals(entries), pending, noRuntime, failedRuntimes };
+}
+
+/** Totals for the shared profile; complete = seen loaded and every runtime loaded without error. */
+export function currentTotals() {
+  const { t, pending, failedRuntimes } = computeStats();
+  const complete = state.seenLoaded && !state.seenFailed && !state.seenCommentsFailed && pending === 0 && failedRuntimes === 0;
+  return { totals: t, complete };
+}
+
+function renderStats() {
+  const box = $("seen-stats");
+  if (!state.seenLoaded || !state.seen.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const { t, pending, noRuntime, failedRuntimes } = computeStats();
   $("seen-hours").textContent = `${formatHours(t.minutes)} geschaut`;
   $("seen-days").textContent = formatDays(t.minutes);
   $("seen-counts").textContent = [plural(t.movies, "Film", "Filme"), plural(t.shows, "Serie", "Serien"), plural(t.episodes, "Folge", "Folgen")].join(" · ");

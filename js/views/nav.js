@@ -1,8 +1,8 @@
-// Reiter-Navigation: Meine Liste · Gesehen · Vorschläge (die Suche legt sich darüber).
+// Reiter-Navigation: Meine Liste · Gesehen · Vorschläge · Freunde (die Suche legt sich darüber).
 import { state, hooks } from "../state.js";
 import { $ } from "../ui.js";
 
-const VIEWS = ["list", "seen", "suggest", "search"];
+const VIEWS = ["list", "seen", "suggest", "friends", "search"];
 
 export function showView(name) {
   if (name !== "search") state.view = name;
@@ -14,4 +14,5 @@ export function showView(name) {
   if (name === "list") hooks.renderList();
   else if (name === "seen") hooks.renderSeen();
   else if (name === "suggest") hooks.renderSuggest();
+  else if (name === "friends") { hooks.renderProfile(); hooks.renderFriends(); }
 }

@@ -1,7 +1,7 @@
 // Vorschläge-Seite: „Für dich“ aus Empfehlungen zu gesehenen/gemerkten Titeln, dazu „Gerade angesagt“.
 import { searchResults, groupProviders, applyFilters } from "../logic.js";
 import { pickSeeds, scoreRecommendations } from "../suggest.js";
-import { state, hooks, keyOf, onList, isSeen } from "../state.js";
+import { state, hooks, keyOf, onList, isSeen, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { $, el, skeletonCards, emptyState } from "../ui.js";
 import { handleError, fetchDetails, pooled, toggleWatchlist } from "../actions.js";
 import { cardPoster, cardMeta, providerSlot } from "./cards.js";
@@ -229,5 +229,5 @@ function sourcesChanged() {
 }
 
 hooks.renderSuggest = renderSuggest;
-hooks.watchlistChanged = sourcesChanged;
-hooks.seenChanged = sourcesChanged;
+onWatchlistChanged(sourcesChanged);
+onSeenChanged(sourcesChanged);

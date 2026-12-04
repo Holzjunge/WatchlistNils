@@ -12,7 +12,7 @@ export const state = {
   searchSeq: 0,
   searchSyncs: [], // aktualisieren die Buttons der Suchkacheln
   detailItem: null,
-  view: "list", // aktiver Reiter: list | seen | suggest (Suche liegt darüber)
+  view: "list", // aktiver Reiter: list | seen | suggest | friends (Suche liegt darüber)
   // Gesehen: normalisierte Titel {…normalizeResult, key, userRating, seasons, count}, neueste zuerst.
   seen: [],
   seenLoaded: false,
@@ -21,6 +21,10 @@ export const state = {
   seenComments: {}, // Rohkommentare der Details-Liste: "tv:1100" → '{"s":2,"n":4}'
   seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime} bzw. {failed:true}
   seenFilter: "all",
+  // Freigegebenes Profil (öffentliche TMDB-Liste „Watchlist-App: Profil“).
+  share: { listId: null, name: null, syncing: false, lastSync: null, checking: false },
+  friends: [], // listIds der Freunde (Beschreibung der privaten Details-Liste)
+  friendsLoaded: false,
 };
 
 // Haken, die app.js/views/list.js beim Start setzen. So brauchen die gemeinsamen
@@ -31,9 +35,23 @@ export const hooks = {
   loadDetails: () => {},
   renderSeen: () => {},
   renderSuggest: () => {},
-  seenChanged: () => {}, // nach Laden/Speichern/Entfernen eines Gesehen-Eintrags
-  watchlistChanged: () => {}, // nach Laden der Watchlist oder Hinzufügen/Entfernen
+  renderProfile: () => {}, // Freunde-Reiter, Bereich „Dein Profil“ (views/share.js)
+  renderFriends: () => {}, // Freunde-Reiter, Freundesliste/Vergleich (Task 3, Container #friends-area)
+  // Ereignisse mit mehreren Abonnenten (onSeenChanged & Co. unten):
+  seenChanged: () => emit("seenChanged"), // nach Laden/Speichern/Entfernen eines Gesehen-Eintrags
+  watchlistChanged: () => emit("watchlistChanged"), // nach Laden der Watchlist oder Hinzufügen/Entfernen
+  statsChanged: () => emit("statsChanged"), // alle Laufzeiten der Gesehen-Statistik sind geladen
 };
+
+const subscribers = { seenChanged: [], watchlistChanged: [], statsChanged: [] };
+function emit(name) {
+  for (const fn of subscribers[name]) {
+    try { fn(); } catch (err) { console.warn(name, err); }
+  }
+}
+export const onSeenChanged = (fn) => subscribers.seenChanged.push(fn);
+export const onWatchlistChanged = (fn) => subscribers.watchlistChanged.push(fn);
+export const onStatsChanged = (fn) => subscribers.statsChanged.push(fn);
 
 export const keyOf = (it) => `${it.mediaType}:${it.id}`;
 export const onList = (it) => state.items.some((x) => keyOf(x) === keyOf(it));

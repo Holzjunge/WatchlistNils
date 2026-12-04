@@ -210,7 +210,7 @@ button, input, select { font: inherit; color: inherit; }
     -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid rgba(58, 48, 80, 0.8);
   }
-  .tabs button { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: 0.92rem; }
+  .tabs button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 0.92rem; }
   body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   .toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
@@ -357,6 +357,40 @@ button, input, select { font: inherit; color: inherit; }
 .stats-line { color: var(--muted); margin-top: 6px !important; font-variant-numeric: tabular-nums; }
 .stats-rewatch { color: var(--text); }
 .stats-note { color: var(--muted); font-size: 0.85rem; margin-top: 8px !important; }
+
+/* Freunde: Dein Profil */
+.profile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 28px;
+  max-width: 640px;
+}
+.profile-form { display: grid; gap: 10px; }
+.profile-text { margin: 0; color: var(--muted); }
+.profile-text strong { color: var(--text); overflow-wrap: anywhere; }
+.profile-form input[type="text"], .profile-link {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  width: 100%;
+  max-width: 360px;
+}
+.profile-link { max-width: none; margin-top: 12px; font-size: 0.9rem; }
+.profile-privacy { margin: 4px 0 0; }
+.check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+.profile .btn:disabled { cursor: not-allowed; }
+@media (max-width: 400px) {
+  .tabs button { font-size: 0.82rem; padding: 0 2px; }
+}
+@media (max-width: 640px) {
+  .profile-actions .btn { flex: 1 1 100%; }
+}
 
 /* Ladezustände */
 .skeleton { background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }

@@ -154,13 +154,15 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     async deleteList(listId) {
       await listRequest("DELETE", `/list/${listId}`);
     },
-    // Öffentliche Liste (auch fremde): Lesetoken statt Benutzer-Token.
-    async getListFull(listId) {
+    // Öffentliche Liste (auch fremde): Lesetoken; eigene Liste mit { asUser: true } per Benutzer-Token.
+    async getListFull(listId, { asUser = false } = {}) {
       const list = { name: "", description: "", public: false, items: [], comments: {} };
       let page = 1;
       let totalPages = 1;
       do {
-        const data = await request("GET", `/list/${listId}`, { v4: true, params: { page } });
+        const data = asUser
+          ? await listRequest("GET", `/list/${listId}`, { params: { page } })
+          : await request("GET", `/list/${listId}`, { v4: true, params: { page } });
         if (page === 1) {
           list.name = data.name || "";
           list.description = data.description || "";
@@ -172,6 +174,11 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
         page++;
       } while (page <= totalPages);
       return list;
+    },
+    // Nur Kopfdaten der eigenen (auch privaten) Liste: erste Seite, Benutzer-Token.
+    async getListMeta(listId) {
+      const data = await listRequest("GET", `/list/${listId}`, { params: { page: 1 } });
+      return { name: data.name || "", description: data.description || "", public: !!data.public };
     },
     addListItems: (listId, items) => batchItems("POST", listId, items),
     updateListItems: (listId, items) => batchItems("PUT", listId, items),

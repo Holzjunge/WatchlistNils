@@ -355,3 +355,21 @@ test("getAccount liefert id, username, name", async () => {
   assert.deepEqual(await c.getAccount(), { id: 7, username: "u", name: "Nils" });
   assert.equal(f.calls[0].url.pathname, "/3/account");
 });
+
+test("getListFull mit asUser nutzt den Benutzer-Token", async () => {
+  const f = fakeFetch(() => ({ body: { name: "P", description: "", public: true, total_pages: 1, results: [], comments: { "tv:1": "{}" } } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const l = await c.getListFull(5, { asUser: true });
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer AT");
+  assert.match(f.calls[0].url.href, /\/4\/list\/5\?page=1/);
+  assert.deepEqual(l.comments, { "tv:1": "{}" });
+});
+
+test("getListMeta liest Name und Beschreibung der eigenen Liste (Seite 1, Benutzer-Token)", async () => {
+  const f = fakeFetch(() => ({ body: { name: "Det", description: "{\"friends\":[\"1\"]}", public: false, total_pages: 3 } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.deepEqual(await c.getListMeta(9), { name: "Det", description: "{\"friends\":[\"1\"]}", public: false });
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer AT");
+  assert.match(f.calls[0].url.href, /\/4\/list\/9\?page=1$/);
+});
