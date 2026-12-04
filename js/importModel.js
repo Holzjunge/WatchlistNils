@@ -90,21 +90,24 @@ export function mergeDuplicates(entries) {
 
 // ---------- Entwurf ----------
 
+// Originaltitel braucht nur „Aufteilen“, und das gibt es nur für Präfix-Gruppen.
 function trimGroup(g, maxMembers) {
-  const members = (g.members || []).slice(0, maxMembers);
+  const keep = g.via === "prefix" ? Math.min(maxMembers, 50) : 0;
+  const members = (g.members || []).slice(0, keep);
   return {
     name: g.name, kind: g.kind, maxSeason: g.maxSeason ?? null, episodes: g.episodes || 1,
     lastDate: g.lastDate ?? null, via: g.via || "single", singleKind: g.singleKind || "unknown",
     sourceTitles: (g.sourceTitles || []).slice(0, 3),
-    members, memberInfo: (g.memberInfo || []).slice(0, members.length),
+    members, memberInfo: members.map((_, i) => g.memberInfo?.[i] || { lastDate: null, episodes: 1 }),
   };
 }
 
-/** Sitzung {hash, fmt, profile, entries} → speicherbares Objekt (ohne alternatives). */
-export function toDraft(session, maxMembers = 300) {
+/** Sitzung {hash, account, fmt, profile, entries} → speicherbares Objekt (ohne alternatives). */
+export function toDraft(session, maxMembers = 50) {
   return {
     v: 1,
     hash: session.hash,
+    account: session.account ?? null,
     fmt: session.fmt,
     profile: session.profile ?? null,
     at: Date.now(),
@@ -128,7 +131,20 @@ export function fromDraft(d) {
   for (const raw of d.entries) {
     const g = raw?.g;
     if (!g || !str(g.name)) continue;
-    const members = Array.isArray(g.members) ? g.members.filter((m) => typeof m === "string") : [g.name];
+    // Originaltitel und ihre Infos paarweise übernehmen (kaputte Paare fallen gemeinsam weg).
+    const members = [];
+    const memberInfo = [];
+    if (Array.isArray(g.members)) {
+      g.members.forEach((m, i) => {
+        if (typeof m !== "string") return;
+        const info = Array.isArray(g.memberInfo) ? g.memberInfo[i] : null;
+        members.push(m);
+        memberInfo.push({
+          lastDate: str(info?.lastDate) || null,
+          episodes: Number.isInteger(info?.episodes) && info.episodes > 0 ? info.episodes : 1,
+        });
+      });
+    }
     const group = {
       name: g.name,
       kind: ["tv", "movie", "unknown"].includes(g.kind) ? g.kind : "unknown",
@@ -139,20 +155,22 @@ export function fromDraft(d) {
       singleKind: g.singleKind === "movie" ? "movie" : "unknown",
       sourceTitles: Array.isArray(g.sourceTitles) ? g.sourceTitles.filter((t) => typeof t === "string").slice(0, 3) : [],
       members,
-      memberInfo: Array.isArray(g.memberInfo) ? g.memberInfo.slice(0, members.length) : [],
+      memberInfo,
     };
     const e = makeEntry(group, { item: raw.item, confident: raw.c === 1 }, raw.f === 1);
     e.rating = Number.isInteger(raw.r) && raw.r >= 0 && raw.r <= 10 ? raw.r : 0;
     e.include = typeof raw.i === "boolean" ? raw.i : null;
     entries.push(e);
   }
-  return { hash: d.hash, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null, profile: str(d.profile) || null, entries };
+  return { hash: d.hash, account: d.account ?? null, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null, profile: str(d.profile) || null, entries };
 }
 
-export function readDraft() {
+/** Entwurf dieses Kontos (ein Entwurf eines anderen Kontos wird nicht angeboten). */
+export function readDraft(account) {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
-    return raw ? fromDraft(JSON.parse(raw)) : null;
+    const d = raw ? fromDraft(JSON.parse(raw)) : null;
+    return d && d.account === (account ?? null) ? d : null;
   } catch {
     return null;
   }
@@ -160,7 +178,7 @@ export function readDraft() {
 
 /** Speichert die Sitzung; bei zu wenig Platz mit weniger Originaltiteln. false = ging nicht. */
 export function writeDraft(session) {
-  for (const max of [300, 20, 1]) {
+  for (const max of [50, 10, 0]) {
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(toDraft(session, max)));
       return true;

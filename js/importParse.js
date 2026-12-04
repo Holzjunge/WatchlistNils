@@ -275,6 +275,7 @@ export function groupEntries(rows, fmt, opts = {}) {
   }
 
   const groups = new Map();
+  const memberIdx = new Map(); // Gruppen-Schlüssel → (Originaltitel → Index), statt indexOf
   for (const e of entries) {
     const { sp, title } = e;
     const markerSeries = sp.marker && (isEpisode(sp) || seriesNames.has(normTitle(sp.name)));
@@ -313,6 +314,7 @@ export function groupEntries(rows, fmt, opts = {}) {
         via, members: [], memberInfo: [], singleKind: single,
       };
       groups.set(key, g);
+      memberIdx.set(key, new Map());
     }
     if (kind === "tv") g.kind = "tv";
     if (VIA_RANK[via] > VIA_RANK[g.via]) g.via = via;
@@ -320,9 +322,10 @@ export function groupEntries(rows, fmt, opts = {}) {
     g.episodes++;
     if (e.date && (!g.lastDate || e.date > g.lastDate)) g.lastDate = e.date;
     if (g.sourceTitles.length < 3 && !g.sourceTitles.includes(source)) g.sourceTitles.push(source);
-    let mi = g.members.indexOf(title);
-    if (mi < 0) {
+    let mi = memberIdx.get(key).get(title);
+    if (mi === undefined) {
       mi = g.members.push(title) - 1;
+      memberIdx.get(key).set(title, mi);
       g.memberInfo.push({ lastDate: null, episodes: 0 });
     }
     const info = g.memberInfo[mi];

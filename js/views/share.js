@@ -303,7 +303,8 @@ export function renderProfile() {
   }
   $("profile-link").hidden = true;
   const input = $("profile-name");
-  if (!nameTouched && !input.value && accountName) input.value = accountName.slice(0, 40);
+  // Vorschlag nur in ein leeres, unberührtes Feld, das gerade nicht bearbeitet wird (Antwort kommt asynchron).
+  if (!nameTouched && !input.value && accountName && document.activeElement !== input) input.value = accountName.slice(0, 40);
   if (!accountAsked && state.client && !$("friends-view").hidden) askAccountName();
   const btn = $("profile-share");
   btn.disabled = busy || !$("profile-ok").checked;

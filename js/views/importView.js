@@ -1,9 +1,11 @@
 // Seh-Verlauf importieren: Datei wählen, Format/Spalten, Profil, Titel erkennen, dann Vorschau (importReview.js).
 import { parseCsv, detectFormat, groupEntries, profilesOf, pickMatch, splitGroup, hashText } from "../importParse.js";
 import { makeEntry, mergeDuplicates, readDraft, clearDraft, draftSummary } from "../importModel.js";
+import { state } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError } from "../actions.js";
-import { showReview, closeReview, getSession, renderList, searchTitle } from "./importReview.js";
+import { showReview, closeReview, getSession, refreshReview } from "./importReview.js";
+import { searchTitle } from "./importRow.js";
 
 const LABELS = { netflix: "Netflix-Verlauf", prime: "Prime-Video-Verlauf", disney: "Disney+-Verlauf", generic: "Unbekanntes Format" };
 const fmtLabel = (fmt) => LABELS[fmt?.kind] || "CSV-Datei";
@@ -11,6 +13,8 @@ const num = (n) => n.toLocaleString("de-DE");
 let run = null; // laufendes Erkennen: {cancelled}
 
 const body = () => $("import-body");
+const account = () => state.settings.accountId ?? null;
+const myDraft = () => readDraft(account());
 
 // ---------- Ein- und Ausstieg ----------
 
@@ -18,7 +22,7 @@ export function openImport() {
   $("seen-main").hidden = true;
   $("import-view").hidden = false;
   window.scrollTo({ top: 0 });
-  if (getSession()) { renderList(); return; } // Vorschau läuft schon
+  if (getSession()) { refreshReview(); return; } // Vorschau läuft schon
   if (!run) showStart();
 }
 
@@ -26,6 +30,14 @@ function closeImport() {
   $("import-view").hidden = true;
   $("seen-main").hidden = false;
   window.scrollTo({ top: 0 });
+}
+
+/** Abmelden oder anderes Konto: laufende Sitzung beenden (der Entwurf bleibt beim alten Konto). */
+export function resetImport() {
+  if (run) { run.cancelled = true; run = null; }
+  closeReview();
+  if ($("import-view")) closeImport();
+  body()?.replaceChildren();
 }
 
 function restart() {
@@ -44,7 +56,7 @@ const GUIDES = [
 ];
 
 function showStart(message) {
-  const draft = readDraft();
+  const draft = myDraft();
   const parts = [];
   if (message) parts.push(el("p", { class: "notice", role: "alert", text: message }));
   if (draft && draft.entries.length) {
@@ -81,15 +93,31 @@ async function readFile(file) {
   }
   await new Promise((r) => setTimeout(r)); // Hinweis zeichnen lassen, bevor große Dateien zerlegt werden
   const hash = hashText(text);
-  const draft = readDraft();
-  if (draft && draft.hash === hash) { // dieselbe Datei: Entwurf übernehmen
+  const draft = myDraft();
+  const rows = parseCsv(text);
+  const parsed = { hash, headers: rows[0] || [], data: rows.slice(1), fmt: detectFormat(rows[0] || []) };
+  if (draft && draft.hash === hash) { // dieselbe Datei
+    if (parsed.fmt.profileCol != null && profilesOf(parsed.data, parsed.fmt).length > 1) { showSameFile(draft, parsed); return; }
     toast("Diese Datei hast du schon angefangen – es geht dort weiter.");
     resume(draft);
     return;
   }
-  const rows = parseCsv(text);
   if (rows.length < 2) { showStart("In dieser Datei wurden keine Einträge gefunden. Ist es die CSV-Datei mit dem Seh-Verlauf?"); return; }
-  showFormat({ hash, headers: rows[0], data: rows.slice(1), fmt: detectFormat(rows[0]) });
+  if (draft) {
+    const { titles, rated } = draftSummary(draft);
+    if (rated && !confirm(`Angefangenen Import (${num(titles)} Titel, ${num(rated)} bewertet) verwerfen?`)) { showStart(); return; }
+  }
+  showFormat(parsed);
+}
+
+/** Gleiche Datei mit mehreren Profilen: weitermachen oder für ein anderes Profil neu beginnen. */
+function showSameFile(draft, file) {
+  const who = draft.profile ? ` (Profil ${draft.profile})` : "";
+  body().replaceChildren(el("div", { class: "import-card import-resume" },
+    el("p", { class: "import-resume-text", text: `Diese Datei hast du schon angefangen${who}.` }),
+    el("div", { class: "import-buttons" },
+      el("button", { type: "button", class: "btn btn-primary", text: "Fortsetzen", onclick: () => resume(draft) }),
+      el("button", { type: "button", class: "btn btn-ghost", text: "Neu beginnen (anderes Profil)", onclick: () => showFormat(file) }))));
 }
 
 // ---------- Schritt 2: Format, Spalten, Profil ----------
@@ -110,11 +138,13 @@ function previewTable(headers, data) {
     el("table", { class: "import-table" }, el("thead", {}, head), el("tbody", {}, ...lines)));
 }
 
-function showFormat(file) {
-  let fmt = { ...file.fmt };
-  const needCols = fmt.kind === "generic" || fmt.titleCol == null;
+/** prev: beim Abbrechen des Erkennens gewählte Spalten und Profil behalten. */
+function showFormat(file, prev = null) {
+  let fmt = { ...(prev?.fmt || file.fmt) };
+  const needCols = file.fmt.kind === "generic" || file.fmt.titleCol == null 
+    || (prev && ["titleCol", "seasonCol", "episodeCol"].some((k) => prev.fmt[k] !== file.fmt[k]));
   const profiles = profilesOf(file.data, fmt);
-  let profile = profiles[0] || null;
+  let profile = prev ? prev.profile : profiles[0] || null;
   const status = el("p", { class: "import-lead" });
   const go = el("button", { type: "button", class: "btn btn-primary", text: "Titel erkennen" });
   const colsHint = el("p", { class: "hint", "aria-live": "polite" });
@@ -147,6 +177,7 @@ function showFormat(file) {
   if (profiles.length > 1) {
     const sel = el("select", { id: "import-profile" }, ...profiles.map((p) => el("option", { value: p, text: p })),
       el("option", { value: "", text: "Alle Profile" }));
+    sel.value = profile ?? "";
     sel.addEventListener("change", () => { profile = sel.value || null; });
     parts.push(el("div", { class: "import-field" },
       el("label", { for: "import-profile", text: "Wessen Verlauf? (Profil)" }), sel));
@@ -171,7 +202,7 @@ async function recognize(file, fmt, profile) {
   const text = el("p", { class: "import-lead", role: "status" });
   const bar = el("progress", { class: "import-progress", max: String(total), value: "0" });
   const cancel = el("button", { type: "button", class: "btn btn-ghost", text: "Abbrechen",
-    onclick: () => { me.cancelled = true; run = null; showFormat(file); } });
+    onclick: () => { me.cancelled = true; run = null; showFormat(file, { fmt, profile }); } });
   const tick = () => {
     if (me.cancelled) return;
     text.textContent = `Erkenne ${num(done)} / ${num(total)} …`;
@@ -197,7 +228,7 @@ async function recognize(file, fmt, profile) {
       const m = pickMatch(results, g);
       let made;
       // Präfix-Gruppe ohne sicheren Serien-Treffer: wohl doch einzelne Filme („Mission: …“).
-      if (g.via === "prefix" && !m.confident && m.item?.media_type !== "tv" && g.members.length > 1) {
+      if (g.via === "prefix" && !failed && !m.confident && m.item?.media_type !== "tv" && g.members.length > 1) {
         const parts = splitGroup(g);
         total += parts.length - 1;
         tick();
@@ -219,7 +250,7 @@ async function recognize(file, fmt, profile) {
   }
   if (me.cancelled) return;
   run = null;
-  const session = { hash: file.hash, fmt, profile, entries: mergeDuplicates(out.flat()) };
+  const session = { hash: file.hash, account: account(), fmt, profile, entries: mergeDuplicates(out.flat()) };
   showReview(body(), session, { label: fmtLabel(fmt), onRestart: restart });
 }
 

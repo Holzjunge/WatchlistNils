@@ -1,33 +1,37 @@
-// Import-Vorschau: eine Zeile je erkanntem Titel mit Sternen, „übernehmen“, anderem Treffer und Aufteilen.
-import { normalizeResult } from "../logic.js";
-import { pickMatch, splitGroup } from "../importParse.js";
-import { coreItem, itemKey, makeEntry, mergeDuplicates, writeDraft } from "../importModel.js";
-import { state, seenEntry, onSeenChanged } from "../state.js";
-import { el, posterImg, toast } from "../ui.js";
-import { pooled, handleError } from "../actions.js";
+// Import-Vorschau: Liste, Filter, Kopfzeile, Entwurf speichern. Zeilen in importRow.js.
+import { itemKey, writeDraft, clearDraft } from "../importModel.js";
+import { state, onSeenChanged } from "../state.js";
+import { el, toast } from "../ui.js";
+import { rowFor, togglePanel, restoreQuery } from "./importRow.js";
 
 const PAGE = 50;
 const FILTERS = [
   ["all", "Alle"], ["unrated", "Ohne Sterne"], ["unsure", "Unsicher"], ["missing", "Nicht gefunden"], ["seen", "Schon gesehen"],
 ];
-let session = null; // {hash, fmt, profile, entries}
+let session = null; // {hash, account, fmt, profile, entries}
 let root = null; // Container der Vorschau
+let label = "";
 let filter = "all";
 let shown = PAGE;
-const rows = new Map(); // entry.id → {li, entry}
 let saveTimer = null;
 let quotaWarned = false;
+let seenMap = null; // key → Gesehen-Eintrag (wird bei seenChanged verworfen)
 
 // ---------- Zustand ----------
 
-const asItem = (r) => ({ mediaType: r.media_type, id: r.id });
-const seenOf = (e) => (e.item ? seenEntry(asItem(e.item)) : null);
+function seenOf(e) {
+  if (!e.item) return null;
+  if (!seenMap) seenMap = new Map(state.seen.map((s) => [s.key, s]));
+  return seenMap.get(itemKey(e.item)) || null;
+}
 /** Häkchen „übernehmen“: ausdrücklich gesetzt, sonst an – außer nicht gefunden oder schon gesehen. */
-export const included = (e) => !!e.item && (e.include ?? !seenOf(e));
+const included = (e) => !!e.item && (e.include ?? !seenOf(e));
+/** Erst wenn Gesehen geladen ist, ist „schon gesehen“ verlässlich (sonst würde Task 3 überschreiben). */
+const seenReady = () => state.seenLoaded && !state.seenFailed;
 
 const MATCHERS = {
   all: () => true,
-  unrated: (e) => !!e.item && !e.rating,
+  unrated: (e) => included(e) && !e.rating,
   unsure: (e) => !!e.item && !e.confident,
   missing: (e) => !e.item,
   seen: (e) => !!seenOf(e),
@@ -40,6 +44,10 @@ function ordered() {
 }
 
 export function getSession() { return session; }
+
+const ctx = { session: () => session, seenOf, included, changed, relist: () => { renderList(); scheduleSave(); } };
+
+// ---------- Entwurf ----------
 
 /** Speichert den Entwurf gedrosselt; ein Speicherfehler wird einmal gemeldet. */
 export function scheduleSave() {
@@ -56,321 +64,184 @@ export function flushSave() {
   }
 }
 window.addEventListener("pagehide", () => { if (saveTimer) flushSave(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && saveTimer) flushSave(); });
 
-/** TMDB-Suche über den gemeinsamen Pool. 401 wird geworfen, andere Fehler → {failed: true}. */
-export async function searchTitle(name, isCancelled = () => false) {
-  try {
-    const results = await pooled(() => {
-      if (isCancelled()) throw Object.assign(new Error("abgebrochen"), { cancelled: true });
-      return state.client.search(name);
-    });
-    return { results, failed: false };
-  } catch (err) {
-    if (err?.status === 401 || err?.cancelled) throw err;
-    console.warn("Import-Suche", name, err);
-    return { results: [], failed: true };
-  }
-}
-
-// ---------- Platzhalter für Task 3 ----------
+// ---------- Schnittstelle für Task 3 ----------
 
 /**
- * Speichert die Auswahl (Task 3). selection: [{entryId, item (TMDB-Kerndaten), rating (0 = ohne Sterne → 6),
- * kind, maxSeason, name, seen (schon gesehen, bewusst angehakt)}].
+ * Speichert die Auswahl (Task 3). selection: [{entryId, mediaType (= item.media_type, maßgeblich), item (TMDB-Kerndaten),
+ * rating (0 = ohne Sterne → 6), kind (Gruppe, nur Info), maxSeason, name, seen (schon gesehen, bewusst angehakt)}].
  */
 export async function startImport(selection) {
   console.info("startImport", selection.length);
   toast(`${selection.length} Titel ausgewählt. Das Speichern folgt in Kürze.`);
 }
 
-/** Für Task 3: gespeicherte Einträge aus Vorschau und Entwurf entfernen. */
+/** Gespeicherte Einträge aus Vorschau und Entwurf entfernen. Sind alle weg, ist der Import beendet. */
 export function dropEntries(ids) {
-  if (!session) return;
+  if (!session) return 0;
   const drop = new Set(ids);
   session.entries = session.entries.filter((e) => !drop.has(e.id));
+  if (!session.entries.length) { finishImport(); return 0; }
   renderList();
   scheduleSave();
+  return session.entries.length;
+}
+
+/** Import abgeschlossen: Vorschau schließen und Entwurf löschen. */
+export function finishImport() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  closeReview();
+  clearDraft();
 }
 
 function selection() {
   return session.entries.filter(included).map((e) => ({
-    entryId: e.id, item: e.item, rating: e.rating, kind: e.group.kind, maxSeason: e.group.maxSeason,
-    name: e.group.name, seen: !!seenOf(e),
+    entryId: e.id, mediaType: e.item.media_type, item: e.item, rating: e.rating, kind: e.group.kind,
+    maxSeason: e.group.maxSeason, name: e.group.name, seen: !!seenOf(e),
   }));
-}
-
-// ---------- Zeile ----------
-
-function srcLine(e) {
-  const g = e.group;
-  const parts = [`aus Datei: ${g.name}`];
-  if (g.maxSeason != null) parts.push(`bis Staffel ${g.maxSeason}`);
-  if (g.kind === "tv") parts.push(g.episodes === 1 ? "1 Folge" : `${g.episodes.toLocaleString("de-DE")} Folgen`);
-  else if (g.episodes > 1) parts.push(`${g.episodes.toLocaleString("de-DE")} Einträge`);
-  return parts.join(" · ");
-}
-
-function setStars(box, n) {
-  [...box.children].forEach((b, i) => {
-    b.classList.toggle("on", i < n);
-    b.setAttribute("aria-pressed", String(i + 1 === n));
-    b.tabIndex = i + 1 === (n || 1) ? 0 : -1;
-  });
-}
-
-function starsFor(e) {
-  const box = el("div", { class: "stars import-stars", role: "group", "aria-label": `Sterne für ${normalizeResult(e.item).title}` });
-  const rate = (n, focus) => {
-    e.rating = n === e.rating ? 0 : n; // derselbe Stern noch einmal = leeren
-    setStars(box, e.rating);
-    if (focus) box.children[(e.rating || n) - 1].focus();
-    changed();
-  };
-  box.append(...Array.from({ length: 10 }, (_, i) =>
-    el("button", { type: "button", class: "star", "aria-label": `${i + 1} von 10 Sternen`, text: "★", onclick: () => rate(i + 1) })));
-  box.addEventListener("keydown", (ev) => {
-    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key];
-    if (!step) return;
-    ev.preventDefault();
-    const n = Math.min(10, Math.max(1, (e.rating || 0) + step));
-    e.rating = 0; // rate() setzt n (kein Leeren beim Blättern)
-    rate(n, true);
-  });
-  setStars(box, e.rating);
-  return box;
-}
-
-function rowFor(e) {
-  const flags = el("p", { class: "import-flags" });
-  const li = el("li", { class: "import-row" });
-  if (e.item) {
-    const n = normalizeResult(e.item);
-    const seen = seenOf(e);
-    if (!e.confident) flags.append(el("span", { class: "flag flag-warn", text: "unsicher" }));
-    if (seen) flags.append(el("span", { class: "flag", text: seen.userRating ? `schon gesehen ★ ${seen.userRating}` : "schon gesehen" }));
-    const box = el("input", { type: "checkbox" });
-    box.checked = included(e);
-    box.addEventListener("change", () => { e.include = box.checked; li.classList.toggle("off", !box.checked); changed(); });
-    li.classList.toggle("off", !box.checked);
-    li.append(
-      el("div", { class: "import-top" },
-        posterImg(n.poster, "import-poster"),
-        el("div", { class: "import-text" },
-          el("p", { class: "import-title" }, el("span", { text: n.title }),
-            n.year ? el("span", { class: "import-year", text: ` ${n.year}` }) : null,
-            el("span", { class: "type-badge", text: n.mediaType === "tv" ? "Serie" : "Film" })),
-          el("p", { class: "import-src", text: srcLine(e) }),
-          flags.childElementCount ? flags : null)),
-      starsFor(e),
-      el("div", { class: "import-actions" },
-        el("label", { class: "check import-check" }, box, "übernehmen"),
-        el("button", { type: "button", class: "btn btn-quiet btn-small", "aria-expanded": "false", text: "Anderer Treffer",
-          onclick: (ev) => togglePanel(e, li, ev.currentTarget) }),
-        e.group.via === "prefix" && e.group.members?.length > 1 ? splitButton(e) : null));
-  } else {
-    li.classList.add("missing");
-    flags.append(el("span", { class: "flag flag-warn", text: e.failed ? "Suche fehlgeschlagen" : "nicht gefunden" }));
-    li.append(el("div", { class: "import-top" },
-      posterImg(null, "import-poster"),
-      el("div", { class: "import-text" },
-        el("p", { class: "import-title" }, el("span", { text: e.group.name })),
-        el("p", { class: "import-src", text: srcLine(e) }), flags)));
-    li.append(panel(e, li));
-  }
-  rows.set(e.id, { li, entry: e });
-  return li;
-}
-
-function splitButton(e) {
-  const n = e.group.members.length;
-  const btn = el("button", { type: "button", class: "btn btn-quiet btn-small", text: `Aufteilen (${n})`,
-    title: `In ${n} einzelne Titel aufteilen` });
-  btn.addEventListener("click", () => splitEntry(e, btn));
-  return btn;
-}
-
-// ---------- Anderer Treffer ----------
-
-function matchButton(e, r) {
-  const n = normalizeResult(r);
-  return el("li", {}, el("button", { type: "button", class: "match-row", onclick: () => choose(e, r) },
-    posterImg(n.poster, "match-poster"),
-    el("span", { class: "match-text" },
-      el("span", { class: "match-title", text: n.title }),
-      el("span", { class: "match-stars", text: [n.mediaType === "tv" ? "Serie" : "Film", n.year].filter(Boolean).join(", ") }))));
-}
-
-function panel(e, li) {
-  const list = el("ul", { class: "match-list" });
-  const hint = el("p", { class: "hint", "aria-live": "polite" });
-  const input = el("input", { type: "search", "aria-label": "Titel bei TMDB suchen", enterkeyhint: "search" });
-  input.value = e.group.name;
-  const show = (results) => {
-    const own = e.item ? itemKey(e.item) : null;
-    const items = results.map(coreItem).filter((r) => r && itemKey(r) !== own).slice(0, 8);
-    list.replaceChildren(...items.map((r) => matchButton(e, r)));
-    hint.textContent = items.length ? "" : "Keine weiteren Treffer.";
-  };
-  const run = async (q) => {
-    hint.textContent = "Suche läuft …";
-    try {
-      const { results, failed } = await searchTitle(q);
-      if (failed) { hint.textContent = "Die Suche hat nicht geklappt. Versuche es noch einmal."; return; }
-      show(results);
-    } catch (err) {
-      hint.textContent = "";
-      handleError(err, "Suche");
-    }
-  };
-  const form = el("form", { class: "import-search" }, input,
-    el("button", { type: "submit", class: "btn btn-ghost btn-small", text: "Suchen" }));
-  form.addEventListener("submit", (ev) => { ev.preventDefault(); if (input.value.trim()) run(input.value.trim()); });
-  const box = el("div", { class: "import-alt" }, list, hint, form);
-  if (e.item && e.group.members?.length > 1 && e.group.via !== "prefix") {
-    box.append(el("p", { class: "hint", text: `Die Datei fasst hier ${e.group.members.length} Einträge zusammen. Falsch?` }), splitButton(e));
-  }
-  if (e.item) {
-    if (e.alternatives.length) show(e.alternatives);
-    else run(e.group.name);
-  }
-  return box;
-}
-
-function togglePanel(e, li, btn) {
-  const open = li.querySelector(".import-alt");
-  if (open) { open.remove(); btn.setAttribute("aria-expanded", "false"); return; }
-  btn.setAttribute("aria-expanded", "true");
-  li.append(panel(e, li));
-  li.querySelector(".import-alt input").focus();
-}
-
-function choose(e, r) {
-  const old = e.item;
-  e.item = coreItem(r);
-  e.confident = true; // vom Nutzer bestätigt
-  e.failed = false;
-  e.include = null;
-  e.alternatives = [old, ...e.alternatives].filter((x) => x && itemKey(x) !== itemKey(e.item)).slice(0, 5);
-  const before = session.entries.length;
-  session.entries = mergeDuplicates(session.entries);
-  if (session.entries.length < before) toast(`Mit dem vorhandenen Eintrag „${normalizeResult(e.item).title}“ zusammengeführt.`);
-  renderList();
-  changed();
-}
-
-async function splitEntry(e, btn) {
-  const parts = splitGroup(e.group);
-  if (parts.length > 10 && !confirm(`In ${parts.length} einzelne Titel aufteilen? Jeder wird einzeln bei TMDB gesucht.`)) return;
-  btn.disabled = true;
-  btn.textContent = "Wird aufgeteilt …";
-  let made;
-  try {
-    made = await Promise.all(parts.map(async (p) => {
-      const { results, failed } = await searchTitle(p.name);
-      return makeEntry(p, pickMatch(results, p), failed);
-    }));
-  } catch (err) {
-    btn.disabled = false;
-    btn.textContent = "Aufteilen";
-    handleError(err, "Aufteilen");
-    return;
-  }
-  const i = session.entries.indexOf(e);
-  if (i < 0) return; // inzwischen verworfen
-  for (const m of made) m.rating = e.rating; // gesetzte Sterne gelten für alle Teile
-  session.entries.splice(i, 1, ...made);
-  session.entries = mergeDuplicates(session.entries);
-  renderList();
-  changed();
 }
 
 // ---------- Liste, Filter, Kopfzeile ----------
 
 function changed() {
-  renderBar();
-  renderChips();
+  renderHead();
   scheduleSave();
 }
 
-function renderChips() {
-  const box = root.querySelector(".import-chips");
-  box.replaceChildren(...FILTERS.map(([key, label]) => {
-    const n = session.entries.filter(MATCHERS[key]).length;
-    return el("button", { type: "button", class: "chip", "aria-pressed": String(filter === key),
-      text: `${label} ${n.toLocaleString("de-DE")}`,
-      onclick: () => { filter = key; shown = PAGE; renderChips(); renderList(); } });
-  }));
+/** Chips, Kopfzeile und Leiste in einem Durchlauf. */
+function renderHead() {
+  if (!root || !session) return;
+  const counts = { all: 0, unrated: 0, unsure: 0, missing: 0, seen: 0 };
+  let sel = 0;
+  for (const e of session.entries) {
+    counts.all++;
+    if (!e.item) { counts.missing++; continue; }
+    if (!e.confident) counts.unsure++;
+    if (seenOf(e)) counts.seen++;
+    if (included(e)) { sel++; if (!e.rating) counts.unrated++; }
+  }
+  const de = (n) => n.toLocaleString("de-DE");
+  root.querySelector(".import-lead").textContent =
+    `${label} · ${de(counts.all - counts.missing)} von ${de(counts.all)} Titeln gefunden`;
+  root.querySelector(".import-chips").replaceChildren(...FILTERS.map(([key, text]) =>
+    el("button", { type: "button", class: "chip", "aria-pressed": String(filter === key), text: `${text} ${de(counts[key])}`,
+      onclick: () => { filter = key; shown = PAGE; renderList(); } })));
+
+  const long = root.querySelector(".import-summary .long");
+  const short = root.querySelector(".import-summary .short");
+  const btn = root.querySelector(".import-go");
+  if (!seenReady()) {
+    long.textContent = short.textContent = state.seenFailed
+      ? "Gesehen konnte nicht geladen werden – Importieren erst danach."
+      : "Gesehen wird noch geladen …";
+    btn.disabled = true;
+  } else {
+    long.textContent = counts.unrated
+      ? `${de(sel)} ausgewählt · davon ${de(counts.unrated)} ohne Sterne (werden mit 6 gespeichert)`
+      : `${de(sel)} ausgewählt`;
+    short.textContent = counts.unrated ? `${de(sel)} · ${de(counts.unrated)} ohne ★` : `${de(sel)} ausgewählt`;
+    btn.disabled = !sel;
+  }
+  btn.setAttribute("aria-label", `${de(sel)} Titel importieren`);
+  btn.querySelector(".long").textContent = `${de(sel)} Titel importieren`;
+  btn.querySelector(".short").textContent = `Importieren (${de(sel)})`;
 }
 
-function renderBar() {
-  const sel = session.entries.filter(included);
-  const unrated = sel.filter((e) => !e.rating).length;
-  const n = sel.length.toLocaleString("de-DE");
-  root.querySelector(".import-summary").textContent = unrated
-    ? `${n} ausgewählt · davon ${unrated.toLocaleString("de-DE")} ohne Sterne (werden mit 6 gespeichert)`
-    : `${n} ausgewählt`;
-  const btn = root.querySelector(".import-go");
-  btn.textContent = `${n} Titel importieren`;
-  btn.disabled = !sel.length;
+function setMore(rest) {
+  const more = root.querySelector(".import-more");
+  more.hidden = rest <= 0;
+  more.textContent = `Weitere ${Math.min(PAGE, rest)} anzeigen`;
 }
 
 export function renderList() {
   if (!root || !session) return;
-  rows.clear();
   const list = ordered();
   const ul = root.querySelector(".import-list");
-  ul.replaceChildren(...list.slice(0, shown).map(rowFor));
+  ul.replaceChildren(...list.slice(0, shown).map((e) => rowFor(e, ctx)));
   if (!list.length) ul.append(el("li", { class: "hint import-empty", text: "Kein Titel passt zu diesem Filter." }));
-  const more = root.querySelector(".import-more");
-  const rest = list.length - shown;
-  more.hidden = rest <= 0;
-  more.textContent = `Weitere ${Math.min(PAGE, rest)} anzeigen`;
-  renderChips();
-  renderBar();
+  setMore(list.length - shown);
+  renderHead();
 }
 
 function showMore() {
   const list = ordered();
-  const ul = root.querySelector(".import-list");
-  ul.append(...list.slice(shown, shown + PAGE).map(rowFor));
+  root.querySelector(".import-list").append(...list.slice(shown, shown + PAGE).map((e) => rowFor(e, ctx)));
   shown += PAGE;
-  const rest = list.length - shown;
-  const more = root.querySelector(".import-more");
-  more.hidden = rest <= 0;
-  more.textContent = `Weitere ${Math.min(PAGE, rest)} anzeigen`;
+  setMore(list.length - shown);
+}
+
+/** Neu aufbauen und dabei offene Panels (mit Suchtext) und den Fokus behalten. */
+function rerenderKeepingState() {
+  const ul = root.querySelector(".import-list");
+  const panels = new Map();
+  for (const li of ul.querySelectorAll(".import-row")) {
+    const input = li.querySelector(".import-alt input");
+    if (input) panels.set(li.dataset.id, input.value);
+  }
+  const active = document.activeElement;
+  const focusLi = active && ul.contains(active) ? active.closest(".import-row") : null;
+  const controls = (li) => [...li.querySelectorAll("button, input")];
+  const inSearch = !!active?.matches?.(".import-alt input");
+  const focusIdx = focusLi && !inSearch ? controls(focusLi).indexOf(active) : -1;
+  renderList();
+  for (const li of ul.querySelectorAll(".import-row")) {
+    const id = li.dataset.id;
+    if (!panels.has(id)) continue;
+    if (li.classList.contains("missing")) restoreQuery(li, panels.get(id));
+    else {
+      const e = session.entries.find((x) => String(x.id) === id);
+      if (e) togglePanel(e, li, ctx, panels.get(id));
+    }
+  }
+  if (focusLi) {
+    const li = ul.querySelector(`.import-row[data-id="${focusLi.dataset.id}"]`);
+    const target = inSearch ? li?.querySelector(".import-alt input") : li && controls(li)[focusIdx];
+    (target || li?.querySelector("button, input"))?.focus();
+  }
 }
 
 /** Zeigt die Vorschau für eine Sitzung im Container; onRestart: „Neu beginnen“. */
-export function showReview(container, sess, { label, onRestart }) {
+export function showReview(container, sess, opts) {
   session = sess;
   root = container;
+  label = opts.label;
   filter = "all";
   shown = PAGE;
   quotaWarned = false;
-  const found = sess.entries.filter((e) => e.item).length;
+  seenMap = null;
+  const twin = () => [el("span", { class: "long" }), el("span", { class: "short", "aria-hidden": "true" })];
   container.replaceChildren(
     el("div", { class: "import-review-head" },
-      el("p", { class: "import-lead", text: `${label} · ${found.toLocaleString("de-DE")} von ${sess.entries.length.toLocaleString("de-DE")} Titeln gefunden` }),
-      el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Neu beginnen", onclick: onRestart })),
+      el("p", { class: "import-lead" }),
+      el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Neu beginnen", onclick: opts.onRestart })),
     el("p", { class: "hint import-help", text: "Tippe Sterne an. Ohne Sterne werden angehakte Titel mit 6 gespeichert." }),
     el("div", { class: "chips import-chips", role: "group", "aria-label": "Filter" }),
     el("ul", { class: "import-list" }),
     el("button", { type: "button", class: "btn btn-ghost import-more", hidden: "", onclick: showMore }),
     el("div", { class: "import-bar" },
-      el("p", { class: "import-summary", role: "status", "aria-live": "polite" }),
-      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => startImport(selection()) })));
+      el("p", { class: "import-summary", role: "status", "aria-live": "polite" }, ...twin()),
+      el("button", { type: "button", class: "btn btn-primary import-go", onclick: () => startImport(selection()) }, ...twin())));
   renderList();
   scheduleSave();
 }
 
+/** Vorschau verlassen (z. B. Neu beginnen, Abmelden). Ein ausstehender Entwurf wird vorher gespeichert. */
 export function closeReview() {
   if (saveTimer) flushSave();
   session = null;
   root = null;
-  rows.clear();
+}
+
+/** Beim Öffnen der Import-Ansicht: Gesehen-Stand neu bewerten. */
+export function refreshReview() {
+  seenMap = null;
+  if (root && session) rerenderKeepingState();
 }
 
 // Gesehen lädt später oder ändert sich: Markierungen und Standard-Häkchen neu bewerten.
 onSeenChanged(() => {
-  if (root && session && !root.closest("[hidden]")) renderList();
+  seenMap = null;
+  if (root && session && !root.closest("[hidden]")) rerenderKeepingState();
 });

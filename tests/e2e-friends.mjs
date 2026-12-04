@@ -214,6 +214,8 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.waitForFunction(() => document.querySelector("#seen-hours")?.textContent === "76 Std. geschaut", null, { timeout: 10000 });
     await page.click('#tabs [data-view="friends"]');
     await page.waitForSelector("#profile-form:not([hidden])");
+    // Vorschlag aus dem TMDB-Konto abwarten, dann überschreiben (sonst Wettlauf mit der Antwort).
+    await page.waitForFunction(() => document.querySelector("#profile-name").value === "nils");
     await page.fill("#profile-name", "Nils");
     await page.check("#profile-ok");
     const t0 = log.length;

@@ -9,7 +9,7 @@ import { syncDetailToggle } from "./views/detail.js";
 import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter } from "./views/seen.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
-import { bindImport } from "./views/importView.js";
+import { bindImport, resetImport } from "./views/importView.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
@@ -25,6 +25,7 @@ function showSetup(message, kind = "error") {
   $("setup").hidden = false;
   if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
+  resetImport(); // Import-Sitzung gehört zum bisherigen Konto
   $("read-token").value = state.settings.readToken || "";
   const msg = $("setup-message");
   msg.hidden = !message;

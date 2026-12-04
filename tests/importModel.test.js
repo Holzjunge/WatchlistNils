@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft } from "../js/importModel.js";
+
+const group = (name, extra = {}) => ({
+  name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
+  members: [name], memberInfo: [{ lastDate: null, episodes: 1 }], singleKind: "movie", ...extra,
+});
+const tv = (id, name) => ({ id, media_type: "tv", name, poster_path: "/p.jpg", overview: "lang", popularity: 3 });
+
+test("coreItem: nur Kernfelder, ungültig → null", () => {
+  assert.deepEqual(coreItem(tv(1, "Dark")), { id: 1, media_type: "tv", name: "Dark", poster_path: "/p.jpg" });
+  assert.equal(coreItem({ id: 1, media_type: "person" }), null);
+  assert.equal(coreItem(null), null);
+});
+
+test("mergeDuplicates: höchste Staffel, Summe der Folgen, Sterne bleiben", () => {
+  const a = makeEntry(group("Haus des Geldes", { maxSeason: 3, episodes: 2 }), { item: tv(7, "Haus des Geldes") });
+  const b = makeEntry(group("Money Heist", { maxSeason: 5, episodes: 1 }), { item: tv(7, "Haus des Geldes"), confident: true });
+  b.rating = 8;
+  const c = makeEntry(group("Dark"), { item: tv(8, "Dark") });
+  const out = mergeDuplicates([a, c, b]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].group.maxSeason, 5);
+  assert.equal(out[0].group.episodes, 3);
+  assert.equal(out[0].rating, 8);
+  assert.equal(out[0].confident, true);
+  assert.deepEqual(out[0].group.members, ["Haus des Geldes", "Money Heist"]);
+  assert.equal(out[1], c);
+});
+
+test("toDraft: Originaltitel nur für Präfix-Gruppen (max. 50), mit Konto", () => {
+  const many = Array.from({ length: 80 }, (_, i) => `Serie: Folge ${i}`);
+  const info = many.map(() => ({ lastDate: null, episodes: 1 }));
+  const p = makeEntry(group("Serie", { via: "prefix", members: many, memberInfo: info }), {});
+  const m = makeEntry(group("Dark", { via: "marker", members: many, memberInfo: info }), { item: tv(8, "Dark") });
+  const d = toDraft({ hash: "abc", account: 42, fmt: { kind: "netflix" }, profile: null, entries: [p, m] });
+  assert.equal(d.account, 42);
+  assert.equal(d.entries[0].g.members.length, 50);
+  assert.equal(d.entries[0].g.memberInfo.length, 50);
+  assert.deepEqual(d.entries[1].g.members, []);
+});
+
+test("fromDraft: members und memberInfo bleiben gepaart, kaputte Einträge fallen weg", () => {
+  const d = {
+    v: 1, hash: "h", account: 42, fmt: {}, entries: [
+      { g: { name: "Serie", via: "prefix", members: ["A", 5, "B"], memberInfo: [{ episodes: 2 }, { episodes: 9 }, { episodes: 3, lastDate: "2026-01-02" }] },
+        item: null, c: 0, r: 4, i: true },
+      { g: { name: "" } },
+      null,
+    ],
+  };
+  const s = fromDraft(d);
+  assert.equal(s.account, 42);
+  assert.equal(s.entries.length, 1);
+  assert.deepEqual(s.entries[0].group.members, ["A", "B"]);
+  assert.deepEqual(s.entries[0].group.memberInfo, [{ lastDate: null, episodes: 2 }, { lastDate: "2026-01-02", episodes: 3 }]);
+  assert.equal(s.entries[0].rating, 4);
+  assert.equal(fromDraft({ v: 2 }), null);
+});
