@@ -74,6 +74,12 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
 
   const listRequest = (method, path, opts = {}) => request(method, path, { v4: true, token: accessToken, ...opts });
 
+  async function batchItems(method, listId, items) {
+    for (let i = 0; i < items.length; i += 50) {
+      assertItemsOk(await listRequest(method, `/list/${listId}/items`, { body: { items: items.slice(i, i + 50) } }));
+    }
+  }
+
   return {
     async createRequestTokenV4(redirectTo) {
       const data = await request("POST", "/auth/request_token", { v4: true, body: { redirect_to: redirectTo } });
@@ -92,6 +98,10 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     },
     async getAccountId() {
       return (await request("GET", "/account", { session: true })).id;
+    },
+    async getAccount() {
+      const d = await request("GET", "/account", { session: true });
+      return { id: d.id, username: d.username, name: d.name };
     },
     async search(query) {
       const data = await request("GET", "/search/multi", { params: { query, include_adult: false } });
@@ -115,22 +125,59 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     async deleteRating(mediaType, id) {
       await request("DELETE", `/${mediaType}/${id}/rating`, { session: true, body: {} });
     },
-    async findOrCreateDetailsList(accountObjectId) {
+    async createList({ name, description, isPublic = false }) {
+      const body = { name, iso_639_1: "de", public: isPublic };
+      if (description) body.description = description;
+      const created = await listRequest("POST", "/list", { body });
+      return created.id;
+    },
+    async findListByName(accountObjectId, name) {
       let page = 1;
       let totalPages = 1;
       do {
         const data = await listRequest("GET", `/account/${accountObjectId}/lists`, { params: { page } });
         totalPages = data.total_pages || 1;
-        const hit = (data.results || []).find((l) => l.name === DETAILS_LIST_NAME);
+        const hit = (data.results || []).find((l) => l.name === name);
         if (hit) return hit.id;
         page++;
       } while (page <= totalPages);
-      const created = await listRequest("POST", "/list", {
-        body: { name: DETAILS_LIST_NAME, iso_639_1: "de", public: false },
-      });
-      return created.id;
+      return null;
     },
+    async findOrCreateDetailsList(accountObjectId) {
+      const found = await this.findListByName(accountObjectId, DETAILS_LIST_NAME);
+      if (found) return found;
+      return this.createList({ name: DETAILS_LIST_NAME, isPublic: false });
+    },
+    async updateListDescription(listId, description) {
+      await listRequest("PUT", `/list/${listId}`, { body: { description } });
+    },
+    async deleteList(listId) {
+      await listRequest("DELETE", `/list/${listId}`);
+    },
+    // Öffentliche Liste (auch fremde): Lesetoken statt Benutzer-Token.
+    async getListFull(listId) {
+      const list = { name: "", description: "", public: false, items: [], comments: {} };
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const data = await request("GET", `/list/${listId}`, { v4: true, params: { page } });
+        if (page === 1) {
+          list.name = data.name || "";
+          list.description = data.description || "";
+          list.public = !!data.public;
+        }
+        totalPages = data.total_pages || 1;
+        list.items.push(...(data.results || []));
+        for (const [k, v] of Object.entries(data.comments || {})) if (v != null) list.comments[k] = v;
+        page++;
+      } while (page <= totalPages);
+      return list;
+    },
+    addListItems: (listId, items) => batchItems("POST", listId, items),
+    updateListItems: (listId, items) => batchItems("PUT", listId, items),
+    removeListItems: (listId, items) => batchItems("DELETE", listId, items),
     async getListComments(listId) {
+      // Private Detail-Liste: Benutzer-Token (getListFull nutzt den Lesetoken).
       const comments = {};
       let page = 1;
       let totalPages = 1;
@@ -149,12 +196,10 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
         // Bereits vorhanden (4xx) ist kein Fehler; Anmeldung, Netzwerk und 5xx schon.
         if (!(err instanceof TmdbError) || err.status < 400 || err.status >= 500 || err.status === 401 || err.status === 403) throw err;
       }
-      assertItemsOk(await listRequest("PUT", `/list/${listId}/items`, {
-        body: { items: [{ media_type: mediaType, media_id: id, comment }] },
-      }));
+      await batchItems("PUT", listId, [{ media_type: mediaType, media_id: id, comment }]);
     },
     async removeListItem(listId, mediaType, id) {
-      assertItemsOk(await listRequest("DELETE", `/list/${listId}/items`, { body: { items: [{ media_type: mediaType, media_id: id }] } }));
+      await batchItems("DELETE", listId, [{ media_type: mediaType, media_id: id }]);
     },
     getSeason(tvId, n) {
       return request("GET", `/tv/${tvId}/season/${n}`);

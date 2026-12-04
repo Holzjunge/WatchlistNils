@@ -273,3 +273,85 @@ test("429: zweite 429 wirft TmdbError", async () => {
   await assert.rejects(() => c.search("x"), (e) => e instanceof TmdbError && e.status === 429);
   assert.equal(f.calls.length, 2);
 });
+
+test("createList sendet Name, Beschreibung und public", async () => {
+  const f = fakeFetch(() => ({ body: { id: "L9" } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const id = await c.createList({ name: "N", description: "D", isPublic: true });
+  assert.equal(id, "L9");
+  assert.equal(f.calls[0].opts.method, "POST");
+  assert.equal(f.calls[0].url.pathname, "/4/list");
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer AT");
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { name: "N", iso_639_1: "de", description: "D", public: true });
+});
+
+test("findListByName durchsucht alle Seiten", async () => {
+  const f = fakeFetch((u) => {
+    const page = Number(u.searchParams.get("page"));
+    return { body: { total_pages: 2, results: page === 1 ? [{ id: "a", name: "x" }] : [{ id: "b", name: "Ziel" }] } };
+  });
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.equal(await c.findListByName("acc", "Ziel"), "b");
+  assert.equal(await c.findListByName("acc", "nix"), null);
+});
+
+test("updateListDescription und deleteList", async () => {
+  const f = fakeFetch(() => ({ body: { success: true } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await c.updateListDescription("L1", "neu");
+  assert.equal(f.calls[0].opts.method, "PUT");
+  assert.equal(f.calls[0].url.pathname, "/4/list/L1");
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { description: "neu" });
+  await c.deleteList("L1");
+  assert.equal(f.calls[1].opts.method, "DELETE");
+  assert.equal(f.calls[1].url.pathname, "/4/list/L1");
+});
+
+test("getListFull liest alle Seiten mit Lesetoken", async () => {
+  const f = fakeFetch((u) => {
+    const page = Number(u.searchParams.get("page"));
+    return { body: {
+      name: "N", description: "D", public: true, total_pages: 2,
+      results: [{ id: page, media_type: "movie" }],
+      comments: page === 1 ? { "movie:1": "{\"r\":5}", "movie:2": null } : { "tv:3": "x" },
+    } };
+  });
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const l = await c.getListFull("L1");
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[0].opts.headers.Authorization, "Bearer RT");
+  assert.equal(l.name, "N");
+  assert.equal(l.description, "D");
+  assert.equal(l.public, true);
+  assert.equal(l.items.length, 2);
+  assert.deepEqual(l.comments, { "movie:1": "{\"r\":5}", "tv:3": "x" });
+});
+
+test("Batch-Methoden arbeiten in 50er-Blöcken", async () => {
+  const f = fakeFetch(() => ({ body: { results: [{ success: true }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  const items = Array.from({ length: 120 }, (_, i) => ({ media_type: "movie", media_id: i }));
+  await c.addListItems("L1", items);
+  assert.equal(f.calls.length, 3);
+  assert.deepEqual(f.calls.map((x) => JSON.parse(x.opts.body).items.length), [50, 50, 20]);
+  assert.ok(f.calls.every((x) => x.opts.method === "POST" && x.url.pathname === "/4/list/L1/items"));
+  await c.updateListItems("L1", items.slice(0, 10));
+  assert.equal(f.calls[3].opts.method, "PUT");
+  await c.removeListItems("L1", items.slice(0, 10));
+  assert.equal(f.calls[4].opts.method, "DELETE");
+  await c.addListItems("L1", []);
+  assert.equal(f.calls.length, 5);
+});
+
+test("Batch-Methoden melden abgelehnte Elemente", async () => {
+  const f = fakeFetch(() => ({ body: { results: [{ success: false }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  await assert.rejects(() => c.updateListItems("L1", [{ media_type: "movie", media_id: 1 }]), TmdbError);
+});
+
+test("getAccount liefert id, username, name", async () => {
+  const f = fakeFetch(() => ({ body: { id: 7, username: "u", name: "Nils", extra: 1 } }));
+  const c = createClient({ readToken: "RT", sessionId: "S", fetchFn: f });
+  assert.deepEqual(await c.getAccount(), { id: 7, username: "u", name: "Nils" });
+  assert.equal(f.calls[0].url.pathname, "/3/account");
+});
