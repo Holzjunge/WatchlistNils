@@ -1,8 +1,9 @@
 // Import-Vorschau: Liste, Filter, Kopfzeile, Entwurf speichern. Zeilen in importRow.js.
-import { itemKey, writeDraft, clearDraft } from "../importModel.js";
-import { state, onSeenChanged } from "../state.js";
+import { itemKey, writeDraft, clearDraft, mergeDuplicates } from "../importModel.js";
+import { state, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { el, toast } from "../ui.js";
-import { rowFor, togglePanel, restoreQuery } from "./importRow.js";
+import { handleError } from "../actions.js";
+import { rowFor, togglePanel, restoreQuery, researchFailed } from "./importRow.js";
 import { runImport } from "./importSave.js";
 
 const PAGE = 50;
@@ -29,10 +30,14 @@ function seenOf(e) {
 const included = (e) => !!e.item && (e.include ?? !seenOf(e));
 /** Erst wenn Gesehen geladen ist, ist „schon gesehen“ verlässlich (sonst würde Task 3 überschreiben). */
 const seenReady = () => state.seenLoaded && !state.seenFailed;
+/** Watchlist geladen: sonst würden gespeicherte Titel nicht von der Watchlist entfernt. */
+const listReady = () => state.loaded && !state.listFailed;
+/** Wird mit 6 gespeichert: angehakt, ohne neue Sterne und ohne bisherige Bewertung. */
+const unratedSel = (e) => included(e) && !e.rating && !seenOf(e)?.userRating;
 
 const MATCHERS = {
   all: () => true,
-  unrated: (e) => included(e) && !e.rating,
+  unrated: unratedSel,
   unsure: (e) => !!e.item && !e.confident,
   missing: (e) => !e.item,
   seen: (e) => !!seenOf(e),
@@ -77,7 +82,7 @@ export function startImport(sel, opts) {
   if (!root || !session) return;
   flushSave();
   const api = {
-    root, lock, finish: finishImport, retry: retryImport,
+    root, lock, finish: finishImport, retry: retryImport, active: () => !!session,
     drop: (ids) => { dropEntries(ids); if (session) flushSave(); }, // sofort sichern: nach einem Absturz nicht doppelt senden
   };
   return runImport(sel, api, opts);
@@ -112,14 +117,15 @@ export function dropEntries(ids) {
 export function finishImport() {
   clearTimeout(saveTimer);
   saveTimer = null;
+  const account = session?.account ?? state.settings.accountId ?? null;
   closeReview();
-  clearDraft();
+  clearDraft(account);
 }
 
 function selection() {
   return session.entries.filter(included).map((e) => ({
     entryId: e.id, mediaType: e.item.media_type, item: e.item, rating: e.rating, kind: e.group.kind,
-    maxSeason: e.group.maxSeason, name: e.group.name, seen: !!seenOf(e),
+    maxSeason: e.group.maxSeason, name: e.group.name, seen: !!seenOf(e), oldRating: seenOf(e)?.userRating || 0,
   }));
 }
 
@@ -135,13 +141,17 @@ function renderHead() {
   if (!root || !session) return;
   const counts = { all: 0, unrated: 0, unsure: 0, missing: 0, seen: 0 };
   let sel = 0;
+  let failedSearches = 0;
   for (const e of session.entries) {
     counts.all++;
+    if (e.failed) failedSearches++;
     if (!e.item) { counts.missing++; continue; }
     if (!e.confident) counts.unsure++;
     if (seenOf(e)) counts.seen++;
-    if (included(e)) { sel++; if (!e.rating) counts.unrated++; }
+    if (included(e)) { sel++; if (unratedSel(e)) counts.unrated++; }
   }
+  const research = root.querySelector(".import-research");
+  if (!research.disabled) research.hidden = !failedSearches;
   const de = (n) => n.toLocaleString("de-DE");
   root.querySelector(".import-lead").textContent =
     `${label} · ${de(counts.all - counts.missing)} von ${de(counts.all)} Titeln gefunden`;
@@ -156,6 +166,11 @@ function renderHead() {
     long.textContent = short.textContent = state.seenFailed
       ? "Gesehen konnte nicht geladen werden – Importieren erst danach."
       : "Gesehen wird noch geladen …";
+    btn.disabled = true;
+  } else if (!listReady()) {
+    long.textContent = short.textContent = state.listFailed
+      ? "Watchlist konnte nicht geladen werden – Importieren erst danach."
+      : "Watchlist wird noch geladen …";
     btn.disabled = true;
   } else {
     long.textContent = counts.unrated
@@ -235,7 +250,10 @@ export function showReview(container, sess, opts) {
   container.replaceChildren(
     el("div", { class: "import-review-head" },
       el("p", { class: "import-lead" }),
-      el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Neu beginnen", onclick: opts.onRestart })),
+      el("div", { class: "import-head-buttons" },
+        el("button", { type: "button", class: "btn btn-quiet btn-small import-research", hidden: "", text: "Fehlgeschlagene Suchen wiederholen",
+          onclick: (ev) => researchAll(ev.currentTarget) }),
+        el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Neu beginnen", onclick: opts.onRestart }))),
     el("p", { class: "hint import-help", text: "Tippe Sterne an. Ohne Sterne werden angehakte Titel mit 6 gespeichert." }),
     el("div", { class: "chips import-chips", role: "group", "aria-label": "Filter" }),
     el("ul", { class: "import-list" }),
@@ -259,6 +277,26 @@ export function refreshReview() {
   seenMap = null;
   if (root && session) rerenderKeepingState();
 }
+
+/** „Fehlgeschlagene Suchen wiederholen“: alle Einträge mit fehlgeschlagener Suche erneut suchen. */
+async function researchAll(btn) {
+  const sess = session;
+  btn.disabled = true;
+  btn.textContent = "Suche läuft …";
+  try {
+    const found = await researchFailed(sess.entries.filter((e) => e.failed));
+    if (session !== sess) return;
+    toast(found ? `${found.toLocaleString("de-DE")} Titel gefunden.` : "Keine weiteren Titel gefunden.");
+  } catch (err) {
+    handleError(err, "Suche");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Fehlgeschlagene Suchen wiederholen";
+    if (session === sess && root) { session.entries = mergeDuplicates(session.entries); renderList(); scheduleSave(); }
+  }
+}
+
+onWatchlistChanged(() => renderHead());
 
 // Gesehen lädt später oder ändert sich: Markierungen und Standard-Häkchen neu bewerten.
 onSeenChanged(() => {

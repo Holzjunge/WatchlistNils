@@ -45,16 +45,16 @@ export function resetImport() {
 function restart() {
   if (!confirm("Diesen Import verwerfen und neu beginnen? Gesetzte Sterne gehen verloren.")) return;
   closeReview();
-  clearDraft();
+  clearDraft(account());
   showStart();
 }
 
 // ---------- Schritt 1: Datei ----------
 
 const GUIDES = [
-  ["Netflix", "netflix.com → Profil wählen → Konto → „Wiedergabeaktivität“ → ganz unten „Alle herunterladen“. Du bekommst NetflixViewingHistory.csv (je Profil)."],
+  ["Netflix", "netflix.com → Konto → Profil wählen → „Wiedergabeaktivität“ → ganz unten „Alle herunterladen“. Du bekommst NetflixViewingHistory.csv (je Profil). Auch ViewingActivity.csv aus dem vollständigen Netflix-Datenexport funktioniert; dort wählst du das Profil."],
   ["Prime Video", "amazon.de → „Meine Daten anfordern“ → Prime Video. Im ZIP liegt eine CSV-Datei mit dem Seh-Verlauf (…Viewing…History…)."],
-  ["Disney+", "Über das Disney-Datenschutzformular eine Datenauskunft anfordern. Darin steckt eine CSV-Datei mit dem Seh-Verlauf."],
+  ["Disney+", "Über das Disney-Datenschutzformular eine Datenauskunft anfordern. Darin die CSV-Datei mit dem Seh-Verlauf verwenden (falls als CSV enthalten)."],
 ];
 
 function showStart(message) {
@@ -67,7 +67,7 @@ function showStart(message) {
       el("p", { class: "import-resume-text", text: `Angefangenen Import fortsetzen (${num(titles)} Titel, ${num(rated)} bewertet)` }),
       el("div", { class: "import-buttons" },
         el("button", { type: "button", class: "btn btn-primary", text: "Fortsetzen", onclick: () => resume(draft) }),
-        el("button", { type: "button", class: "btn btn-ghost", text: "Verwerfen", onclick: () => { clearDraft(); showStart(); } }))));
+        el("button", { type: "button", class: "btn btn-ghost", text: "Verwerfen", onclick: () => { clearDraft(account()); showStart(); } }))));
   }
   const input = el("input", { type: "file", id: "import-file", accept: ".csv,text/csv,.txt", class: "import-file" });
   input.addEventListener("change", () => { if (input.files?.[0]) readFile(input.files[0]); });

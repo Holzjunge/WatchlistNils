@@ -4,6 +4,7 @@ import {
   parseSeenComment, seasonMinutes, seasonNumbersToCount, episodeFallback, totals, formatHours, formatDays,
 } from "../stats.js";
 import { state, hooks, keyOf } from "../state.js";
+import { getRuntimeInfo, putRuntimeInfo } from "../runtimeCache.js";
 import { $, el, posterImg, skeletonCards, emptyState, toast } from "../ui.js";
 import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
@@ -96,8 +97,15 @@ async function seasonSum(show, n, day) {
   return value;
 }
 
+/** Kurzdaten für die Laufzeit: aus dem Cache, sonst einmal die Details laden. */
+async function runtimeInfo(entry) {
+  const hit = getRuntimeInfo(entry.key);
+  if (hit) return hit;
+  return putRuntimeInfo(entry.key, entry.mediaType, await pooled(() => fetchDetails(entry)));
+}
+
 async function computeRuntime(entry) {
-  const d = await pooled(() => fetchDetails(entry));
+  const d = await runtimeInfo(entry);
   if (entry.mediaType === "movie") {
     return { minutes: d.runtime > 0 ? d.runtime : 0, episodes: 0, noRuntime: !(d.runtime > 0), forSeasons: null };
   }

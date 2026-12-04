@@ -51,9 +51,9 @@ Im Tab **Gesehen** holst du mit **„Importieren“** deinen bisherigen Verlauf 
 
 - **Netflix:** netflix.com → Konto → Profil wählen → **Wiedergabeaktivität** → ganz unten **„Alle herunterladen“**. Du bekommst `NetflixViewingHistory.csv`. Auch der vollständige Datenexport von Netflix (`ViewingActivity.csv`) funktioniert; dort wählst du vor dem Erkennen, wessen Profil importiert werden soll.
 - **Prime Video:** Bei Amazon unter **„Meine Daten anfordern“** die Kategorie Prime Video anfordern. Im ZIP, das per E-Mail kommt, die CSV-Datei mit dem Wiedergabeverlauf auswählen.
-- **Disney+:** Über eine Datenschutz-Anfrage (Auskunft über deine Daten) bei Disney+. In der Antwort die CSV-Datei mit dem Wiedergabeverlauf verwenden.
+- **Disney+:** Über eine Datenschutz-Anfrage (Auskunft über deine Daten) bei Disney+. In der Antwort die CSV-Datei mit dem Wiedergabeverlauf verwenden (falls als CSV enthalten).
 
-> **Datenschutz:** Die Datei wird nur in deinem Browser gelesen und nirgends hochgeladen. An TMDB gehen nur die Titelnamen (für die Suche) und danach deine Bewertungen.
+> **Datenschutz:** Die Datei wird nur in deinem Browser gelesen und nirgends hochgeladen. An TMDB gehen nur die Titelnamen (für die Suche) und danach deine Bewertungen. Hast du dein Profil freigegeben, zeigt es die importierten Titel danach auch öffentlich; die App weist dich vor dem Speichern darauf hin.
 
 **Vorschau:** Die App fasst Folgen zu Serien zusammen (mit der höchsten Staffel aus der Datei), sucht jeden Titel bei TMDB und zeigt eine Liste zum Prüfen:
 
@@ -61,11 +61,11 @@ Im Tab **Gesehen** holst du mit **„Importieren“** deinen bisherigen Verlauf 
 - Ist das Häkchen **„übernehmen“** entfernt, wird der Titel übersprungen und gar nicht gespeichert.
 - **„unsicher“** heißt: Der Treffer passt nicht eindeutig. Mit **„Anderer Treffer“** wählst du eine Alternative oder suchst selbst. Titel ohne Treffer stehen unten und lassen sich dort zuordnen.
 - **„Aufteilen“** trennt eine Gruppe, die die App fälschlich als eine Serie erkannt hat, in einzelne Titel.
-- Titel, die du **schon gesehen** hast, sind markiert und nicht angehakt. Deine bisherige Bewertung bleibt, außer du hakst sie bewusst an.
+- Titel, die du **schon gesehen** hast, sind markiert und nicht angehakt. Deine bisherige Bewertung bleibt, außer du hakst sie bewusst an und vergibst neue Sterne (ohne neue Sterne bleiben die bisherigen).
 
 Mit **„N Titel importieren“** werden die Bewertungen gespeichert; bei Serien zusätzlich „Bis Staffel …“. Titel, die noch auf deiner Watchlist stehen, werden von dort entfernt. Was nicht gespeichert werden konnte, steht danach in einer Liste mit **„Erneut versuchen“**.
 
-**Entwurf:** Deine Auswahl und Sterne werden laufend im Browser gemerkt. Du kannst die Seite schließen und später mit **„Angefangenen Import fortsetzen“** weitermachen.
+**Entwurf:** Deine Auswahl und Sterne werden laufend im Browser gemerkt (je TMDB-Konto). Du kannst die Seite schließen und später mit **„Angefangenen Import fortsetzen“** weitermachen. Der Entwurf bleibt nur auf diesem Gerät; mit **„Verwerfen“** löschst du ihn.
 
 **Grenzen:**
 

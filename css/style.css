@@ -734,6 +734,7 @@ button, input, select { font: inherit; color: inherit; }
 .import-progress { width: 100%; height: 10px; accent-color: var(--accent); }
 
 .import-review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.import-head-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .import-help { margin-top: -8px; }
 .import-chips { flex: none; flex-wrap: wrap; overflow: visible; margin: 0 -2px; }
 .import-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }

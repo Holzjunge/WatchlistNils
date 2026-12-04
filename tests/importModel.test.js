@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, readPending, writePending } from "../js/importModel.js";
+import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
 
 const group = (name, extra = {}) => ({
   name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
@@ -89,6 +89,28 @@ test("readPending/writePending: je Konto, kaputte Einträge fallen weg", () => {
     writePending(42, []);
     writePending(7, []);
     assert.equal(store.size, 0);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test("Entwurf je Konto: eigener Platz, alter gemeinsamer Platz wird übernommen", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  try {
+    const e = makeEntry(group("Dark"), { item: tv(8, "Dark") });
+    // Alter Platz (vor dem Wechsel) von Konto 42
+    store.set("watchlist.importDraft", JSON.stringify(toDraft({ hash: "h", account: 42, fmt: { kind: "netflix" }, profile: null, entries: [e] })));
+    assert.equal(readDraft(42).hash, "h");
+    assert.equal(readDraft(7), null);
+    assert.ok(writeDraft({ hash: "h2", account: 42, fmt: { kind: "netflix" }, profile: null, entries: [e] }));
+    assert.ok(store.has("watchlist.importDraft.42") && !store.has("watchlist.importDraft"));
+    assert.ok(writeDraft({ hash: "h7", account: 7, fmt: { kind: "netflix" }, profile: null, entries: [e] }));
+    assert.equal(readDraft(42).hash, "h2");
+    assert.equal(readDraft(7).hash, "h7");
+    clearDraft(7);
+    assert.equal(readDraft(7), null);
+    assert.equal(readDraft(42).hash, "h2");
   } finally {
     delete globalThis.localStorage;
   }

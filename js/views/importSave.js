@@ -3,9 +3,10 @@
 import { normalizeResult } from "../logic.js";
 import { formatSeenComment } from "../stats.js";
 import { readPending, writePending } from "../importModel.js";
+import { getRuntimeInfo } from "../runtimeCache.js";
 import { state, keyOf, onList, seenEntry, onSeenChanged } from "../state.js";
 import { $, el, toast } from "../ui.js";
-import { handleError, withDetailsList, dropFromWatchlistLocal } from "../actions.js";
+import { handleError, withDetailsList, dropManyFromWatchlistLocal } from "../actions.js";
 import { seenAddedMany } from "./seen.js";
 
 const CONCURRENCY = 3;
@@ -51,8 +52,15 @@ function flushPending(aborted = () => false, only = null) {
 }
 
 async function sendPending(aborted, only) {
+  if (aborted() || state.seenCommentsFailed || !state.client) return { ok: new Set(), failed: new Set() };
+  // Veraltet: Der Kommentar wurde inzwischen anders gesetzt (z. B. im Gesehen-Dialog) → verwerfen, nicht senden.
+  let stale = false;
+  for (const p of [...pending().values()]) {
+    if ((state.seenComments[p.key] ?? null) !== p.base) { pending().delete(p.key); stale = true; }
+  }
+  if (stale) savePending();
   const items = [...pending().values()].filter((p) => !only || only.has(p.key));
-  if (!items.length || aborted() || state.seenCommentsFailed || !state.client) return { ok: new Set(), failed: new Set() };
+  if (!items.length) return { ok: new Set(), failed: new Set() };
   let attempt = 0;
   const res = await withDetailsList(async (id) => {
     const fresh = attempt++ > 0; // Liste wurde neu angelegt: alles hinzufügen
@@ -68,13 +76,18 @@ async function sendPending(aborted, only) {
   if (aborted()) return null; // abgemeldet: nichts mehr ändern, der Rest wird später nachgeholt
   const ok = new Set();
   const failed = new Set();
+  // Inzwischen verworfen oder ersetzt (Gesehen-Dialog): dessen Stand nicht überschreiben.
+  const current = (p) => pending().get(p.key) === p;
   res.withC.forEach((p, i) => {
+    if (!current(p)) return;
     if (res.upOk[i]) { state.seenComments[p.key] = commentOf(p); ok.add(p.key); } else failed.add(p.key);
   });
   res.noC.forEach((p, i) => {
+    if (!current(p)) return;
     if (res.rmOk[i]) { delete state.seenComments[p.key]; ok.add(p.key); } else failed.add(p.key);
   });
   for (const p of items) {
+    if (!current(p)) continue;
     if (!failed.has(p.key)) ok.add(p.key);
     pending().delete(p.key);
   }
@@ -124,7 +137,7 @@ onSeenChanged(() => { replay(); });
 /** Staffel für Gesehen: aus der Datei; bestehende Einträge behalten ihre Staffel, außer die neue ist größer. */
 function seasonsFor(s, prev) {
   if (s.mediaType !== "tv") return null;
-  const total = state.details.get(`tv:${s.item.id}`)?.number_of_seasons;
+  const total = state.details.get(`tv:${s.item.id}`)?.number_of_seasons ?? getRuntimeInfo(`tv:${s.item.id}`)?.number_of_seasons;
   const fromFile = Number.isInteger(s.maxSeason) && s.maxSeason >= 1 ? s.maxSeason : null;
   const capped = fromFile != null && total && fromFile >= total ? null : fromFile; // alle Staffeln = null
   if (!prev) return capped;
@@ -151,10 +164,11 @@ function record(s, stars) {
  */
 export async function runImport(selection, api, { ask = true } = {}) {
   if (run || !selection.length) return;
-  const unrated = selection.filter((s) => !s.rating).length;
+  const unrated = selection.filter((s) => !s.rating && !s.oldRating).length; // schon gesehen behält die bisherigen Sterne
   if (ask) {
     const q = `${num(selection.length)} Titel als gesehen speichern?` +
-      (unrated ? ` ${num(unrated)} davon ohne Sterne werden mit ${DEFAULT_STARS} gespeichert.` : "");
+      (unrated ? ` ${num(unrated)} davon ohne Sterne werden mit ${DEFAULT_STARS} gespeichert.` : "") +
+      (state.share.listId ? " Dein freigegebenes Profil zeigt diese Titel danach auch öffentlich." : "");
     if (!confirm(q)) return;
   }
   const me = { cancelled: false, aborted: false };
@@ -173,6 +187,8 @@ export async function runImport(selection, api, { ask = true } = {}) {
   progress();
 
   const recs = new Map(); // key → record
+  const runKeys = new Set(); // offene Kommentare dieses Laufs (nur die werden hier geschrieben)
+  const unlisted = []; // von der Watchlist entfernt (lokal erst am Ende, ein watchlistChanged)
   const failed = [];
   let authErr = null;
   let watchFailed = 0;
@@ -192,7 +208,7 @@ export async function runImport(selection, api, { ask = true } = {}) {
     const worker = async () => {
       while (!me.cancelled && next < selection.length) {
         const s = selection[next++];
-        const stars = s.rating || DEFAULT_STARS;
+        const stars = s.rating || s.oldRating || DEFAULT_STARS;
         try {
           await state.client.rate(s.mediaType, s.item.id, stars);
         } catch (err) {
@@ -206,11 +222,11 @@ export async function runImport(selection, api, { ask = true } = {}) {
         if (me.aborted) return;
         const r = record(s, stars);
         recs.set(r.entry.key, r);
-        if (r.pending) { pending().set(r.pending.key, r.pending); savePending(); } // vor dem Entfernen aus dem Entwurf
+        if (r.pending) { pending().set(r.pending.key, r.pending); runKeys.add(r.pending.key); savePending(); } // vor dem Entfernen aus dem Entwurf
         if (onList(r.entry)) {
           try {
             await state.client.setWatchlist(state.settings.accountId, r.entry.mediaType, r.entry.id, false);
-            if (!me.aborted) dropFromWatchlistLocal(r.entry);
+            unlisted.push(r.entry);
           } catch (err) {
             if (err?.status === 401) fail401(err);
             else { console.warn("Import: von Liste entfernen", err); watchFailed++; }
@@ -220,8 +236,8 @@ export async function runImport(selection, api, { ask = true } = {}) {
         api.drop([s.entryId]);
         done++;
         progress();
-        if (pending().size >= CHUNK && !midFlush) {
-          midFlush = flushPending(aborted).then(onFlushed, (err) => {
+        if (!midFlush && [...runKeys].filter((k) => pending().has(k)).length >= CHUNK) {
+          midFlush = flushPending(aborted, runKeys).then(onFlushed, (err) => {
             if (err?.status === 401) fail401(err); else console.warn("Import: Staffeln", err); // bleiben offen
           }).finally(() => { midFlush = null; });
         }
@@ -238,7 +254,7 @@ export async function runImport(selection, api, { ask = true } = {}) {
     try {
       if (midFlush) await midFlush;
       if (authErr) { handleError(authErr, "Import"); return; }
-      onFlushed(await flushPending(aborted));
+      onFlushed(await flushPending(aborted, runKeys));
     } catch (err) {
       if (me.aborted) return;
       if (err?.status === 401) { handleError(err, "Import"); return; } // offene Kommentare werden später nachgeholt
@@ -250,8 +266,10 @@ export async function runImport(selection, api, { ask = true } = {}) {
     if (seasonsFailed) toast(SEASONS_FAILED, "error");
     if (watchFailed) toast(`${num(watchFailed)} Titel konnten nicht von der Watchlist entfernt werden.`, "error");
 
+    dropManyFromWatchlistLocal(unlisted);
     applySeen([...recs.values()]);
-    const complete = !me.cancelled && !failed.length;
+    // Nichts mehr übrig (auch nach spätem Abbrechen): abgeschlossen.
+    const complete = !api.active() || (!me.cancelled && !failed.length);
     if (complete) api.finish();
     finished = true;
     showSummary(root, {
@@ -270,8 +288,10 @@ export async function runImport(selection, api, { ask = true } = {}) {
 /** state.seen einmal ergänzen (neue vorn, ersetzte an Ort und Stelle), dann ein seenChanged. */
 function applySeen(recs) {
   if (!recs.length) return;
-  const replaced = new Map(recs.filter((r) => r.prev).map((r) => [r.entry.key, r.entry]));
-  const fresh = recs.filter((r) => !r.prev).map((r) => r.entry);
+  // Nach dem aktuellen Stand entscheiden (Gesehen kann während des Imports neu geladen worden sein).
+  const have = new Set(state.seen.map((s) => s.key));
+  const replaced = new Map(recs.filter((r) => have.has(r.entry.key)).map((r) => [r.entry.key, r.entry]));
+  const fresh = recs.filter((r) => !have.has(r.entry.key)).map((r) => r.entry);
   state.seen = [...fresh, ...state.seen.map((s) => replaced.get(s.key) || s)];
   seenAddedMany(recs.map((r) => r.entry));
   state.searchSyncs.forEach((fn) => fn());
@@ -288,7 +308,7 @@ function showSummary(root, { count, failed, cancelled, complete, retry }) {
   const head = [`${num(count)} Titel importiert`];
   if (failed.length) head.push(`${num(failed.length)} fehlgeschlagen`);
   const parts = [el("p", { class: "import-run-text", text: head.join(" · ") })];
-  if (cancelled) parts.push(el("p", { class: "hint", text: "Abgebrochen. Die übrigen Titel bleiben in der Vorschau." }));
+  if (cancelled && !complete) parts.push(el("p", { class: "hint", text: "Abgebrochen. Die übrigen Titel bleiben in der Vorschau." }));
   if (failed.length) {
     parts.push(el("p", { class: "import-failed-head", text: "Nicht gespeichert:" }),
       el("ul", { class: "import-failed" }, ...failed.map((s) => el("li", { text: normalizeResult(s.item).title || s.name }))));

@@ -173,7 +173,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
   const since = (n, fn) => log.slice(n).filter(fn);
   const ratings = (entries) => Object.fromEntries(entries.filter((e) => e.method === "POST" && /^\/3\/(movie|tv)\/\d+\/rating$/.test(e.path))
     .map((e) => [e.path.split("/").slice(2, 4).join(":"), e.body.value]));
-  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.importDraft") || "null"));
+  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.importDraft.42") || "null"));
   // Offene Staffel-Kommentare (Schlüssel „watchlist.importPending“, ggf. mit Konto-Suffix)
   const pending = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("watchlist.importPending"))
     .flatMap((k) => JSON.parse(localStorage.getItem(k) || "null")?.items || []).map((x) => `${x.key}:${x.seasons}`).sort());

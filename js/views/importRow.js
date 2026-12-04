@@ -111,6 +111,19 @@ function splitButton(e, ctx) {
   return btn;
 }
 
+/** Sucht Einträge mit fehlgeschlagener Suche erneut (gemeinsamer Pool). 401 wird geworfen. → Anzahl gefundener. */
+export async function researchFailed(entries) {
+  let found = 0;
+  await Promise.all(entries.map(async (e) => {
+    const { results, failed } = await searchTitle(e.group.name);
+    if (failed) return;
+    const m = makeEntry(e.group, pickMatch(results, e.group));
+    Object.assign(e, { item: m.item, confident: m.confident, alternatives: m.alternatives, failed: false });
+    if (e.item) found++;
+  }));
+  return found;
+}
+
 // ---------- Anderer Treffer ----------
 
 const lastSearch = new WeakMap(); // Eintrag → {query, results} der letzten eigenen Suche (übersteht Neuaufbau)

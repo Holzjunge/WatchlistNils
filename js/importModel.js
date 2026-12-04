@@ -1,7 +1,8 @@
 // Import-Vorschau: Einträge (Gruppe + gewählter Treffer + Sterne), Duplikate zusammenführen und
 // der Entwurf im localStorage. Kein DOM; localStorage nur in readDraft/writeDraft/clearDraft.
 
-export const DRAFT_KEY = "watchlist.importDraft";
+export const DRAFT_KEY = "watchlist.importDraft"; // + ".<Konto>"; ohne Zusatz: alter gemeinsamer Platz
+const draftKey = (account) => `${DRAFT_KEY}.${account ?? "none"}`;
 const CORE_FIELDS = ["title", "name", "original_title", "original_name", "poster_path", "release_date", "first_air_date", "vote_average"];
 
 /** Nur die Kerndaten eines TMDB-Treffers (für Anzeige, Entwurf und später normalizeResult). */
@@ -169,30 +170,41 @@ export function fromDraft(d) {
   return { hash: d.hash, account: d.account ?? null, fmt: d.fmt && typeof d.fmt === "object" ? d.fmt : null, profile: str(d.profile) || null, entries };
 }
 
-/** Entwurf dieses Kontos (ein Entwurf eines anderen Kontos wird nicht angeboten). */
+/** Entwurf dieses Kontos (je Konto ein eigener Platz; ein Entwurf eines anderen Kontos wird nicht angeboten). */
 export function readDraft(account) {
+  for (const key of [draftKey(account), DRAFT_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      const d = raw ? fromDraft(JSON.parse(raw)) : null;
+      if (d && d.account === (account ?? null)) return d;
+    } catch { /* kaputt oder gesperrt: nächsten Platz prüfen */ }
+  }
+  return null;
+}
+
+/** Alter gemeinsamer Platz: nur entfernen, wenn er diesem Konto gehört. */
+function dropLegacy(account) {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
-    const d = raw ? fromDraft(JSON.parse(raw)) : null;
-    return d && d.account === (account ?? null) ? d : null;
-  } catch {
-    return null;
-  }
+    if (raw && JSON.parse(raw)?.account === (account ?? null)) localStorage.removeItem(DRAFT_KEY);
+  } catch { /* egal */ }
 }
 
 /** Speichert die Sitzung; bei zu wenig Platz mit weniger Originaltiteln. false = ging nicht. */
 export function writeDraft(session) {
   for (const max of [50, 10, 0]) {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(toDraft(session, max)));
+      localStorage.setItem(draftKey(session.account), JSON.stringify(toDraft(session, max)));
+      dropLegacy(session.account);
       return true;
     } catch { /* zu groß oder gesperrt: kleiner versuchen */ }
   }
   return false;
 }
 
-export function clearDraft() {
-  try { localStorage.removeItem(DRAFT_KEY); } catch { /* egal */ }
+export function clearDraft(account) {
+  try { localStorage.removeItem(draftKey(account)); } catch { /* egal */ }
+  dropLegacy(account);
 }
 
 /** Für „Angefangenen Import fortsetzen (N Titel, M bewertet)“. */

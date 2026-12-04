@@ -84,6 +84,16 @@ export function dropFromWatchlistLocal(item) {
   hooks.watchlistChanged();
 }
 
+/** Several titles at once (import): one render and one watchlistChanged. */
+export function dropManyFromWatchlistLocal(items) {
+  if (!items.length) return;
+  const keys = new Set(items.map(keyOf));
+  state.items = state.items.filter((x) => !keys.has(keyOf(x)));
+  for (const k of keys) state.cards.delete(k);
+  if (!$("list-view").hidden) hooks.renderList();
+  hooks.watchlistChanged();
+}
+
 export async function toggleWatchlist(item, add) {
   try {
     await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, add);
