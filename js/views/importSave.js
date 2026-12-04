@@ -1,7 +1,7 @@
 // Import speichern: Bewertungen (max. 3 gleichzeitig), Staffel-Kommentare in Blöcken (seriell, offene im localStorage),
 // Watchlist bereinigen, Gesehen einmal aktualisieren. Fortschritt, Abbrechen, Fehlerliste, Zusammenfassung.
 import { normalizeResult } from "../logic.js";
-import { formatSeenComment } from "../stats.js";
+import { formatSeenComment, parseSeenComment } from "../stats.js";
 import { readPending, writePending } from "../importModel.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
 import { state, keyOf, onList, seenEntry, onSeenChanged } from "../state.js";
@@ -40,7 +40,11 @@ export function forgetPending(key) {
   if (pending().delete(key)) savePending();
 }
 
-const commentOf = (p) => formatSeenComment({ seasons: p.seasons, count: p.count });
+// Datum: aus dem offenen Eintrag, sonst aus dem Kommentar, auf dem er beruht (ältere offene Einträge ohne from/to).
+const commentOf = (p) => {
+  const b = "from" in p ? p : parseSeenComment(p.base);
+  return formatSeenComment({ seasons: p.seasons, count: p.count, from: b.from ?? null, to: b.to ?? null });
+};
 const ref = (p) => ({ media_type: p.mediaType, media_id: p.id });
 
 let chain = Promise.resolve();
@@ -153,9 +157,14 @@ function record(s, stars) {
   const count = prev?.count ?? 1;
   // Details-Liste nicht ladbar: Staffeln/Anzahl auf dem Server nicht anfassen (wie im Gesehen-Dialog).
   const seasons = state.seenCommentsFailed ? (prev ? prev.seasons : null) : seasonsFor(s, prev);
-  const entry = { ...n, key, userRating: stars, seasons, count };
+  // Ein vorhandenes Datum bleibt erhalten (Kommentar wird mit allen Feldern neu geschrieben).
+  const from = prev?.from ?? null;
+  const to = prev?.to ?? null;
+  const entry = { ...n, key, userRating: stars, seasons, count, from, to };
   const write = !state.seenCommentsFailed && (prev ? seasons !== prev.seasons : seasons != null);
-  const pending = write ? { key, mediaType: n.mediaType, id: n.id, seasons, count, base: state.seenComments[key] ?? null, at: Date.now() } : null;
+  const pending = write
+    ? { key, mediaType: n.mediaType, id: n.id, seasons, count, from, to, base: state.seenComments[key] ?? null, at: Date.now() }
+    : null;
   return { entry, prev, pending };
 }
 

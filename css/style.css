@@ -611,6 +611,21 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--bg);
   max-width: 200px;
 }
+.seen-dates { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.seen-field .seen-date { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; min-width: 0; }
+.seen-date input {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.seen-date input:disabled { opacity: 0.5; }
+.seen-date span { min-width: 2.2em; }
 .stepper { display: inline-flex; align-items: center; gap: 10px; }
 .stepper button {
   width: 44px; height: 44px;

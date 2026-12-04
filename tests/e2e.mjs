@@ -292,6 +292,9 @@ try {
   await page.click("#detail-seen");
   await page.waitForSelector("#seen-dialog[open]");
   await page.click('[aria-label="8 von 10 Sternen"]');
+  const localToday = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  check("Neuer Eintrag: „Gesehen am“ ist mit heute vorbelegt, ohne „bis“", (await page.inputValue("#seen-from")) === localToday && await page.locator("#seen-to-wrap").isHidden(), await page.inputValue("#seen-from"));
+  await page.fill("#seen-from", ""); // leer = ohne Datum
   const [reqRate, req2] = await Promise.all([
     page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/movie/100/rating")),
     page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
@@ -299,7 +302,7 @@ try {
   ]);
   const body2 = JSON.parse(req2.postData());
   check("Gesehen sendet POST mit watchlist=false", body2.media_id === 100 && body2.watchlist === false && JSON.parse(reqRate.postData()).value === 8, JSON.stringify(body2));
-  check("Film ohne Staffeln/Wiederholung legt keinen Listeneintrag an", !apiLog.some((e) => e.path.startsWith("/4/list/77/items")));
+  check("Film ohne Staffeln/Wiederholung/Datum legt keinen Listeneintrag an", !apiLog.some((e) => e.path.startsWith("/4/list/77/items")));
   await page.waitForFunction(() => !document.querySelector("#detail").open);
   await page.waitForFunction(() => document.querySelector("#list-count").textContent === "2 Titel");
   check("Kachel ist entfernt, Dialog geschlossen", (await page.locator("#list-grid .card", { hasText: "Dune: Part Two" }).count()) === 0);
@@ -318,6 +321,9 @@ try {
   await page.selectOption("#seen-seasons", "2");
   for (let i = 0; i < 3; i++) await page.click("#seen-plus");
   check("Zähler zeigt „4×“", (await page.textContent("#seen-count-value")) === "4×");
+  check("Serie zeigt „von“ und „bis“", await page.locator("#seen-to-wrap").isVisible() && await page.locator("#seen-from-label").isVisible());
+  await page.fill("#seen-from", "2026-11-20");
+  await page.fill("#seen-to", "2026-11-01"); // vertauscht → wird beim Speichern getauscht
   const logStart = apiLog.length;
   await page.click("#seen-save");
   await page.waitForFunction(() => !document.querySelector("#seen-dialog").open && !document.querySelector("#detail").open);
@@ -328,7 +334,7 @@ try {
   check("Neue private Liste „Watchlist-App: Gesehen-Details“ wird angelegt", lists.length === 1 && lists[0].name === "Watchlist-App: Gesehen-Details" && tvLog.some((e) => e.method === "POST" && e.path === "/4/list" && e.body.public === false), JSON.stringify(tvLog));
   const putReq = tvLog.find((e) => e.method === "PUT" && e.path === "/4/list/77/items");
   const putItem = putReq?.body.items[0];
-  check("Listeneintrag mit Kommentar {\"s\":2,\"n\":4}", putItem?.media_type === "tv" && putItem.media_id === 200 && putItem.comment === '{"s":2,"n":4}', JSON.stringify(putReq));
+  check("Listeneintrag mit Kommentar {\"s\":2,\"n\":4,\"a\":…,\"b\":…}", putItem?.media_type === "tv" && putItem.media_id === 200 && putItem.comment === '{"s":2,"n":4,"a":"2026-11-01","b":"2026-11-20"}', JSON.stringify(putReq));
   const wlReq = tvLog.find((e) => e.path === "/account/42/watchlist");
   check("Watchlist-POST mit watchlist=false für die Serie", wlReq?.body.media_id === 200 && wlReq.body.media_type === "tv" && wlReq.body.watchlist === false, JSON.stringify(wlReq));
   check("Reihenfolge: Bewertung, Listeneintrag, Watchlist", tvLog.indexOf(rateReq) < tvLog.indexOf(putReq) && tvLog.indexOf(putReq) < tvLog.indexOf(wlReq));
@@ -390,7 +396,8 @@ try {
   await page.waitForFunction(() => /Gesehen/.test(document.querySelector("#detail-seen").textContent) && document.querySelector("#detail-seen").textContent.includes("8"));
   await page.click("#detail-seen");
   await page.waitForSelector("#seen-dialog[open]");
-  check("Dialog ist vorbelegt (4×, Staffel 2)", (await page.textContent("#seen-count-value")) === "4×" && (await page.inputValue("#seen-seasons")) === "2");
+  check("Dialog ist vorbelegt (4×, Staffel 2, von/bis)", (await page.textContent("#seen-count-value")) === "4×" && (await page.inputValue("#seen-seasons")) === "2"
+    && (await page.inputValue("#seen-from")) === "2026-11-01" && (await page.inputValue("#seen-to")) === "2026-11-20");
   const rmStart = apiLog.length;
   await page.click("#seen-remove");
   await page.waitForFunction(() => document.querySelector("#seen-count").textContent === "1 Titel");

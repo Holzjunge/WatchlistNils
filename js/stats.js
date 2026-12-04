@@ -2,9 +2,28 @@
 
 const DEFAULT_EPISODE_MINUTES = 45;
 
-/** Kommentar eines gesehenen Titels: JSON {"s":Staffeln,"n":Anzahl}. */
+/** Gültiges Kalenderdatum im Format JJJJ-MM-TT, sonst null. */
+export function isoDate(s) {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  if (y < 1 || m < 1 || m > 12 || d < 1) return null;
+  if (d > new Date(Date.UTC(y, m, 0)).getUTCDate()) return null;
+  return s;
+}
+
+/** Zeitraum aufräumen: ungültig → null, nur Ende → Anfang, Ende < Anfang → getauscht, Ende = Anfang → null. */
+function dateRange(a, b) {
+  let from = isoDate(a);
+  let to = isoDate(b);
+  if (!from) [from, to] = [to, null];
+  if (to && to < from) [from, to] = [to, from];
+  if (to === from) to = null;
+  return { from, to };
+}
+
+/** Kommentar eines gesehenen Titels: JSON {"s":Staffeln,"n":Anzahl,"a":von,"b":bis}. */
 export function parseSeenComment(str) {
-  const out = { seasons: null, count: 1 };
+  const out = { seasons: null, count: 1, from: null, to: null };
   let o;
   try {
     o = JSON.parse(str);
@@ -16,13 +35,17 @@ export function parseSeenComment(str) {
   if (typeof o.n === "number" && Number.isFinite(o.n)) {
     out.count = Math.min(99, Math.max(1, Math.round(o.n)));
   }
-  return out;
+  return { ...out, ...dateRange(o.a, o.b) };
 }
 
-export function formatSeenComment({ seasons, count }) {
+/** Gegenstück zu parseSeenComment; null, wenn nichts vom Standard abweicht. */
+export function formatSeenComment({ seasons, count, from = null, to = null }) {
   const o = {};
   if (seasons != null) o.s = seasons;
   if (count !== 1) o.n = count;
+  const r = dateRange(from, to);
+  if (r.from) o.a = r.from;
+  if (r.to) o.b = r.to;
   return Object.keys(o).length ? JSON.stringify(o) : null;
 }
 

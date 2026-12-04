@@ -1,23 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseSeenComment, formatSeenComment, seasonMinutes, seasonNumbersToCount,
+  parseSeenComment, formatSeenComment, isoDate, seasonMinutes, seasonNumbersToCount,
   episodeFallback, totals, formatHours, formatDays,
 } from "../js/stats.js";
 
 const TODAY = "2026-12-03";
 
-test("parseSeenComment: valid, missing, broken, clamped", () => {
-  assert.deepEqual(parseSeenComment('{"s":7,"n":4}'), { seasons: 7, count: 4 });
-  assert.deepEqual(parseSeenComment(""), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment(undefined), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment("kein json"), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment("[1]"), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment('{"n":500}'), { seasons: null, count: 99 });
-  assert.deepEqual(parseSeenComment('{"n":0}'), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment('{"s":0}'), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment('{"s":2.5}'), { seasons: null, count: 1 });
-  assert.deepEqual(parseSeenComment('{"s":"x","n":"y"}'), { seasons: null, count: 1 });
+const P = (seasons, count, from = null, to = null) => ({ seasons, count, from, to });
+
+test("parseSeenComment: valid, missing, broken, clamped (Altformat)", () => {
+  assert.deepEqual(parseSeenComment('{"s":7,"n":4}'), P(7, 4));
+  assert.deepEqual(parseSeenComment(""), P(null, 1));
+  assert.deepEqual(parseSeenComment(undefined), P(null, 1));
+  assert.deepEqual(parseSeenComment("kein json"), P(null, 1));
+  assert.deepEqual(parseSeenComment("[1]"), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"n":500}'), P(null, 99));
+  assert.deepEqual(parseSeenComment('{"n":0}'), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"s":0}'), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"s":2.5}'), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"s":"x","n":"y"}'), P(null, 1));
+});
+
+test("isoDate: nur gültige Kalenderdaten JJJJ-MM-TT", () => {
+  assert.equal(isoDate("2026-12-04"), "2026-12-04");
+  assert.equal(isoDate("2024-02-29"), "2024-02-29");
+  assert.equal(isoDate("2023-02-29"), null);
+  assert.equal(isoDate("2026-13-01"), null);
+  assert.equal(isoDate("2026-00-10"), null);
+  assert.equal(isoDate("2026-04-31"), null);
+  assert.equal(isoDate("2026-4-1"), null);
+  assert.equal(isoDate("04.12.2026"), null);
+  assert.equal(isoDate("2026-12-04T10:00"), null);
+  assert.equal(isoDate(" 2026-12-04"), null);
+  assert.equal(isoDate("0000-01-01"), null);
+  assert.equal(isoDate(""), null);
+  assert.equal(isoDate(null), null);
+  assert.equal(isoDate(undefined), null);
+  assert.equal(isoDate(20261204), null);
+});
+
+test("parseSeenComment: Datum a/b", () => {
+  assert.deepEqual(parseSeenComment('{"a":"2026-03-01"}'), P(null, 1, "2026-03-01"));
+  assert.deepEqual(parseSeenComment('{"s":2,"n":3,"a":"2025-01-02","b":"2025-02-03"}'), P(2, 3, "2025-01-02", "2025-02-03"));
+  // b < a wird getauscht
+  assert.deepEqual(parseSeenComment('{"a":"2025-05-01","b":"2025-01-01"}'), P(null, 1, "2025-01-01", "2025-05-01"));
+  // b = a: kein eigenes Ende
+  assert.deepEqual(parseSeenComment('{"a":"2025-05-01","b":"2025-05-01"}'), P(null, 1, "2025-05-01"));
+  // ungültig wird ignoriert, Rest bleibt
+  assert.deepEqual(parseSeenComment('{"s":2,"a":"2025-02-30","b":"x"}'), P(2, 1));
+  assert.deepEqual(parseSeenComment('{"a":5,"b":null}'), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"a":"kaputt","b":"2025-03-03"}'), P(null, 1, "2025-03-03"));
+  assert.deepEqual(parseSeenComment('{"b":"2025-03-03"}'), P(null, 1, "2025-03-03"));
 });
 
 test("formatSeenComment: default -> null, compact otherwise", () => {
@@ -25,10 +59,28 @@ test("formatSeenComment: default -> null, compact otherwise", () => {
   assert.equal(formatSeenComment({ seasons: null, count: 4 }), '{"n":4}');
   assert.equal(formatSeenComment({ seasons: 2, count: 1 }), '{"s":2}');
   assert.equal(formatSeenComment({ seasons: 2, count: 4 }), '{"s":2,"n":4}');
+  assert.equal(formatSeenComment({ seasons: null, count: 1, from: null, to: null }), null);
+});
+
+test("formatSeenComment: Datum", () => {
+  assert.equal(formatSeenComment(P(null, 1, "2026-12-04")), '{"a":"2026-12-04"}');
+  assert.equal(formatSeenComment(P(3, 2, "2025-01-02", "2025-02-03")), '{"s":3,"n":2,"a":"2025-01-02","b":"2025-02-03"}');
+  // b weglassen, wenn = a
+  assert.equal(formatSeenComment(P(1, 1, "2025-01-02", "2025-01-02")), '{"s":1,"a":"2025-01-02"}');
+  // Tausch b < a
+  assert.equal(formatSeenComment(P(null, 1, "2025-06-01", "2025-01-01")), '{"a":"2025-01-01","b":"2025-06-01"}');
+  // ungültige Daten fallen weg
+  assert.equal(formatSeenComment(P(null, 1, "2025-02-30", "nix")), null);
+  assert.equal(formatSeenComment(P(null, 2, "", "")), '{"n":2}');
+  // nur Ende angegeben → wird zum Anfang
+  assert.equal(formatSeenComment(P(null, 1, null, "2025-03-03")), '{"a":"2025-03-03"}');
 });
 
 test("comment round trip", () => {
-  for (const v of [{ seasons: 3, count: 2 }, { seasons: null, count: 7 }, { seasons: 1, count: 1 }]) {
+  for (const v of [
+    P(3, 2), P(null, 7), P(1, 1),
+    P(null, 1, "2026-12-04"), P(4, 3, "2024-12-30", "2025-01-02"), P(null, 99, "1999-01-01"),
+  ]) {
     assert.deepEqual(parseSeenComment(formatSeenComment(v)), v);
   }
 });

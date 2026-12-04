@@ -24,6 +24,21 @@ test("buildShareEntries: Kommentar-Rundlauf", () => {
   assert.deepEqual(parseShareComment('{"r":7,"w":1}'), { rating: 7, seasons: null, count: 1, onWatchlist: true });
 });
 
+test("buildShareEntries: Datum bleibt privat", () => {
+  const seen = [
+    { key: "tv:1", mediaType: "tv", id: 1, userRating: 8, seasons: 2, count: 1, from: "2025-01-02", to: "2025-02-03" },
+    { key: "movie:2", mediaType: "movie", id: 2, userRating: 6, seasons: null, count: 2, from: "2026-12-04", to: null },
+  ];
+  const details = {
+    "tv:1": { seasons: 2, count: 1, from: "2025-01-02", to: "2025-02-03" },
+    "movie:2": { seasons: null, count: 2, from: "2026-12-04", to: null },
+  };
+  const m = buildShareEntries(seen, details, []);
+  assert.equal(m.get("tv:1"), '{"r":8,"s":2}');
+  assert.equal(m.get("movie:2"), '{"r":6,"n":2}');
+  for (const v of m.values()) assert.doesNotMatch(v, /"a"|"b"|20\d\d-/);
+});
+
 test("parseShareComment: kaputt und Grenzen", () => {
   assert.equal(parseShareComment("kaputt"), null);
   assert.equal(parseShareComment("5"), null);

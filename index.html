@@ -210,7 +210,15 @@
           <button type="button" id="seen-plus" aria-label="Einmal mehr">+</button>
         </div>
       </div>
-      <p id="seen-details-hint" class="hint" hidden>Staffeln/Anzahl gerade nicht verfügbar – Sterne werden trotzdem gespeichert.</p>
+      <fieldset class="seen-field">
+        <legend>Gesehen am</legend>
+        <div class="seen-dates">
+          <label class="seen-date"><span id="seen-from-label" hidden>von</span><input type="date" id="seen-from" aria-describedby="seen-date-hint"></label>
+          <label class="seen-date" id="seen-to-wrap" hidden><span>bis</span><input type="date" id="seen-to" aria-label="Gesehen bis" aria-describedby="seen-date-hint"></label>
+        </div>
+        <p id="seen-date-hint" class="hint">Leer lassen, wenn du es nicht mehr weißt.</p>
+      </fieldset>
+      <p id="seen-details-hint" class="hint" hidden>Staffeln, Anzahl und Datum gerade nicht verfügbar – Sterne werden trotzdem gespeichert.</p>
       <div class="seen-actions">
         <button type="submit" id="seen-save" class="btn btn-primary">Speichern</button>
         <button type="button" id="seen-remove" class="btn btn-ghost btn-danger" hidden>Aus Gesehen entfernen</button>
