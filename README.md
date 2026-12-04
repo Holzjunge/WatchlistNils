@@ -43,6 +43,35 @@ Mit „Speichern“ verschwindet der Titel von der Liste und landet im Tab **Ges
 
 Oben auf der Gesehen-Seite steht die **Statistik**: wie viele Stunden (und ungefähr Tage) du insgesamt geschaut hast, die Aufteilung auf Filme und Serien, die Zahl der Folgen und „davon … Rewatches“. Die Stunden werden aus den Laufzeiten bei TMDB berechnet; bei Serien zählen nur die Folgen bis zu deiner gewählten Staffel, die schon erschienen sind, jeweils mal die Anzahl deiner Sichtungen.
 
+### Seh-Verlauf importieren
+
+Im Tab **Gesehen** holst du mit **„Importieren“** deinen bisherigen Verlauf aus Netflix, Prime Video oder Disney+ in die App, statt jeden Titel einzeln einzutragen.
+
+**Datei holen:**
+
+- **Netflix:** netflix.com → Konto → Profil wählen → **Wiedergabeaktivität** → ganz unten **„Alle herunterladen“**. Du bekommst `NetflixViewingHistory.csv`. Auch der vollständige Datenexport von Netflix (`ViewingActivity.csv`) funktioniert; dort wählst du vor dem Erkennen, wessen Profil importiert werden soll.
+- **Prime Video:** Bei Amazon unter **„Meine Daten anfordern“** die Kategorie Prime Video anfordern. Im ZIP, das per E-Mail kommt, die CSV-Datei mit dem Wiedergabeverlauf auswählen.
+- **Disney+:** Über eine Datenschutz-Anfrage (Auskunft über deine Daten) bei Disney+. In der Antwort die CSV-Datei mit dem Wiedergabeverlauf verwenden.
+
+> **Datenschutz:** Die Datei wird nur in deinem Browser gelesen und nirgends hochgeladen. An TMDB gehen nur die Titelnamen (für die Suche) und danach deine Bewertungen.
+
+**Vorschau:** Die App fasst Folgen zu Serien zusammen (mit der höchsten Staffel aus der Datei), sucht jeden Titel bei TMDB und zeigt eine Liste zum Prüfen:
+
+- **Sterne** vergibst du direkt in der Liste. Angehakte Titel **ohne Sterne werden mit 6 Sternen** gespeichert.
+- Ist das Häkchen **„übernehmen“** entfernt, wird der Titel übersprungen und gar nicht gespeichert.
+- **„unsicher“** heißt: Der Treffer passt nicht eindeutig. Mit **„Anderer Treffer“** wählst du eine Alternative oder suchst selbst. Titel ohne Treffer stehen unten und lassen sich dort zuordnen.
+- **„Aufteilen“** trennt eine Gruppe, die die App fälschlich als eine Serie erkannt hat, in einzelne Titel.
+- Titel, die du **schon gesehen** hast, sind markiert und nicht angehakt. Deine bisherige Bewertung bleibt, außer du hakst sie bewusst an.
+
+Mit **„N Titel importieren“** werden die Bewertungen gespeichert; bei Serien zusätzlich „Bis Staffel …“. Titel, die noch auf deiner Watchlist stehen, werden von dort entfernt. Was nicht gespeichert werden konnte, steht danach in einer Liste mit **„Erneut versuchen“**.
+
+**Entwurf:** Deine Auswahl und Sterne werden laufend im Browser gemerkt. Du kannst die Seite schließen und später mit **„Angefangenen Import fortsetzen“** weitermachen.
+
+**Grenzen:**
+
+- Netflix wird zuverlässig erkannt. Prime Video und Disney+ ändern ihre Exporte öfter; sie werden nach bester Mühe erkannt. Passt etwas nicht, wählst du die Spalten (Titel, ggf. Staffel und Folge) selbst.
+- Rewatches erkennt der Import nicht. Die Anzahl trägst du danach im Detailfenster des Titels unter „Wie oft gesehen?“ ein.
+
 ### Vorschläge
 
 Der Tab **Vorschläge** hat zwei Bereiche:
@@ -87,7 +116,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich; je 390 und 1280 px breit) in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen; je 390 und 1280 px breit) in `tests/screenshots/` ab.
 
 ## Technik
 

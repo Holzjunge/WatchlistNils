@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { runFriendsE2E } from "./e2e-friends.mjs";
+import { runImportE2E } from "./e2e-import.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -444,6 +445,10 @@ try {
   // 11. Freunde: Profil freigeben, Freund per Link, Vergleich, Freigabe beenden (eigener Kontext und Mock)
   await runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Freunde-Screenshots gespeichert (390 und 1280 px)", shotOk("freunde") && shotOk("vergleich"));
+
+  // 12. Seh-Verlauf importieren: Datei, Vorschau mit Sternen, Entwurf, Speichern, Fehler (eigener Kontext und Mock)
+  await runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Import-Screenshots gespeichert (390 und 1280 px)", shotOk("import"));
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);
