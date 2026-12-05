@@ -8,6 +8,8 @@ import { getRuntimeInfo, putRuntimeInfo } from "../runtimeCache.js";
 import { $, el, posterImg, skeletonCards, emptyState, toast } from "../ui.js";
 import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
+import { removeButton, removeSeenCard } from "./cardRemove.js";
+import { decorateSelection, leaveSelection } from "./selection.js";
 
 const SEASON_CACHE_KEY = "watchlist.seasonCache";
 const SEASON_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -213,7 +215,8 @@ function seenCard(entry) {
   }
   if (entry.count > 1) poster.append(el("span", { class: "badge-count", "aria-label": `${entry.count}-mal gesehen`, text: `${entry.count}×` }));
   poster.addEventListener("click", () => openDetail(entry));
-  const card = el("article", { class: "card" }, poster,
+  const card = el("article", { class: "card card-removable", "data-key": entry.key }, poster,
+    removeButton(`${entry.title} aus Gesehen löschen`, (btn) => removeSeenCard(entry, btn)),
     el("h3", { class: "card-title", text: entry.title }),
     el("p", { class: "card-meta", text: seenMeta(entry) }));
   cards.set(entry.key, { card, entry });
@@ -226,6 +229,12 @@ function updateSeenCard(entry) {
 }
 
 export function renderSeen() {
+  renderSeenGrid();
+  $("seen-select").hidden = !state.seenLoaded || state.seenFailed || !state.seen.length;
+  decorateSelection("seen");
+}
+
+function renderSeenGrid() {
   for (const b of document.querySelectorAll("#seen-filters button")) {
     b.setAttribute("aria-pressed", String(b.dataset.type === state.seenFilter));
   }
@@ -258,6 +267,7 @@ export function renderSeen() {
 }
 
 export function setSeenFilter(type) {
+  if (type !== state.seenFilter) leaveSelection({ focus: false });
   state.seenFilter = type;
   renderSeen();
 }

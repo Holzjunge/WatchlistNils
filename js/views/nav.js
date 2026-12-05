@@ -1,10 +1,12 @@
 // Reiter-Navigation: Meine Liste · Gesehen · Vorschläge · Freunde (die Suche legt sich darüber).
 import { state, hooks } from "../state.js";
 import { $ } from "../ui.js";
+import { leaveSelection } from "./selection.js";
 
 const VIEWS = ["list", "seen", "suggest", "friends", "search"];
 
 export function showView(name) {
+  leaveSelection({ focus: false }); // Reiter/Suche gewechselt: Auswahl-Modus beenden
   if (name !== "search") state.view = name;
   for (const v of VIEWS) $(`${v}-view`).hidden = v !== name;
   for (const tab of document.querySelectorAll("#tabs [data-view]")) {

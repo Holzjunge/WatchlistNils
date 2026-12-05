@@ -14,6 +14,7 @@ import { bindInsights, resetInsights } from "./views/insights.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
+import { bindSelection, leaveSelection } from "./views/selection.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -23,6 +24,7 @@ let searchTimer = null;
 
 function showSetup(message, kind = "error") {
   closeActionToasts(); // kein „Rückgängig“ für das bisherige Konto (Abmelden, 401, neue Anmeldung)
+  leaveSelection({ focus: false });
   $("app").hidden = true;
   $("setup").hidden = false;
   if ($("seen-dialog").open) $("seen-dialog").close();
@@ -221,6 +223,7 @@ function bindEvents() {
   bindImport();
   bindInsights();
   bindShare();
+  bindSelection();
 }
 
 // ---------- Start ----------

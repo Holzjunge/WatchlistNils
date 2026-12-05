@@ -5,6 +5,7 @@ import { handleError, fetchDetails, pooled } from "../actions.js";
 import { listCard, updateCard } from "./cards.js";
 import { syncDetailToggle } from "./detail.js";
 import { showView } from "./nav.js";
+import { decorateSelection, leaveSelection } from "./selection.js";
 
 export function showListView() {
   showView("list");
@@ -15,6 +16,7 @@ export async function loadWatchlist() {
   state.listFailed = false;
   state.items = [];
   state.cards.clear();
+  $("list-select").hidden = true;
   $("list-grid").replaceChildren(...skeletonCards(6));
   $("list-count").textContent = "";
   try {
@@ -37,6 +39,12 @@ export async function loadWatchlist() {
 
 export function renderList() {
   if (!state.loaded) return;
+  renderListGrid();
+  $("list-select").hidden = !state.items.length;
+  decorateSelection("list");
+}
+
+function renderListGrid() {
   renderChips();
   const grid = $("list-grid");
   const n = state.items.length;
@@ -83,7 +91,9 @@ function renderChips() {
 }
 
 export function setFilter(partial) {
-  state.filter = { ...state.filter, ...partial };
+  const next = { ...state.filter, ...partial };
+  if (next.type !== state.filter.type || next.provider !== state.filter.provider) leaveSelection({ focus: false });
+  state.filter = next;
   renderList();
 }
 

@@ -58,7 +58,10 @@
       <section id="list-view" aria-labelledby="list-title">
         <div class="list-head">
           <h2 id="list-title">Meine Liste</h2>
-          <span id="list-count" class="count" role="status" aria-live="polite"></span>
+          <div class="list-head-side">
+            <span id="list-count" class="count" role="status" aria-live="polite"></span>
+            <button type="button" id="list-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
+          </div>
         </div>
         <div class="filters" id="filters">
           <div class="segmented" role="group" aria-label="Art">
@@ -77,6 +80,7 @@
           <h2 id="seen-heading">Gesehen</h2>
           <div class="list-head-side">
             <span id="seen-count" class="count" role="status" aria-live="polite"></span>
+            <button type="button" id="seen-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
             <button type="button" id="import-open" class="btn btn-ghost btn-small">Importieren</button>
           </div>
         </div>
@@ -183,6 +187,17 @@
         <div id="search-grid" class="grid"></div>
       </section>
     </main>
+
+    <div id="select-bar" class="select-bar" role="region" aria-label="Auswahl" hidden>
+      <div class="select-bar-inner">
+        <span id="select-count" class="select-count" role="status" aria-live="polite">0 ausgewählt</span>
+        <div class="select-actions">
+          <button type="button" id="select-all" class="btn btn-ghost">Alle auswählen</button>
+          <button type="button" id="select-delete" class="btn btn-danger-solid" disabled>Löschen</button>
+          <button type="button" id="select-cancel" class="btn btn-quiet">Abbrechen</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <dialog id="detail" class="detail" aria-labelledby="detail-title">

@@ -3,6 +3,7 @@ import { el, posterImg, streamable } from "../ui.js";
 import { toggleWatchlist, pooled, fetchDetails, handleError } from "../actions.js";
 import { groupProviders } from "../logic.js";
 import { openDetail } from "./detail.js";
+import { removeButton, removeWatchCard } from "./cardRemove.js";
 
 export function cardPoster(item) {
   const btn = el("button", { type: "button", class: "card-poster", "aria-label": `Details zu ${item.title}` },
@@ -42,9 +43,12 @@ export function providerSlot(item) {
 }
 
 export function listCard(item) {
-  const card = el("article", { class: "card" },
-    cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), providerSlot(item));
-  state.cards.set(keyOf(item), card);
+  const key = keyOf(item);
+  const card = el("article", { class: "card card-removable", "data-key": key },
+    cardPoster(item),
+    removeButton(`${item.title} von der Watchlist entfernen`, (btn) => removeWatchCard(item, btn)),
+    el("h3", { class: "card-title", text: item.title }), cardMeta(item), providerSlot(item));
+  state.cards.set(key, card);
   return card;
 }
 
