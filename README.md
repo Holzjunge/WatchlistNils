@@ -45,6 +45,13 @@ Oben auf der Gesehen-Seite steht die **Statistik**: wie viele Stunden (und ungef
 
 Im Fenster gibt es außerdem **„Gesehen am“**, vorbelegt mit heute. Bei Serien sind es zwei Felder **„von“** und **„bis“** (leeres „bis“ = derselbe Tag). Ein leeres Feld heißt „ohne Datum“. Das Datum steht nur in deiner privaten Liste „Watchlist-App: Gesehen-Details“, nie im freigegebenen Profil.
 
+### Löschen
+
+- **Einzeln:** Jede Karte auf „Meine Liste“ und unter „Gesehen“ hat oben rechts ein **✕** (am Handy immer sichtbar, am Computer beim Darüberfahren oder per Tastatur). Der Titel verschwindet sofort. Danach erscheint 5 Sekunden lang ein Hinweis mit **„Rückgängig“**.
+- **Mehrere:** Mit **„Auswählen“** in der Kopfzeile tippst du Karten an, statt ihre Details zu öffnen. In der Leiste unten stehen „Alle auswählen“ (nur die gerade gefilterten), **„Löschen“** und „Abbrechen“. Esc, ein Tab-Wechsel oder ein anderer Filter beenden den Modus. Nach dem Löschen bleibt „Rückgängig“ 8 Sekunden lang verfügbar. Konnte ein Titel nicht gelöscht werden, kommt er zurück, und ein Hinweis nennt, wie viele es waren.
+- **Bei Gesehen** wird auch deine **Bewertung** bei TMDB gelöscht. „Rückgängig“ stellt sie wieder her, zusammen mit Staffel, Anzahl und Datum.
+- **Abmelden:** Meldest du dich ab, solange der Hinweis noch zu sehen ist, geht „Rückgängig“ nicht mehr.
+
 ### Statistik
 
 Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“). Es öffnet sich dein Rückblick; mit **„← Zurück“** kommst du wieder zu Gesehen.
@@ -146,7 +153,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik; je 390 und 1280 px breit) in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus; je 390 und 1280 px breit) in `tests/screenshots/` ab.
 
 ## Technik
 

@@ -9,6 +9,7 @@ import { execSync } from "node:child_process";
 import { runFriendsE2E } from "./e2e-friends.mjs";
 import { runImportE2E } from "./e2e-import.mjs";
 import { runInsightsE2E } from "./e2e-insights.mjs";
+import { runDeleteE2E } from "./e2e-delete.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -461,6 +462,10 @@ try {
   // 13. Statistik-Seite: Jahr-Wähler, Besetzung nachladen, Genre-Umschalter (eigener Kontext und Mock)
   await runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Statistik-Screenshots gespeichert (390 und 1280 px)", shotOk("statistik"));
+
+  // 14. Löschen auf den Karten: ✕, Rückgängig, Auswahl-Modus mit Teilfehler (eigener Kontext und Mock)
+  await runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Löschen-Screenshots gespeichert (390 und 1280 px)", shotOk("loeschen"));
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);
