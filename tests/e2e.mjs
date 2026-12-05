@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { runFriendsE2E } from "./e2e-friends.mjs";
 import { runImportE2E } from "./e2e-import.mjs";
+import { runInsightsE2E } from "./e2e-insights.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -456,6 +457,10 @@ try {
   // 12. Seh-Verlauf importieren: Datei, Vorschau mit Sternen, Entwurf, Speichern, Fehler (eigener Kontext und Mock)
   await runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Import-Screenshots gespeichert (390 und 1280 px)", shotOk("import"));
+
+  // 13. Statistik-Seite: Jahr-Wähler, Besetzung nachladen, Genre-Umschalter (eigener Kontext und Mock)
+  await runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Statistik-Screenshots gespeichert (390 und 1280 px)", shotOk("statistik"));
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

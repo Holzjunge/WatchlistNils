@@ -43,6 +43,36 @@ Mit „Speichern“ verschwindet der Titel von der Liste und landet im Tab **Ges
 
 Oben auf der Gesehen-Seite steht die **Statistik**: wie viele Stunden (und ungefähr Tage) du insgesamt geschaut hast, die Aufteilung auf Filme und Serien, die Zahl der Folgen und „davon … Rewatches“. Die Stunden werden aus den Laufzeiten bei TMDB berechnet; bei Serien zählen nur die Folgen bis zu deiner gewählten Staffel, die schon erschienen sind, jeweils mal die Anzahl deiner Sichtungen.
 
+Im Fenster gibt es außerdem **„Gesehen am“**, vorbelegt mit heute. Bei Serien sind es zwei Felder **„von“** und **„bis“** (leeres „bis“ = derselbe Tag). Ein leeres Feld heißt „ohne Datum“. Das Datum steht nur in deiner privaten Liste „Watchlist-App: Gesehen-Details“, nie im freigegebenen Profil.
+
+### Statistik
+
+Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“). Es öffnet sich dein Rückblick; mit **„← Zurück“** kommst du wieder zu Gesehen.
+
+**Jahr wählen:** Oben stehen die Jahre, in denen du etwas gesehen hast (z. B. „2026 · 2025“), und **„Alle Zeiten“**. Voreingestellt ist das aktuelle Jahr, wenn es dafür Daten gibt, sonst „Alle Zeiten“.
+
+**Was du siehst:**
+
+- **Rückblick-Karten** zum Wischen (am Computer als Raster): Stunden (mit Filmen, Serien, Folgen), Lieblingsgenre, meistgeschaute Serie, stärkster Monat, Lieblingsschauspieler, Lieblingsjahrzehnt, Top-Land und Rewatch-Champion. Karten ohne Daten fallen weg.
+- **Stunden pro Monat** als Säulen (bei „Alle Zeiten“ Stunden pro Jahr), auf Wunsch auch als Tabelle.
+- **Genres** nach Stunden, mit Umschalter **„Titel“** (Anteil der Titel) und **Alle / Filme / Serien**.
+- **Jahrzehnte** (nach Erscheinungsjahr) und **Produktionsländer**.
+- **Top-Listen:** meiste Stunden (Serien), Rewatches, längste Filme, Schauspieler sowie Regie und Serien-Schöpfer (Personen ab zwei deiner Titel). Ein Tipp auf einen Titel öffnet sein Detailfenster.
+
+**Gewichtung:** Alles zählt nach **Stunden**, nicht nach Anzahl. Hat ein Titel mehrere Genres oder Länder, teilt sich seine Zeit auf. Die Stunden einer Serie werden **tagesgenau über ihren Zeitraum** („von“ bis „bis“) verteilt. Schaust du eine Serie vom 10. Dezember bis 20. Februar, landet also ein Teil im alten und der Rest im neuen Jahr.
+
+**Woher das Datum kommt:**
+
+- **Im Gesehen-Fenster** unter „Gesehen am“ bzw. „von“ / „bis“.
+- **Beim Import** wird das Datum aus der Datei gespeichert: bei Filmen der letzte Tag, bei Serien die erste bis letzte Folge.
+- **Nachtragen:** Für Titel, die du schon vorher als gesehen markiert hattest, importierst du einfach **dieselbe Datei noch einmal**. Mit dem Schalter „Bei schon gesehenen Titeln das Datum nachtragen“ (Standard an) bekommen sie nur das Datum; Sterne, Staffel und Anzahl bleiben, wie sie sind. Titel, die schon ein Datum haben, werden nicht verändert.
+
+**Grenzen:**
+
+- Rewatches haben kein eigenes Datum. Sie zählen im selben Zeitraum wie die erste Sichtung.
+- Titel **ohne Datum** zählen nur bei **„Alle Zeiten“**. Ein Hinweis oben nennt, wie viele es sind.
+- Die **Besetzung** (Schauspieler, Regie) wird beim ersten Öffnen einmal für alle gesehenen Titel geladen („Lade Besetzung …“). Bei vielen Titeln dauert das einen Moment; danach ist sie im Browser gespeichert und kommt sofort.
+
 ### Seh-Verlauf importieren
 
 Im Tab **Gesehen** holst du mit **„Importieren“** deinen bisherigen Verlauf aus Netflix, Prime Video oder Disney+ in die App, statt jeden Titel einzeln einzutragen.
@@ -116,7 +146,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen; je 390 und 1280 px breit) in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik; je 390 und 1280 px breit) in `tests/screenshots/` ab.
 
 ## Technik
 
