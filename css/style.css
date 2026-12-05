@@ -715,6 +715,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Seh-Verlauf importieren */
 .list-head-side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; min-width: 0; margin-left: auto; }
+.list-head-side .btn { min-height: 44px; } /* Auswählen/Importieren: Trefferfläche 44 px */
 .list-head-side .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(242, 180, 82, 0.1); }
 .btn-small { min-height: 36px; padding: 0 14px; font-size: 0.9rem; }
 .btn-quiet.btn-small { padding: 0 8px; }
@@ -1178,7 +1179,6 @@ button.toplist-item:hover { background: var(--surface-2); }
 .btn-danger-solid:hover:not(:disabled) { filter: brightness(1.08); }
 .btn-danger-solid:disabled { opacity: 0.45; cursor: not-allowed; }
 .select-actions .btn:disabled { cursor: not-allowed; }
-.select-bar[aria-busy="true"] .btn:disabled { cursor: progress; }
 body.select-mode .content { padding-bottom: calc(48px + var(--select-bar-h, 120px)); }
 body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
 @media (max-width: 640px) {

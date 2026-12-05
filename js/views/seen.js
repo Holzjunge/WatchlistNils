@@ -230,7 +230,7 @@ function updateSeenCard(entry) {
 
 export function renderSeen() {
   renderSeenGrid();
-  $("seen-select").hidden = !state.seenLoaded || state.seenFailed || !state.seen.length;
+  $("seen-select").hidden = !$("seen-grid").querySelector(".card[data-key]"); // nichts Auswählbares (leer/Filter)
   decorateSelection("seen");
 }
 

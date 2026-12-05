@@ -7,6 +7,7 @@ import { handleError } from "../actions.js";
 import { showReview, closeReview, getSession, refreshReview } from "./importReview.js";
 import { searchTitle } from "./importRow.js";
 import { cancelSave } from "./importSave.js";
+import { leaveSelection } from "./selection.js";
 
 const LABELS = { netflix: "Netflix-Verlauf", prime: "Prime-Video-Verlauf", disney: "Disney+-Verlauf", generic: "Unbekanntes Format" };
 const fmtLabel = (fmt) => LABELS[fmt?.kind] || "CSV-Datei";
@@ -20,6 +21,7 @@ const myDraft = () => readDraft(account());
 // ---------- Ein- und Ausstieg ----------
 
 export function openImport() {
+  leaveSelection({ focus: false }); // Import verdeckt das Raster: Auswahl-Modus beenden
   $("seen-main").hidden = true;
   $("import-view").hidden = false;
   window.scrollTo({ top: 0 });

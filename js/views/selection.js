@@ -22,6 +22,7 @@ const VIEWS = {
 };
 
 let active = null; // {view, selected: Set<key>, busy}
+let running = false; // ein Mehrfach-Löschen läuft (auch wenn der Modus schon verlassen wurde)
 
 const plural = (n) => (n === 1 ? "1 Titel" : `${n} Titel`);
 const gridCards = (view) => [...$(VIEWS[view].grid).children].filter((c) => c.classList.contains("card") && c.dataset.key);
@@ -51,7 +52,7 @@ export function decorateSelection(view) {
   if (on && !active.busy) {
     const present = new Set(cards.map((c) => c.dataset.key));
     for (const k of [...active.selected]) if (!present.has(k)) active.selected.delete(k);
-    if (!cards.length) { leaveSelection(); return; }
+    if (!cards.length) { leaveSelection({ focus: false }); return; } // Rendern im Hintergrund: Fokus nicht verschieben
   }
   $(VIEWS[view].grid).classList.toggle("selecting", on);
   for (const c of cards) setCard(c, on, on && active.selected.has(c.dataset.key));
@@ -74,7 +75,17 @@ function measureBar() {
   document.body.style.setProperty("--select-bar-h", `${$("select-bar").offsetHeight}px`);
 }
 
+/** Auswählen-Button der Ansicht, wenn sichtbar; sonst die Überschrift der Ansicht (fokussierbar gemacht). */
+function focusTarget(view) {
+  const btn = $(VIEWS[view].button);
+  if (!btn.hidden && !btn.closest("[hidden]")) return btn;
+  const h = $(VIEWS[view].grid).closest("section")?.querySelector("h2");
+  if (h && !h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+  return h;
+}
+
 export function enterSelection(view) {
+  if (running) return; // erst das laufende Löschen abwarten
   if (active) leaveSelection({ focus: false });
   active = { view, selected: new Set(), busy: false };
   document.body.classList.add("select-mode");
@@ -83,7 +94,7 @@ export function enterSelection(view) {
   decorateSelection(view);
   if (!active) return; // keine Karten
   measureBar();
-  $("select-all").focus();
+  // Fokus bleibt auf „Auswählen“ (aria-pressed=true); die Leiste folgt in der Tab-Reihenfolge.
 }
 
 /** Beendet den Modus und setzt die Auswahl zurück. focus: zurück auf „Auswählen“ (sonst bleibt er, wo er ist). */
@@ -96,12 +107,7 @@ export function leaveSelection({ focus = true } = {}) {
   const btn = $(VIEWS[view].button);
   btn.setAttribute("aria-pressed", "false");
   decorateSelection(view);
-  if (!focus) return;
-  if (!btn.hidden && !btn.closest("[hidden]")) btn.focus();
-  else {
-    const h = $(VIEWS[view].grid).closest("section")?.querySelector("h2");
-    if (h) { if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1"); h.focus(); }
-  }
+  if (focus) focusTarget(view)?.focus();
 }
 
 function toggleCard(card) {
@@ -131,25 +137,32 @@ function setBusy(text) {
 }
 
 async function deleteSelected() {
-  if (!active || active.busy || !active.selected.size) return;
-  const { view } = active;
+  if (running || !active || active.busy || !active.selected.size) return;
+  const session = active;
+  const { view } = session;
   const cfg = VIEWS[view];
-  const items = cfg.itemsFor(active.selected);
+  const items = cfg.itemsFor(session.selected);
   if (!items.length) return;
   const total = items.length;
   setBusy(`Lösche 0 / ${total} …`);
-  active.busy = true;
-  $("select-bar").setAttribute("aria-busy", "true");
-  const res = await cfg.remove(items, (done, n) => { if (active?.busy) $("select-count").textContent = `Lösche ${done} / ${n} …`; });
-  $("select-bar").removeAttribute("aria-busy");
-  if (active) active.busy = false;
-  leaveSelection({ focus: !res.aborted });
+  session.busy = true;
+  running = true;
+  syncSelectButtons();
+  let res;
+  try {
+    res = await cfg.remove(items, (done, n) => { if (active === session) $("select-count").textContent = `Lösche ${done} / ${n} …`; });
+  } finally {
+    running = false;
+    session.busy = false;
+    syncSelectButtons();
+  }
+  if (active === session) leaveSelection({ focus: !res.aborted }); // nur die eigene Sitzung beenden
   if (res.aborted) return; // 401: Abmeldung läuft schon
   const okCount = res.ok.length;
   if (okCount) {
     toast(`${plural(okCount)} entfernt`, "info", {
       ms: UNDO_MS,
-      returnFocus: () => $(cfg.button),
+      returnFocus: () => focusTarget(view),
       action: { label: "Rückgängig", onClick: () => undoMany(cfg, res) },
     });
   }
@@ -165,6 +178,11 @@ async function undoMany(cfg, removed) {
   if (res.aborted) return;
   if (res.error) handleError(res.error, "Wiederherstellen");
   else if (res.ok.length) toast(`${plural(res.ok.length)} wiederhergestellt`);
+}
+
+/** Während eines Mehrfach-Löschens sind die Auswählen-Buttons gesperrt. */
+function syncSelectButtons() {
+  for (const cfg of Object.values(VIEWS)) $(cfg.button).disabled = running;
 }
 
 export function bindSelection() {
@@ -184,6 +202,8 @@ export function bindSelection() {
       toggleCard(card);
     }, true);
   }
+  // Statistik verdeckt das Raster (insights.js bleibt unverändert): Modus beenden.
+  $("insights-open")?.addEventListener("click", () => leaveSelection({ focus: false }), true);
   $("select-all").addEventListener("click", toggleAll);
   $("select-delete").addEventListener("click", deleteSelected);
   $("select-cancel").addEventListener("click", () => { if (active && !active.busy) leaveSelection(); });

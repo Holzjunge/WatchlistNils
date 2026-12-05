@@ -40,7 +40,7 @@ export async function loadWatchlist() {
 export function renderList() {
   if (!state.loaded) return;
   renderListGrid();
-  $("list-select").hidden = !state.items.length;
+  $("list-select").hidden = !$("list-grid").querySelector(".card[data-key]"); // nichts Auswählbares (leer/Filter)
   decorateSelection("list");
 }
 

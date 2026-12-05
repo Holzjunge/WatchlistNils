@@ -31,6 +31,7 @@ export function removeButton(label, onRemove) {
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (e.detail > 1) return; // Doppelklick: die nachrückende Karte nicht gleich mitlöschen
     onRemove(btn);
   });
   return btn;
