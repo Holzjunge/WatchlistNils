@@ -14,8 +14,8 @@ const figure = (text, cls = "") => el("p", { class: `recap-figure ${cls}`.trim()
 const name = (text) => el("p", { class: "recap-name", text });
 const sub = (text) => el("p", { class: "recap-sub", text });
 
-function posterButton(item, onOpen) {
-  return el("button", { type: "button", class: "recap-poster", "data-fid": `card-${item.key}`, "aria-label": `Details zu ${item.title}`, onclick: () => onOpen(item) },
+function posterButton(item, onOpen, card) {
+  return el("button", { type: "button", class: "recap-poster", "data-fid": `card-${card}-${item.key}`, "aria-label": `Details zu ${item.title}`, onclick: () => onOpen(item) },
     posterImg(item.poster));
 }
 
@@ -48,7 +48,7 @@ function showCard(s, onOpen) {
   const top = s.topShows[0];
   if (!top) return null;
   return card("petrol", "Meistgeschaute Serie",
-    posterButton(top, onOpen),
+    posterButton(top, onOpen, "show"),
     el("div", { class: "recap-bottom" },
       name(top.title),
       sub(`${fmtTime(top.minutes)}${top.episodes ? ` · ${plural(top.episodes, "Folge", "Folgen")}` : ""}`)));
@@ -101,7 +101,7 @@ function rewatchCard(s, onOpen) {
   const r = s.rewatchChamps[0];
   if (!r) return null;
   return card("wine", "Rewatch-Champion",
-    posterButton(r, onOpen),
+    posterButton(r, onOpen, "rewatch"),
     el("div", { class: "recap-bottom" },
       el("p", { class: "recap-figure recap-figure-sm", text: `${num(r.count)}×` }),
       name(r.title)));
@@ -117,14 +117,14 @@ for (const ev of ["pointerup", "pointercancel", "touchend", "touchcancel"]) {
   window.addEventListener(ev, () => { if (touching) { touching = false; scrolledAt = Date.now(); } }, { passive: true });
 }
 
-function dotsFor(track, dots) {
+function dotsFor(track, dots, sync = true) {
   const cards = [...track.children];
   dots.replaceChildren(...cards.map((c, i) => el("button", {
     type: "button", "aria-label": `Karte ${i + 1} von ${cards.length}`, "data-fid": `dot-${i}`,
     onclick: () => track.scrollTo({ left: c.offsetLeft - track.offsetLeft - parseFloat(getComputedStyle(track).paddingLeft || 0), behavior: reduceMotion() ? "auto" : "smooth" }),
   })));
   dots.hidden = cards.length < 2;
-  syncDots(track, dots);
+  if (sync) syncDots(track, dots);
 }
 
 function syncDots(track, dots) {
@@ -169,6 +169,7 @@ export function recap(s, { year, busy, onOpen, scrollLeft = 0 }) {
   track.addEventListener("pointerdown", () => { touching = true; });
   track.addEventListener("touchstart", () => { touching = true; }, { passive: true });
   touching = false;
-  requestAnimationFrame(() => { track.scrollLeft = scrollLeft; dotsFor(track, dots); });
+  dotsFor(track, dots, false); // sofort, damit der Fokus auf einem Punkt wiederhergestellt werden kann
+  requestAnimationFrame(() => { track.scrollLeft = scrollLeft; syncDots(track, dots); });
   return el("section", { class: "recap", "aria-label": "Rückblick-Karten" }, track, dots);
 }

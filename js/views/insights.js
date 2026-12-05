@@ -20,6 +20,7 @@ let open = false;
 let run = null; // laufendes Nachladen der Besetzung: {cancelled, done, total}
 const failed = new Set(); // Titel, deren Besetzung in dieser Sitzung nicht ladbar war (still übersprungen)
 const inflight = new Map(); // key → laufende Besetzungs-Anfrage (auch aus einem abgebrochenen Lauf)
+let gen = 0; // erhöht bei jedem Abbruch
 let renderTimer = null;
 let creditsTimer = null;
 let charts = []; // Säulendiagramme mit ResizeObserver
@@ -56,9 +57,11 @@ function closeInsights() {
 export function resetInsights() {
   if (open && $("insights-view")) closeInsights();
   cancelCredits();
+  inflight.clear(); // neues Konto: nie auf Anfragen des alten Clients warten
 }
 
 function cancelCredits() {
+  gen++; // wartende Anfragen abgebrochener Läufe starten nicht mehr
   if (run) run.cancelled = true;
   run = null;
   for (const t of [renderTimer, creditsTimer]) clearTimeout(t);
@@ -73,23 +76,44 @@ function clearBody() {
 
 // ---------- Besetzung nachladen ----------
 
-/** Eine Anfrage je Titel, auch wenn ein neuer Lauf startet, solange die alte noch läuft. */
+/** Höchstens WORKERS Besetzungs-Anfragen gleichzeitig, über alle (auch abgebrochene) Läufe hinweg. */
+let slotsUsed = 0;
+const slotWaiters = [];
+async function withSlot(fn) {
+  while (slotsUsed >= WORKERS) await new Promise((resolve) => slotWaiters.push(resolve));
+  slotsUsed++;
+  try {
+    return await fn();
+  } finally {
+    slotsUsed--;
+    slotWaiters.shift()?.();
+  }
+}
+
+/**
+ * Eine Anfrage je Titel; ein neuer Lauf nutzt eine noch laufende mit. Liefert false, wenn die Anfrage nicht
+ * gestartet wurde, weil ihr Lauf inzwischen abgebrochen ist (dann erneut aufrufen).
+ */
 function fetchCredits(e) {
   if (!inflight.has(e.key)) {
     const client = state.client;
-    const p = pooled(() => client.getCredits(e.mediaType, e.id))
-      .then((data) => { putCreditsInfo(e.key, data); })
-      .finally(() => inflight.delete(e.key));
+    const myGen = gen;
+    const p = withSlot(async () => {
+      if (myGen !== gen) return false;
+      putCreditsInfo(e.key, await pooled(() => client.getCredits(e.mediaType, e.id)));
+      return true;
+    }).finally(() => { if (inflight.get(e.key) === p) inflight.delete(e.key); });
     inflight.set(e.key, p);
   }
   return inflight.get(e.key);
 }
 
-async function loadCredits() {
+/** attempted: Titel des gerade beendeten Laufs – erneut nur, wenn wirklich neue dazugekommen sind. */
+async function loadCredits(attempted = null) {
   if (run || !visible() || !state.seenLoaded || !state.client) return;
   const todo = state.seen.filter((e) => !failed.has(e.key) && !getCreditsInfo(e.key));
-  if (!todo.length) return;
-  const r = { cancelled: false, done: 0, total: todo.length };
+  if (!todo.length || (attempted && todo.every((e) => attempted.has(e.key)))) return;
+  const r = { cancelled: false, done: 0, total: todo.length, attempted: new Set(todo.map((e) => e.key)) };
   run = r;
   announce(`Lade Besetzung für ${plural(todo.length, "Titel", "Titel")} …`);
   renderProgress();
@@ -99,7 +123,7 @@ async function loadCredits() {
     while (!r.cancelled && queue.length) {
       const e = queue.shift();
       try {
-        await fetchCredits(e);
+        while (!r.cancelled && (await fetchCredits(e)) === false) { /* alte, nie gestartete Anfrage: neu stellen */ }
       } catch (err) {
         if (err?.status === 401) {
           if (!r.cancelled) { cancelCredits(); handleError(err, "Besetzung laden"); }
@@ -119,7 +143,7 @@ async function loadCredits() {
   renderProgress();
   announce("Besetzung geladen.");
   scheduleCredits(0);
-  loadCredits(); // Titel, die während des Laufs dazugekommen sind
+  loadCredits(r.attempted); // Titel, die während des Laufs dazugekommen sind
 }
 
 // Seite verlassen (anderer Reiter, Suche): Laden abbrechen; zurück: neu zeichnen und weiterladen.
@@ -168,9 +192,11 @@ function openTitle(item) {
 function busyState() {
   if (currentTotals().complete) return null;
   const pending = state.seenLoaded ? seenTotals(state.seen, state.seenRuntime).pending : 1;
-  return pending
-    ? { line: "Laufzeiten werden geladen – wird berechnet …", mark: "wird berechnet …" }
-    : { line: "Nicht alle Laufzeiten oder Staffelangaben konnten geladen werden – die Zahlen sind unvollständig.", mark: "unvollständig" };
+  if (pending) return { line: "Laufzeiten werden geladen – wird berechnet …", mark: "wird berechnet …" };
+  const line = state.seenCommentsFailed
+    ? "Die Gesehen-Details (Staffeln, Sichtungen, Daten) konnten nicht geladen werden – die Zahlen sind unvollständig."
+    : "Nicht alle Laufzeiten konnten geladen werden – die Zahlen sind unvollständig.";
+  return { line, mark: "unvollständig" };
 }
 
 // ---------- Darstellung: Hilfen ----------
@@ -332,7 +358,6 @@ function draw(resetScroll) {
   const target = body();
   const note = $("insights-note");
   note.hidden = true;
-  $("insights-busy").hidden = true;
   renderProgress();
 
   const empty = (title, text) => { $("insights-years").hidden = true; target.replaceChildren(emptyState(title, text)); };
@@ -360,7 +385,9 @@ function draw(resetScroll) {
       : `${plural(s.undated, "Titel", "Titel")} ohne Datum – nachtragen über Import oder im Gesehen-Dialog.`;
   }
   const busy = busyState();
-  if (busy) { $("insights-busy").hidden = false; $("insights-busy").textContent = busy.line; }
+  const busyLine = $("insights-busy");
+  busyLine.hidden = !busy;
+  if (busy && busyLine.textContent !== busy.line) busyLine.textContent = busy.line; // nur bei Änderung setzen
   target.replaceChildren(recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), sections(s, ui.year));
 }
 
