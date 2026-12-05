@@ -26,10 +26,33 @@ export function safeHttps(url) {
   return typeof url === "string" && url.startsWith("https://") ? url : null;
 }
 
-export function toast(message, kind = "info") {
-  const t = el("div", { class: `toast ${kind}`, role: kind === "error" ? "alert" : "status", text: message });
+/**
+ * Kurzer Hinweis unten. opts: {action: {label, onClick}, ms}. Mit Aktion steht ein Button im Hinweis;
+ * ein Klick ruft onClick genau einmal auf und schließt ihn. → {close(), el}
+ */
+export function toast(message, kind = "info", { action = null, ms = 4500 } = {}) {
+  const role = kind === "error" ? "alert" : "status";
+  const t = action
+    ? el("div", { class: `toast ${kind} has-action`, role }, el("span", { class: "toast-text", text: message }))
+    : el("div", { class: `toast ${kind}`, role, text: message });
+  let closed = false;
+  let timer = null;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    t.remove();
+  };
+  if (action) {
+    t.append(el("button", { type: "button", class: "toast-action", text: action.label, onclick: () => {
+      if (closed) return;
+      close();
+      action.onClick();
+    } }));
+  }
   $("toasts").append(t);
-  setTimeout(() => t.remove(), 4500);
+  timer = setTimeout(close, ms);
+  return { close, el: t };
 }
 
 export function formatRuntime(min) {

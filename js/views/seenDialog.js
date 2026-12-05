@@ -1,11 +1,11 @@
 // Gesehen-Dialog: Sterne (Pflicht), bei Serien „Bis Staffel …“, „Wie oft gesehen?“, „Gesehen am“ (Serien: von/bis), Speichern/Entfernen.
 import { formatSeenComment, parseSeenComment, isoDate } from "../stats.js";
-import { TmdbError } from "../tmdb.js";
 import { state, keyOf, onList, seenEntry } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, fetchDetails, withDetailsList, dropFromWatchlistLocal, today } from "../actions.js";
 import { seenUpdated } from "./seen.js";
 import { forgetPending } from "./importSave.js";
+import { removeSeen } from "../seenRemove.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
 import { syncDetailToggle } from "./detail.js";
 
@@ -195,33 +195,12 @@ async function save() {
 async function remove() {
   if (!current || busy || !current.prev) return;
   const { item } = current;
-  const key = keyOf(item);
   setBusy(true);
-  try {
-    await state.client.deleteRating(item.mediaType, item.id);
-  } catch (err) {
-    setBusy(false);
-    handleError(err, "Aus Gesehen entfernen");
-    return;
-  }
-  forgetPending(key);
-  // Immer versuchen, den Listeneintrag zu löschen (auch wenn die Kommentare nicht geladen wurden).
-  try {
-    await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
-  } catch (err) {
-    if (err?.status === 401) { setBusy(false); handleError(err, "Aus Gesehen entfernen"); return; }
-    // „Nicht in der Liste“ (abgelehntes Element oder 404) ist in Ordnung.
-    if (!(err instanceof TmdbError && (err.status === 422 || err.status === 404))) {
-      console.warn("Gesehen-Details entfernen", err);
-      toast("Bewertung entfernt, aber der Listeneintrag mit Staffeln, Anzahl und Datum konnte nicht gelöscht werden.", "error");
-    }
-  }
-  delete state.seenComments[key];
-  state.seen = state.seen.filter((s) => s.key !== key);
+  const res = await removeSeen([item], { optimistic: false }); // wie bisher: erst nach Erfolg aus der Liste
   setBusy(false);
+  if (res.aborted) return; // 401: schon gemeldet
+  if (res.failed.length) { handleError(res.error, "Aus Gesehen entfernen"); return; }
   closeAll(false);
-  seenUpdated(null);
-  syncDetailToggle();
   toast(`„${item.title}“ aus Gesehen entfernt.`);
 }
 

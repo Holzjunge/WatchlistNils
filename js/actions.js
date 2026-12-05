@@ -2,6 +2,7 @@
 import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, keyOf, onList } from "./state.js";
 import { $, toast } from "./ui.js";
+import { reinsertAt, createKeyChain } from "./logic.js";
 
 export function handleError(err, context) {
   console.warn(context, err);
@@ -115,4 +116,90 @@ export async function toggleWatchlist(item, add) {
   }
   if (!$("list-view").hidden) hooks.renderList();
   return true;
+}
+
+// ---------- Watchlist: entfernen und Rückgängig (einzeln oder viele) ----------
+
+const watchChain = createKeyChain(); // pro Titel nacheinander: Rückgängig wartet auf ein laufendes Entfernen
+
+/** Runs setWatchlist for every item over the pool. 401 stops the rest. → {ok, failed, error, auth} */
+async function setManyWatchlist(items, add, onProgress) {
+  let auth = null;
+  let error = null;
+  let done = 0;
+  const okSet = new Set();
+  await Promise.all(items.map((it) => pooled(async () => {
+    if (!auth) {
+      try {
+        await state.client.setWatchlist(state.settings.accountId, it.mediaType, it.id, add);
+        okSet.add(it);
+      } catch (err) {
+        if (err?.status === 401) auth ??= err;
+        else error ??= err;
+      }
+    }
+    onProgress?.(++done, items.length);
+  })));
+  return { ok: items.filter((it) => okSet.has(it)), failed: items.filter((it) => !okSet.has(it)), error, auth };
+}
+
+/**
+ * Entfernt Titel sofort lokal (ein Render, ein watchlistChanged), dann bei TMDB über den Pool.
+ * Fehlgeschlagene kommen an ihre alte Stelle zurück. → Promise<{ok, failed, items, positions, error, aborted}>;
+ * das Promise trägt .snapshot = {items, positions} sofort (für Rückgängig während des Entfernens).
+ * 401 meldet es selbst (Abmelden); andere Fehler stehen in error, die Meldung macht der Aufrufer.
+ */
+export function removeFromWatchlist(items, { onProgress } = {}) {
+  const pairs = [];
+  for (const it of items) {
+    const index = state.items.findIndex((x) => keyOf(x) === keyOf(it));
+    if (index >= 0 && !pairs.some((p) => p.index === index)) pairs.push({ index, item: state.items[index] });
+  }
+  pairs.sort((a, b) => a.index - b.index);
+  const snapshot = { items: pairs.map((p) => p.item), positions: pairs.map((p) => p.index) };
+  dropManyFromWatchlistLocal(snapshot.items);
+  const p = watchChain(snapshot.items.map(keyOf), async () => {
+    const res = await setManyWatchlist(snapshot.items, false, onProgress);
+    const back = pairs.filter((p) => res.failed.includes(p.item) && !onList(p.item));
+    const okPairs = pairs.filter((p) => res.ok.includes(p.item));
+    if (back.length) {
+      for (const b of back) state.cards.delete(keyOf(b.item));
+      state.items = reinsertAt(state.items, back, okPairs.map((p) => p.index));
+      if (!$("list-view").hidden) hooks.renderList();
+      hooks.watchlistChanged();
+    }
+    if (res.auth) handleError(res.auth, "Entfernen");
+    return {
+      ok: res.ok, failed: res.failed, items: okPairs.map((p) => p.item), positions: okPairs.map((p) => p.index),
+      error: res.auth ?? res.error, aborted: !!res.auth,
+    };
+  });
+  p.snapshot = snapshot;
+  return p;
+}
+
+/**
+ * Rückgängig: setzt die Titel wieder auf die Watchlist (Pool) und an ihre alten Stellen; Details/Anbieter
+ * werden neu geladen wie bei toggleWatchlist. Wartet auf ein laufendes Entfernen derselben Titel; Titel, die
+ * schon (wieder) auf der Liste stehen, bleiben unberührt. → Promise<{ok, failed, error, aborted}>
+ */
+export function restoreWatchlist(items, positions, { onProgress } = {}) {
+  return watchChain(items.map(keyOf), async () => {
+    const pairs = items.map((item, i) => ({ index: positions[i], item })).filter((p) => !onList(p.item));
+    const res = await setManyWatchlist(pairs.map((p) => p.item), true, onProgress);
+    const back = pairs.filter((p) => res.ok.includes(p.item) && !onList(p.item))
+      .map((p) => {
+        const { providersFailed, ...rest } = p.item; // Anbieter frisch laden
+        return { index: p.index, item: { ...rest, providers: null } };
+      });
+    if (back.length) {
+      for (const b of back) state.cards.delete(keyOf(b.item));
+      state.items = reinsertAt(state.items, back);
+      hooks.loadDetails(back.map((b) => b.item));
+      if (!$("list-view").hidden) hooks.renderList();
+      hooks.watchlistChanged();
+    }
+    if (res.auth) handleError(res.auth, "Wiederherstellen");
+    return { ok: back.map((b) => b.item), failed: res.failed, error: res.auth ?? res.error, aborted: !!res.auth };
+  });
 }

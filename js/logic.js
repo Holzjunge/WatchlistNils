@@ -73,3 +73,30 @@ export function providerOptions(items) {
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * Puts removed entries back at their old indexes. pairs: [{index, item}] with the indexes from before the removal.
+ * gone: old indexes of entries removed in the same step that stay away (shift the positions accordingly).
+ */
+export function reinsertAt(list, pairs, gone = []) {
+  const out = [...list];
+  for (const { index, item } of [...pairs].sort((a, b) => a.index - b.index)) {
+    const at = index - gone.filter((g) => g < index).length;
+    out.splice(Math.min(Math.max(0, at), out.length), 0, item);
+  }
+  return out;
+}
+
+/** Runs async jobs per key one after another: run(keys, fn) waits for every earlier job on any of these keys. */
+export function createKeyChain() {
+  const tails = new Map();
+  return function run(keys, fn) {
+    const uniq = [...new Set(keys)];
+    const prev = uniq.map((k) => tails.get(k)).filter(Boolean);
+    const p = Promise.allSettled(prev).then(() => fn());
+    const tail = p.then(() => {}, () => {});
+    for (const k of uniq) tails.set(k, tail);
+    tail.then(() => { for (const k of uniq) if (tails.get(k) === tail) tails.delete(k); });
+    return p;
+  };
+}

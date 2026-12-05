@@ -668,6 +668,22 @@ button, input, select { font: inherit; color: inherit; }
   box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.8);
 }
 .toast.error { border-left-color: var(--danger); }
+.toast.has-action { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+.toast-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.toast-action {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.toast-action:hover { border-color: var(--accent); }
+.toast-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Fußzeile */
 .footer {
