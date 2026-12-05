@@ -7,7 +7,7 @@ const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const pct = (share) => `${Math.round(share * 100).toLocaleString("de-DE")} %`;
 
 function card(gel, label, ...children) {
-  return el("li", { class: `recap-card gel-${gel}` },
+  return el("li", { class: `recap-card gel-${gel}`, "data-card": gel },
     el("p", { class: "recap-label", text: label }), ...children);
 }
 const figure = (text, cls = "") => el("p", { class: `recap-figure ${cls}`.trim(), text });
@@ -15,22 +15,24 @@ const name = (text) => el("p", { class: "recap-name", text });
 const sub = (text) => el("p", { class: "recap-sub", text });
 
 function posterButton(item, onOpen) {
-  return el("button", { type: "button", class: "recap-poster", "aria-label": `Details zu ${item.title}`, onclick: () => onOpen(item) },
+  return el("button", { type: "button", class: "recap-poster", "data-fid": `card-${item.key}`, "aria-label": `Details zu ${item.title}`, onclick: () => onOpen(item) },
     posterImg(item.poster));
 }
 
-function hoursCard(s, { year, complete }) {
-  const days = s.minutes / 1440;
-  const daysText = days >= 1 ? `≈ ${days.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Tage am Stück` : "";
+function hoursCard(s, { year, busy }) {
+  const small = s.minutes < 60; // unter einer Stunde: Minuten statt „0 Stunden“
+  const value = num(small ? s.minutes : s.minutes / 60);
+  const unit = small ? (Math.round(s.minutes) === 1 ? "Minute" : "Minuten") : (value === "1" ? "Stunde" : "Stunden");
+  const days = (s.minutes / 1440).toLocaleString("de-DE", { maximumFractionDigits: 1 });
   return card("amber", year != null ? `${year} hast du` : "Insgesamt hast du",
-    figure(num(s.minutes / 60), num(s.minutes / 60).length > 3 ? "recap-figure-xl recap-figure-long" : "recap-figure-xl"),
-    name(s.minutes / 60 >= 1.5 || s.minutes === 0 ? "Stunden geschaut" : "Stunde geschaut"),
-    daysText ? sub(daysText) : null,
+    figure(value, value.length > 3 ? "recap-figure-xl recap-figure-long" : "recap-figure-xl"),
+    name(`${unit} geschaut`),
+    s.minutes >= 1440 ? sub(`≈ ${days} ${days === "1" ? "Tag" : "Tage"} am Stück`) : null,
     el("ul", { class: "recap-facts" },
       el("li", { text: plural(s.movies, "Film", "Filme") }),
       el("li", { text: plural(s.shows, "Serie", "Serien") }),
       el("li", { text: plural(s.episodes, "Folge", "Folgen") })),
-    complete ? null : el("p", { class: "recap-busy", text: "wird berechnet …" }));
+    busy ? el("p", { class: "recap-busy", text: busy }) : null);
 }
 
 function genreCard(s) {
@@ -67,7 +69,7 @@ function monthCard(s, year) {
     strip);
 }
 
-function actorCard(s) {
+export function actorCard(s) {
   const a = s.actors[0];
   if (!a) return null;
   return card("rust", "Lieblingsschauspieler",
@@ -105,29 +107,68 @@ function rewatchCard(s, onOpen) {
       name(r.title)));
 }
 
-/** Karten-Leiste mit Punkten. scrollLeft: Position vor dem Neuzeichnen (bleibt beim Nachladen erhalten). */
-export function recap(s, { year, complete, onOpen, scrollLeft = 0 }) {
-  const cards = [hoursCard(s, { year, complete }), genreCard(s), showCard(s, onOpen), monthCard(s, year),
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// Wird die Karten-Leiste gerade berührt oder gescrollt? Dann darf sie nicht ersetzt werden.
+let touching = false;
+let scrolledAt = 0;
+export const trackBusy = () => touching || Date.now() - scrolledAt < 600;
+for (const ev of ["pointerup", "pointercancel", "touchend", "touchcancel"]) {
+  window.addEventListener(ev, () => { if (touching) { touching = false; scrolledAt = Date.now(); } }, { passive: true });
+}
+
+function dotsFor(track, dots) {
+  const cards = [...track.children];
+  dots.replaceChildren(...cards.map((c, i) => el("button", {
+    type: "button", "aria-label": `Karte ${i + 1} von ${cards.length}`, "data-fid": `dot-${i}`,
+    onclick: () => track.scrollTo({ left: c.offsetLeft - track.offsetLeft - parseFloat(getComputedStyle(track).paddingLeft || 0), behavior: reduceMotion() ? "auto" : "smooth" }),
+  })));
+  dots.hidden = cards.length < 2;
+  syncDots(track, dots);
+}
+
+function syncDots(track, dots) {
+  const cards = [...track.children];
+  if (!cards.length) return;
+  const stepW = cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : cards[0].offsetWidth;
+  const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+  const i = atEnd ? cards.length - 1 : Math.round(track.scrollLeft / Math.max(1, stepW));
+  [...dots.children].forEach((d, k) => d.setAttribute("aria-current", String(k === i)));
+}
+
+const ORDER = ["amber", "plum", "petrol", "violet", "rust", "green", "night", "wine"];
+
+/** Ersetzt, ergänzt oder entfernt eine Karte (data-card = name) in der vorhandenen Leiste, ohne die Leiste neu zu bauen. */
+export function updateCard(section, name, next) {
+  const track = section?.querySelector(".recap-track");
+  if (!track) return;
+  const old = track.querySelector(`[data-card="${name}"]`);
+  if (old && next) old.replaceWith(next);
+  else if (old) old.remove();
+  else if (next) {
+    const after = ORDER.slice(ORDER.indexOf(name) + 1);
+    const before = [...track.children].find((c) => after.includes(c.dataset.card));
+    track.insertBefore(next, before || null);
+  } else return;
+  dotsFor(track, section.querySelector(".recap-dots"));
+}
+
+/** Karten-Leiste mit Punkten. scrollLeft: Position vor dem Neuzeichnen. busy: Text der Marke „wird berechnet …“ oder null. */
+export function recap(s, { year, busy, onOpen, scrollLeft = 0 }) {
+  const cards = [hoursCard(s, { year, busy }), genreCard(s), showCard(s, onOpen), monthCard(s, year),
     actorCard(s), decadeCard(s), countryCard(s), rewatchCard(s, onOpen)].filter(Boolean);
   const track = el("ol", { class: "recap-track", "aria-label": "Rückblick" }, ...cards);
-  const dots = el("div", { class: "recap-dots" }, ...cards.map((c, i) => el("button", {
-    type: "button", "aria-label": `Karte ${i + 1} von ${cards.length}`,
-    onclick: () => track.scrollTo({ left: c.offsetLeft - track.offsetLeft - parseFloat(getComputedStyle(track).paddingLeft || 0), behavior: "smooth" }),
-  })));
-  const syncDots = () => {
-    const first = cards[0];
-    const stepW = cards[1] ? cards[1].offsetLeft - first.offsetLeft : first.offsetWidth;
-    const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
-    const i = atEnd ? cards.length - 1 : Math.round(track.scrollLeft / Math.max(1, stepW));
-    [...dots.children].forEach((d, k) => d.setAttribute("aria-current", String(k === i)));
-  };
+  const dots = el("div", { class: "recap-dots" });
   let queued = false;
   track.addEventListener("scroll", () => {
+    scrolledAt = Date.now();
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; syncDots(); });
+    requestAnimationFrame(() => { queued = false; syncDots(track, dots); });
   }, { passive: true });
-  requestAnimationFrame(() => { track.scrollLeft = scrollLeft; syncDots(); });
-  if (cards.length < 2) dots.hidden = true;
+  track.addEventListener("pointerdown", () => { touching = true; });
+  track.addEventListener("touchstart", () => { touching = true; }, { passive: true });
+  touching = false;
+  requestAnimationFrame(() => { track.scrollLeft = scrollLeft; dotsFor(track, dots); });
   return el("section", { class: "recap", "aria-label": "Rückblick-Karten" }, track, dots);
 }

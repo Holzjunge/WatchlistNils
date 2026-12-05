@@ -849,6 +849,7 @@ button, input, select { font: inherit; color: inherit; }
 .insights-years { flex: none; margin: 0 -2px; }
 .insights-status:has(> :not([hidden])) { display: grid; gap: 6px; }
 .insights-status:not(:has(> :not([hidden]))) { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .insights-busy { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .insights-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .insights-progress progress { flex: 1 1 140px; max-width: 240px; height: 6px; accent-color: var(--accent); }
@@ -1020,7 +1021,6 @@ button, input, select { font: inherit; color: inherit; }
 .chart-bar { fill: var(--accent); transition: opacity 0.15s ease; }
 svg.hovering .chart-bar:not(.on) { opacity: 0.45; }
 .chart-hit { fill: transparent; cursor: default; outline: none; }
-.chart-hit:focus-visible { fill: rgba(242, 180, 82, 0.08); stroke: var(--accent); stroke-width: 1; }
 .chart-tip {
   position: absolute;
   pointer-events: none;
@@ -1052,7 +1052,10 @@ svg.hovering .chart-bar:not(.on) { opacity: 0.45; }
   .bars .bars-value { grid-area: value; }
 }
 .bars-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.92rem; }
-.bars-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars-label { overflow-wrap: anywhere; line-height: 1.25; }
+@media (min-width: 900px) {
+  .bars-row { grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); }
+}
 .bars-flag { font-size: 1.1rem; line-height: 1; }
 .bars-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .bars-bar { flex: none; height: 12px; width: calc((100% - 4.8rem) * var(--p)); min-width: 3px; background: var(--accent); border-radius: 0 4px 4px 0; }
@@ -1079,7 +1082,7 @@ button.toplist-item:hover { background: var(--surface-2); }
 .toplist-face { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
 .toplist-face.face-initials { font-size: 0.9rem; }
 .toplist-text { display: grid; min-width: 0; }
-.toplist-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toplist-title { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .toplist-meta { color: var(--muted); font-size: 0.84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toplist-value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toplist-more { justify-self: start; padding-left: 0; margin-top: 4px; min-height: 36px; }

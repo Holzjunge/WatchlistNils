@@ -1,26 +1,34 @@
 // Statistik-Seite („Rückblick“, Unterseite von Gesehen): Jahr-Wähler, Rückblick-Karten, Diagramme, Top-Listen.
-// Besetzung wird beim Öffnen für fehlende Titel nachgeladen (abbrechbar); neu gerechnet bei seenChanged/statsChanged.
+// Besetzung wird beim Öffnen für fehlende Titel nachgeladen (abbrechbar); dabei werden nur die davon abhängigen
+// Teile neu gezeichnet. Bei seenChanged/statsChanged wird die ganze Seite gedrosselt neu gezeichnet.
 import { summarize, yearsWithData } from "../insights.js";
-import { currentRuntimes } from "../stats.js";
+import { currentRuntimes, seenTotals } from "../stats.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
 import { getCreditsInfo, putCreditsInfo } from "../creditsCache.js";
 import { state, onSeenChanged, onStatsChanged } from "../state.js";
-import { $, el, emptyState, formatRuntime } from "../ui.js";
+import { $, el, emptyState } from "../ui.js";
 import { handleError, pooled, today } from "../actions.js";
 import { currentTotals } from "./seen.js";
 import { openDetail } from "./detail.js";
-import { recap } from "./insightsCards.js";
-import { columnChart, barList, topList, fmtTime, num } from "./insightsCharts.js";
+import { recap, actorCard, updateCard, trackBusy } from "./insightsCards.js";
+import { columnChart, barList, topList, expandable, fmtTime, num } from "./insightsCharts.js";
 
-const ui = { year: undefined, weight: "hours", type: "all" }; // year: undefined = noch nicht gewählt, null = Alle Zeiten
+// year: undefined = noch nicht gewählt, null = Alle Zeiten. expanded/tables: aufgeklappte Listen bzw. Tabellen.
+const ui = { year: undefined, weight: "hours", type: "all", expanded: new Set(), tables: new Set() };
+const WORKERS = 3; // höchstens so viele Besetzungs-Anfragen gleichzeitig im gemeinsamen Pool
 let open = false;
 let run = null; // laufendes Nachladen der Besetzung: {cancelled, done, total}
 const failed = new Set(); // Titel, deren Besetzung in dieser Sitzung nicht ladbar war (still übersprungen)
+const inflight = new Map(); // key → laufende Besetzungs-Anfrage (auch aus einem abgebrochenen Lauf)
 let renderTimer = null;
+let creditsTimer = null;
 let charts = []; // Säulendiagramme mit ResizeObserver
 
 const visible = () => open && !$("seen-view").hidden && !$("insights-view").hidden;
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+const body = () => $("insights-body");
+/** Laufzeit kompakt für schmale Listen: 162 → "2:42 Std.", 45 → "45 Min." */
+const clock = (min) => (min < 60 ? `${min} Min.` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} Std.`);
 
 // ---------- Ein- und Ausstieg ----------
 
@@ -31,7 +39,7 @@ export function openInsights() {
   ui.year = undefined;
   failed.clear();
   window.scrollTo({ top: 0 });
-  render();
+  render({ force: true });
   loadCredits();
 }
 
@@ -53,17 +61,29 @@ export function resetInsights() {
 function cancelCredits() {
   if (run) run.cancelled = true;
   run = null;
-  clearTimeout(renderTimer);
-  renderTimer = null;
+  for (const t of [renderTimer, creditsTimer]) clearTimeout(t);
+  renderTimer = creditsTimer = null;
 }
 
 function clearBody() {
   for (const c of charts) c.disconnect();
   charts = [];
-  $("insights-body").replaceChildren();
+  body().replaceChildren();
 }
 
 // ---------- Besetzung nachladen ----------
+
+/** Eine Anfrage je Titel, auch wenn ein neuer Lauf startet, solange die alte noch läuft. */
+function fetchCredits(e) {
+  if (!inflight.has(e.key)) {
+    const client = state.client;
+    const p = pooled(() => client.getCredits(e.mediaType, e.id))
+      .then((data) => { putCreditsInfo(e.key, data); })
+      .finally(() => inflight.delete(e.key));
+    inflight.set(e.key, p);
+  }
+  return inflight.get(e.key);
+}
 
 async function loadCredits() {
   if (run || !visible() || !state.seenLoaded || !state.client) return;
@@ -71,30 +91,38 @@ async function loadCredits() {
   if (!todo.length) return;
   const r = { cancelled: false, done: 0, total: todo.length };
   run = r;
+  announce(`Lade Besetzung für ${plural(todo.length, "Titel", "Titel")} …`);
   renderProgress();
-  await Promise.all(todo.map((e) => pooled(async () => {
-    if (r.cancelled) return;
-    try {
-      putCreditsInfo(e.key, await state.client.getCredits(e.mediaType, e.id));
-    } catch (err) {
-      if (err?.status === 401) {
-        if (!r.cancelled) { cancelCredits(); handleError(err, "Besetzung laden"); }
-        return;
+  const queue = [...todo];
+  // Wenige Arbeiter nacheinander statt aller Anfragen auf einmal: der gemeinsame Pool bleibt frei für anderes.
+  const worker = async () => {
+    while (!r.cancelled && queue.length) {
+      const e = queue.shift();
+      try {
+        await fetchCredits(e);
+      } catch (err) {
+        if (err?.status === 401) {
+          if (!r.cancelled) { cancelCredits(); handleError(err, "Besetzung laden"); }
+          return;
+        }
+        failed.add(e.key); // still überspringen
       }
-      failed.add(e.key); // still überspringen
+      if (r.cancelled) return;
+      r.done++;
+      renderProgress();
+      scheduleCredits();
     }
-    if (r.cancelled) return;
-    r.done++;
-    renderProgress();
-    scheduleRender();
-  })));
+  };
+  await Promise.all(Array.from({ length: WORKERS }, worker));
   if (run !== r) return;
   run = null;
   renderProgress();
-  scheduleRender(0);
+  announce("Besetzung geladen.");
+  scheduleCredits(0);
+  loadCredits(); // Titel, die während des Laufs dazugekommen sind
 }
 
-// Seite verlassen (anderer Reiter, Suche): Laden abbrechen; zurück: weiterladen.
+// Seite verlassen (anderer Reiter, Suche): Laden abbrechen; zurück: neu zeichnen und weiterladen.
 new MutationObserver(() => {
   if (!open) return;
   if ($("seen-view").hidden) { cancelCredits(); renderProgress(); } else { scheduleRender(0); loadCredits(); }
@@ -108,20 +136,27 @@ function onDataChanged() {
 onSeenChanged(onDataChanged);
 onStatsChanged(onDataChanged);
 
-/** Gedrosselt neu zeichnen (beim Nachladen höchstens alle 600 ms). */
+/** Ganze Seite gedrosselt neu zeichnen; wartet, solange die Karten-Leiste berührt oder gescrollt wird. */
 function scheduleRender(delay = 600) {
   if (renderTimer && delay) return;
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => { renderTimer = null; if (visible()) render(); }, delay);
 }
 
+/** Nur die besetzungsabhängigen Teile gedrosselt neu zeichnen. */
+function scheduleCredits(delay = 600) {
+  if (creditsTimer && delay) return;
+  clearTimeout(creditsTimer);
+  creditsTimer = setTimeout(() => { creditsTimer = null; if (visible()) renderCredits(); }, delay);
+}
+
 // ---------- Daten ----------
 
-function compute(year, day) {
+function compute() {
   const minutesByKey = currentRuntimes(state.seen, state.seenRuntime);
   const info = new Map(state.seen.map((s) => [s.key, state.seenRuntime.get(s.key)?.info ?? getRuntimeInfo(s.key)]));
   const credits = new Map(state.seen.map((s) => [s.key, getCreditsInfo(s.key)]));
-  return summarize({ entries: state.seen, minutesByKey, info, credits, year, today: day });
+  return summarize({ entries: state.seen, minutesByKey, info, credits, year: ui.year, today: today() });
 }
 
 /** Zum Titel aus der Statistik den vollständigen Gesehen-Eintrag öffnen (enthält alles für die Detailansicht). */
@@ -129,7 +164,34 @@ function openTitle(item) {
   openDetail(state.seen.find((s) => s.key === item.key) || item);
 }
 
-// ---------- Darstellung ----------
+/** null, wenn alles geladen ist; sonst der Zustand für Kopfzeile und Stunden-Karte. */
+function busyState() {
+  if (currentTotals().complete) return null;
+  const pending = state.seenLoaded ? seenTotals(state.seen, state.seenRuntime).pending : 1;
+  return pending
+    ? { line: "Laufzeiten werden geladen – wird berechnet …", mark: "wird berechnet …" }
+    : { line: "Nicht alle Laufzeiten oder Staffelangaben konnten geladen werden – die Zahlen sind unvollständig.", mark: "unvollständig" };
+}
+
+// ---------- Darstellung: Hilfen ----------
+
+/** Fokus über ein Neuzeichnen retten (alle Bedienelemente haben eine stabile data-fid). */
+function keepFocus(fn) {
+  const fid = document.activeElement?.dataset?.fid;
+  fn();
+  const lost = !document.activeElement?.isConnected || document.activeElement === document.body;
+  if (fid && lost) {
+    document.querySelector(`[data-fid="${CSS.escape(fid)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function replaceBox(next) {
+  body().querySelector(`[data-box="${next.dataset.box}"]`)?.replaceWith(next);
+}
+
+function announce(text) {
+  $("insights-live").textContent = text;
+}
 
 function renderProgress() {
   const box = $("insights-progress");
@@ -138,13 +200,13 @@ function renderProgress() {
   box.hidden = false;
   box.replaceChildren(
     el("span", { text: `Lade Besetzung ${num(run.done)} / ${num(run.total)} …` }),
-    el("progress", { max: String(run.total), value: String(run.done), "aria-hidden": "true" }));
+    el("progress", { max: String(run.total), value: String(run.done), "aria-label": "Besetzung laden" }));
 }
 
 function yearChips(years) {
   const chip = (value, label) => el("button", {
     type: "button", class: "chip", "aria-pressed": String(ui.year === value), "data-fid": `year-${value}`, text: label,
-    onclick: () => { if (ui.year === value) return; ui.year = value; render({ resetScroll: true }); },
+    onclick: () => { if (ui.year === value) return; ui.year = value; render({ force: true, resetScroll: true }); },
   });
   $("insights-years").replaceChildren(...years.map((y) => chip(y, String(y))), chip(null, "Alle Zeiten"));
   $("insights-years").hidden = !years.length;
@@ -158,14 +220,18 @@ function segmented(label, options, current, onPick, fid) {
     })));
 }
 
-function box(title, note, ...children) {
-  return el("section", { class: "insights-box" },
+function box(id, title, note, ...children) {
+  return el("section", { class: "insights-box", "data-box": id },
     el("h3", { class: "insights-box-title", text: title }),
     note ? el("p", { class: "insights-box-note", text: note }) : null,
     ...children);
 }
 
 const emptyNote = (text) => el("p", { class: "insights-empty", text });
+/** Auf-/Zuklapp-Zustand einer Liste in ui.expanded. */
+const fold = (id) => ({ id, expanded: ui.expanded.has(id), onToggle: (o) => (o ? ui.expanded.add(id) : ui.expanded.delete(id)) });
+
+// ---------- Darstellung: Bereiche ----------
 
 function genreBox(s) {
   const list = s.genres[ui.type][ui.weight];
@@ -175,100 +241,108 @@ function genreBox(s) {
     display: byHours ? fmtTime(g.value) : plural(g.value, "Titel", "Titel"),
     title: byHours ? `${g.name}: ${Math.round(g.share * 100)} % deiner Stunden` : `${g.name}: in ${Math.round(g.share * 100)} % deiner Titel`,
   }));
-  return box("Genres",
+  const redraw = () => keepFocus(() => replaceBox(genreBox(compute())));
+  return box("genres", "Genres",
     byHours ? "Nach Stunden. Hat ein Titel mehrere Genres, teilt sich seine Zeit auf." : "Anteil der Titel. Ein Titel zählt in jedem seiner Genres.",
     el("div", { class: "insights-toggles" },
-      segmented("Gewichtung", [["hours", "Stunden"], ["titles", "Titel"]], ui.weight, (v) => { ui.weight = v; render(); }, "w"),
-      segmented("Art", [["all", "Alle"], ["movie", "Filme"], ["tv", "Serien"]], ui.type, (v) => { ui.type = v; render(); }, "t")),
-    rows.length ? barList(rows, { label: "Genres" }) : emptyNote(state.seen.length ? "Genres werden geladen …" : "Keine Genres."));
-}
-
-function body(s, { year, complete, scrollLeft }) {
-  const parts = [recap(s, { year, complete, onOpen: openTitle, scrollLeft })];
-  const grid = el("div", { class: "insights-grid" });
-  const perYear = year == null;
-  if (s.monthly.length) {
-    const chart = columnChart(s.monthly.map((m) => ({ ...m, long: perYear ? m.label : `${monthName(m.key)} ${year}` })),
-      { caption: perYear ? "Stunden pro Jahr" : `Stunden pro Monat ${year}` });
-    charts.push(chart);
-    grid.append(box(perYear ? "Stunden pro Jahr" : "Stunden pro Monat", perYear ? "Nur Titel mit Datum." : null, chart));
-    grid.lastChild.classList.add("insights-wide");
-  }
-  grid.append(genreBox(s));
-  const decades = s.decades.filter((d) => d.minutes > 0 || d.titles > 0);
-  grid.append(box("Jahrzehnte", "Nach Erscheinungsjahr, in Stunden.", decades.length
-    ? barList(decades.map((d) => ({ name: d.label, value: d.minutes, display: fmtTime(d.minutes), title: `${d.label}: ${plural(d.titles, "Titel", "Titel")}` })), { label: "Jahrzehnte" })
-    : emptyNote("Noch keine Daten.")));
-  grid.append(box("Länder", "Produktionsland, in Stunden.", s.countries.length
-    ? countryList(s.countries)
-    : emptyNote("Länder werden geladen …")));
-  const loading = !!run;
-  grid.append(box("Meiste Stunden", "Serien", s.topShows.length
-    ? topList(s.topShows, { value: (it) => fmtTime(it.minutes), meta: (it) => [it.year, it.episodes ? plural(it.episodes, "Folge", "Folgen") : null].filter(Boolean).join(" · "), onOpen: openTitle })
-    : emptyNote("Keine Serien in diesem Zeitraum.")));
-  grid.append(box("Rewatches", null, s.rewatchChamps.length
-    ? topList(s.rewatchChamps, { value: (it) => `${num(it.count)}×`, meta: (it) => [it.mediaType === "tv" ? "Serie" : "Film", it.year].filter(Boolean).join(", "), onOpen: openTitle })
-    : emptyNote("Noch nichts mehrmals gesehen.")));
-  grid.append(box("Längste Filme", null, s.longestMovies.length
-    ? topList(s.longestMovies, { value: (it) => formatRuntime(it.runtime), meta: (it) => String(it.year || ""), onOpen: openTitle })
-    : emptyNote("Keine Filme in diesem Zeitraum.")));
-  const personMeta = (p) => fmtTime(p.minutes);
-  const personValue = (p) => plural(p.titles, "Titel", "Titel");
-  grid.append(box("Schauspieler", "Ab zwei deiner Titel.", s.actors.length
-    ? topList(s.actors, { kind: "person", value: personValue, meta: personMeta })
-    : emptyNote(loading ? "Besetzung wird geladen …" : "Noch niemand in zwei deiner Titel.")));
-  grid.append(box("Regie und Serien-Schöpfer", "Ab zwei deiner Titel.", s.directors.length
-    ? topList(s.directors, { kind: "person", value: personValue, meta: personMeta })
-    : emptyNote(loading ? "Besetzung wird geladen …" : "Noch niemand bei zwei deiner Titel.")));
-  parts.push(grid);
-  return parts;
+      segmented("Gewichtung", [["hours", "Stunden"], ["titles", "Titel"]], ui.weight, (v) => { ui.weight = v; redraw(); }, "w"),
+      segmented("Art", [["all", "Alle"], ["movie", "Filme"], ["tv", "Serien"]], ui.type, (v) => { ui.type = v; redraw(); }, "t")),
+    rows.length ? barList(rows, { label: "Genres" }) : emptyNote("Genres werden geladen …"));
 }
 
 function countryList(countries) {
   const rows = countries.map((c) => ({ name: c.name, flag: c.flag, value: c.minutes, display: fmtTime(c.minutes), title: `${c.name}: ${plural(c.titles, "Titel", "Titel")}` }));
-  const LIMIT = 8;
   const list = barList(rows, { label: "Länder" });
-  if (rows.length <= LIMIT) return list;
-  const items = [...list.children];
-  items.forEach((li, i) => { li.hidden = i >= LIMIT; });
-  const more = el("button", { type: "button", class: "btn btn-quiet toplist-more", text: `Alle ${rows.length} Länder zeigen` });
-  more.addEventListener("click", () => {
-    const opening = items[LIMIT].hidden;
-    items.forEach((li, i) => { if (i >= LIMIT) li.hidden = !opening; });
-    more.textContent = opening ? "Weniger zeigen" : `Alle ${rows.length} Länder zeigen`;
-  });
-  return el("div", {}, list, more);
+  return expandable(list, [...list.children], { ...fold("countries"), limit: 8, noun: "Länder" });
 }
 
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const monthName = (key) => MONTHS[Number(key.slice(5, 7)) - 1] || key;
+const personMeta = (p) => fmtTime(p.minutes);
+const personValue = (p) => plural(p.titles, "Titel", "Titel");
+const creditsNote = (text) => emptyNote(run ? "Besetzung wird geladen …" : text);
 
-function render({ resetScroll = false } = {}) {
+function actorsBox(s) {
+  return box("actors", "Schauspieler", "Ab zwei deiner Titel.", s.actors.length
+    ? topList(s.actors, { kind: "person", value: personValue, meta: personMeta, ...fold("actors") })
+    : creditsNote("Noch niemand in zwei deiner Titel."));
+}
+
+function directorsBox(s) {
+  return box("directors", "Regie und Serien-Schöpfer", "Ab zwei deiner Titel.", s.directors.length
+    ? topList(s.directors, { kind: "person", value: personValue, meta: personMeta, ...fold("directors") })
+    : creditsNote("Noch niemand bei zwei deiner Titel."));
+}
+
+function monthlyBox(s, year) {
+  const perYear = year == null;
+  const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const chart = columnChart(s.monthly.map((m) => ({ ...m, long: perYear ? m.label : `${MONTHS[Number(m.key.slice(5, 7)) - 1]} ${year}` })),
+    { caption: perYear ? "Stunden pro Jahr" : `Stunden pro Monat ${year}`, id: "monthly", open: ui.tables.has("monthly"),
+      onToggle: (o) => (o ? ui.tables.add("monthly") : ui.tables.delete("monthly")) });
+  charts.push(chart);
+  const b = box("monthly", perYear ? "Stunden pro Jahr" : "Stunden pro Monat", perYear ? "Nur Titel mit Datum." : null, chart);
+  b.classList.add("insights-wide");
+  return b;
+}
+
+function sections(s, year) {
+  const grid = el("div", { class: "insights-grid" });
+  if (s.monthly.length) grid.append(monthlyBox(s, year));
+  grid.append(genreBox(s));
+  const decades = s.decades.filter((d) => d.minutes > 0 || d.titles > 0);
+  grid.append(box("decades", "Jahrzehnte", "Nach Erscheinungsjahr, in Stunden.", decades.length
+    ? barList(decades.map((d) => ({ name: d.label, value: d.minutes, display: fmtTime(d.minutes), title: `${d.label}: ${plural(d.titles, "Titel", "Titel")}` })), { label: "Jahrzehnte" })
+    : emptyNote("Noch keine Daten.")));
+  grid.append(box("countries", "Länder", "Produktionsland, in Stunden.", s.countries.length ? countryList(s.countries) : emptyNote("Länder werden geladen …")));
+  grid.append(box("shows", "Meiste Stunden", "Serien", s.topShows.length
+    ? topList(s.topShows, { value: (it) => fmtTime(it.minutes), meta: (it) => [it.year, it.episodes ? plural(it.episodes, "Folge", "Folgen") : null].filter(Boolean).join(" · "), onOpen: openTitle, ...fold("shows") })
+    : emptyNote("Keine Serien in diesem Zeitraum.")));
+  grid.append(box("rewatch", "Rewatches", null, s.rewatchChamps.length
+    ? topList(s.rewatchChamps, { value: (it) => `${num(it.count)}×`, meta: (it) => [it.mediaType === "tv" ? "Serie" : "Film", it.year].filter(Boolean).join(", "), onOpen: openTitle, ...fold("rewatch") })
+    : emptyNote("Noch nichts mehrmals gesehen.")));
+  grid.append(box("longest", "Längste Filme", null, s.longestMovies.length
+    ? topList(s.longestMovies, { value: (it) => clock(it.runtime), meta: (it) => String(it.year || ""), onOpen: openTitle, ...fold("longest") })
+    : emptyNote("Keine Filme in diesem Zeitraum.")));
+  grid.append(actorsBox(s), directorsBox(s));
+  return grid;
+}
+
+// ---------- Darstellung: Seite ----------
+
+/** Nach jeder geladenen Besetzung (gedrosselt): Schauspieler-Karte, Schauspieler- und Regie-Liste. */
+function renderCredits() {
+  if (!body().querySelector('[data-box="actors"]')) return;
+  const s = compute();
+  keepFocus(() => { replaceBox(actorsBox(s)); replaceBox(directorsBox(s)); });
+  if (trackBusy()) { scheduleCredits(400); return; } // Karte erst, wenn die Leiste ruht
+  keepFocus(() => updateCard(body().querySelector(".recap"), "rust", actorCard(s)));
+}
+
+function render({ force = false, resetScroll = false } = {}) {
   if (!open) return;
-  const fid = document.activeElement?.dataset?.fid;
-  const oldTrack = document.querySelector("#insights-body .recap-track");
+  if (!force && trackBusy()) { scheduleRender(400); return; } // Leiste nicht unter dem Finger ersetzen
+  clearTimeout(creditsTimer);
+  creditsTimer = null;
+  keepFocus(() => draw(resetScroll));
+}
+
+function draw(resetScroll) {
+  const oldTrack = body().querySelector(".recap-track");
   const scrollLeft = resetScroll || !oldTrack ? 0 : oldTrack.scrollLeft;
   clearBody();
-  const target = $("insights-body");
+  const target = body();
   const note = $("insights-note");
   note.hidden = true;
+  $("insights-busy").hidden = true;
   renderProgress();
 
-  if (state.seenFailed) {
-    $("insights-years").hidden = true;
-    target.replaceChildren(emptyState("Gesehen konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal."));
-    return;
-  }
+  const empty = (title, text) => { $("insights-years").hidden = true; target.replaceChildren(emptyState(title, text)); };
+  if (state.seenFailed) return empty("Gesehen konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal.");
   if (!state.seenLoaded) {
     $("insights-years").hidden = true;
     target.replaceChildren(el("div", { class: "skeleton insights-skeleton", "aria-hidden": "true" }));
     return;
   }
-  if (!state.seen.length) {
-    $("insights-years").hidden = true;
-    target.replaceChildren(emptyState("Noch nichts gesehen", "Markiere Titel als gesehen, dann entsteht hier dein Rückblick."));
-    return;
-  }
+  if (!state.seen.length) return empty("Noch nichts gesehen", "Markiere Titel als gesehen, dann entsteht hier dein Rückblick.");
 
   const day = today();
   const years = yearsWithData(state.seen, day);
@@ -278,21 +352,23 @@ function render({ resetScroll = false } = {}) {
   yearChips(years);
   $("insights-heading").textContent = ui.year != null ? `Dein Jahr ${ui.year}` : "Alle Zeiten";
 
-  const s = compute(ui.year, day);
-  const { complete } = currentTotals();
+  const s = compute();
   if (s.undated > 0) {
     note.hidden = false;
     note.textContent = ui.year != null
       ? `${plural(s.undated, "Titel", "Titel")} ohne Datum ${s.undated === 1 ? "zählt" : "zählen"} hier nicht mit – nachtragen über Import oder im Gesehen-Dialog.`
       : `${plural(s.undated, "Titel", "Titel")} ohne Datum – nachtragen über Import oder im Gesehen-Dialog.`;
   }
-  $("insights-busy").hidden = complete;
-  target.replaceChildren(...body(s, { year: ui.year, complete, scrollLeft }));
-  if (fid) document.querySelector(`[data-fid="${CSS.escape(fid)}"]`)?.focus({ preventScroll: true });
+  const busy = busyState();
+  if (busy) { $("insights-busy").hidden = false; $("insights-busy").textContent = busy.line; }
+  target.replaceChildren(recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), sections(s, ui.year));
 }
 
 export function bindInsights() {
   $("insights-open").addEventListener("click", (e) => { e.stopPropagation(); openInsights(); });
-  $("seen-stats").addEventListener("click", (e) => { if (!e.target.closest("button, a")) openInsights(); });
+  $("seen-stats").addEventListener("click", (e) => {
+    if (e.target.closest("button, a") || String(window.getSelection?.() || "")) return; // markierter Text: kein Öffnen
+    openInsights();
+  });
   $("insights-back").addEventListener("click", closeInsights);
 }

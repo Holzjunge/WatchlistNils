@@ -110,10 +110,11 @@
             <h2 id="insights-heading" class="compare-title">Rückblick</h2>
           </div>
           <div id="insights-years" class="chips insights-years" role="group" aria-label="Zeitraum"></div>
-          <div class="insights-status" role="status" aria-live="polite">
-            <p id="insights-busy" class="insights-busy" hidden>Laufzeiten fehlen noch – wird berechnet …</p>
-            <div id="insights-progress" class="insights-progress" hidden></div>
+          <div class="insights-status">
+            <p id="insights-busy" class="insights-busy" role="status" hidden></p>
+            <div id="insights-progress" class="insights-progress" aria-live="off" hidden></div>
           </div>
+          <p id="insights-live" class="visually-hidden" role="status" aria-live="polite"></p>
           <p id="insights-note" class="notice info insights-note" hidden></p>
           <div id="insights-body"></div>
         </div>

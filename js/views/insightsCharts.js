@@ -39,10 +39,10 @@ function columnPath(x, y, w, h) {
 
 /**
  * Säulendiagramm einer Reihe (Stunden je Monat bzw. Jahr). data: [{key, label, long, minutes}].
- * Zeichnet bei jeder Größenänderung neu (Text bleibt in Pixelgröße lesbar). Tooltip bei Hover/Fokus,
- * Wertetabelle darunter.
+ * Zeichnet bei jeder Größenänderung neu (Text bleibt in Pixelgröße lesbar). Tooltip bei Hover; die Werte
+ * stehen für Tastatur und Screenreader in der Tabelle darunter (open/onToggle: ob sie aufgeklappt ist).
  */
-export function columnChart(data, { caption }) {
+export function columnChart(data, { caption, id, open = false, onToggle }) {
   const plot = el("div", { class: "chart-plot" });
   const tip = el("div", { class: "chart-tip", role: "presentation", hidden: "" });
   const wrap = el("div", { class: "chart" }, plot, tip);
@@ -106,14 +106,11 @@ export function columnChart(data, { caption }) {
         t.textContent = fmtTime(d.minutes);
         root.append(t);
       }
-      const hit = svg("rect", { x: bx, y: padT, width: band, height: plotH, class: "chart-hit", tabindex: "0",
-        "aria-label": `${d.long || d.label}: ${fmtTime(d.minutes)}` });
+      const hit = svg("rect", { x: bx, y: padT, width: band, height: plotH, class: "chart-hit" });
       const on = () => { root.classList.add("hovering"); bar?.classList.add("on"); showTip(i, bx, band, Math.min(by, padT + plotH - 4)); };
       const off = () => { root.classList.remove("hovering"); bar?.classList.remove("on"); tip.hidden = true; };
       hit.addEventListener("pointerenter", on);
       hit.addEventListener("pointerleave", off);
-      hit.addEventListener("focus", on);
-      hit.addEventListener("blur", off);
       root.append(hit);
     });
     plot.replaceChildren(root);
@@ -127,11 +124,12 @@ export function columnChart(data, { caption }) {
   });
   ro.observe(plot);
 
-  const table = el("details", { class: "chart-table" },
-    el("summary", { text: "Als Tabelle" }),
+  const table = el("details", { class: "chart-table", open: open ? "" : null },
+    el("summary", { text: "Als Tabelle", "data-fid": `${id}-table` }),
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", { text: caption.startsWith("Stunden pro Jahr") ? "Jahr" : "Monat" }), el("th", { text: "Zeit" }))),
       el("tbody", {}, ...data.map((d) => el("tr", {}, el("td", { text: d.long || d.label }), el("td", { text: fmtTime(d.minutes) }))))));
+  table.addEventListener("toggle", () => onToggle?.(table.open));
   const out = el("div", { class: "chart-box" }, wrap, table);
   out.disconnect = () => ro.disconnect(); // beim Neuzeichnen der Seite aufrufen
   return out;
@@ -155,8 +153,30 @@ export function barList(rows, { label }) {
   }));
 }
 
+/**
+ * Zeigt von rows (li-Elementen in list) nur die ersten limit, mit Knopf „Alle N … zeigen“ / „Weniger zeigen“.
+ * expanded/onToggle halten den Zustand außerhalb (überlebt das Neuzeichnen); id ergibt die stabile data-fid.
+ */
+export function expandable(list, rows, { id, limit, noun = "", expanded = false, onToggle }) {
+  if (rows.length <= limit) return list;
+  const all = `Alle ${rows.length}${noun ? ` ${noun}` : ""} zeigen`;
+  const more = el("button", { type: "button", class: "btn btn-quiet toplist-more", "data-fid": `${id}-more` });
+  const apply = (open) => {
+    rows.forEach((r, i) => { if (i >= limit) r.hidden = !open; });
+    more.textContent = open ? "Weniger zeigen" : all;
+    more.setAttribute("aria-expanded", String(open));
+  };
+  apply(expanded);
+  more.addEventListener("click", () => {
+    const open = more.getAttribute("aria-expanded") !== "true";
+    apply(open);
+    onToggle?.(open);
+  });
+  return el("div", {}, list, more);
+}
+
 /** Rang-Liste mit Postern (Titel, anklickbar) oder Profilbildern (Personen). */
-export function topList(items, { kind, value, meta, onOpen, limit = 5 }) {
+export function topList(items, { kind, value, meta, onOpen, limit = 5, id, expanded, onToggle }) {
   const list = el("ol", { class: "toplist" });
   const rows = items.map((it, i) => {
     const isPerson = kind === "person";
@@ -169,19 +189,13 @@ export function topList(items, { kind, value, meta, onOpen, limit = 5 }) {
     const inner = [el("span", { class: "toplist-rank", "aria-hidden": "true", text: String(i + 1) }), thumb, text,
       el("span", { class: "toplist-value", text: value(it) })];
     const body = !isPerson && onOpen
-      ? el("button", { type: "button", class: "toplist-item", "aria-label": `${i + 1}. ${it.title}, ${value(it)} – Details`, onclick: () => onOpen(it) }, ...inner)
+      ? el("button", { type: "button", class: "toplist-item", "data-fid": `${id}-${it.key}`,
+        "aria-label": `${i + 1}. ${it.title}, ${value(it)} – Details`, onclick: () => onOpen(it) }, ...inner)
       : el("div", { class: "toplist-item" }, ...inner);
-    return el("li", { hidden: i >= limit ? "" : null }, body);
+    return el("li", {}, body);
   });
   list.append(...rows);
-  if (items.length <= limit) return list;
-  const more = el("button", { type: "button", class: "btn btn-quiet toplist-more", text: `Alle ${items.length} zeigen` });
-  more.addEventListener("click", () => {
-    const opening = more.textContent.startsWith("Alle");
-    rows.forEach((r, i) => { if (i >= limit) r.hidden = !opening; });
-    more.textContent = opening ? "Weniger zeigen" : `Alle ${items.length} zeigen`;
-  });
-  return el("div", {}, list, more);
+  return expandable(list, rows, { id, limit, expanded, onToggle });
 }
 
 export function personThumb(p, cls = "toplist-face") {
