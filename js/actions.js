@@ -122,14 +122,18 @@ export async function toggleWatchlist(item, add) {
 
 const watchChain = createKeyChain(); // pro Titel nacheinander: Rückgängig wartet auf ein laufendes Entfernen
 
-/** Runs setWatchlist for every item over the pool. 401 stops the rest. → {ok, failed, error, auth} */
-async function setManyWatchlist(items, add, onProgress) {
+/**
+ * Runs setWatchlist for every item over the pool. 401 stops the rest, so does a logout/account switch
+ * (sessionId no longer sid). → {ok, failed, error, auth, gone}
+ */
+async function setManyWatchlist(items, add, onProgress, sid) {
+  const live = () => (state.settings.sessionId ?? null) === sid;
   let auth = null;
   let error = null;
   let done = 0;
   const okSet = new Set();
   await Promise.all(items.map((it) => pooled(async () => {
-    if (!auth) {
+    if (!auth && live()) {
       try {
         await state.client.setWatchlist(state.settings.accountId, it.mediaType, it.id, add);
         okSet.add(it);
@@ -140,7 +144,7 @@ async function setManyWatchlist(items, add, onProgress) {
     }
     onProgress?.(++done, items.length);
   })));
-  return { ok: items.filter((it) => okSet.has(it)), failed: items.filter((it) => !okSet.has(it)), error, auth };
+  return { ok: items.filter((it) => okSet.has(it)), failed: items.filter((it) => !okSet.has(it)), error, auth, gone: !live() };
 }
 
 /**
@@ -152,17 +156,22 @@ async function setManyWatchlist(items, add, onProgress) {
  */
 export function removeFromWatchlist(items, { onProgress } = {}) {
   const order = state.items.map(keyOf);
+  const sid = state.settings.sessionId ?? null; // Rückgängig nur in derselben Anmeldung
   const pairs = [];
   for (const it of items) {
     const index = order.indexOf(keyOf(it));
     if (index >= 0 && !pairs.some((p) => p.index === index)) pairs.push({ index, order, item: state.items[index] });
   }
   pairs.sort((a, b) => a.index - b.index);
-  const position = (p) => ({ index: p.index, order: p.order });
+  const position = (p) => ({ index: p.index, order: p.order, sid });
   const snapshot = { items: pairs.map((p) => p.item), positions: pairs.map(position) };
   dropManyFromWatchlistLocal(snapshot.items);
   const p = watchChain(snapshot.items.map(keyOf), async () => {
-    const res = await setManyWatchlist(snapshot.items, false, onProgress);
+    const res = await setManyWatchlist(snapshot.items, false, onProgress, sid);
+    const okPairs = pairs.filter((p) => res.ok.includes(p.item));
+    if (res.gone) { // abgemeldet/Konto gewechselt: alter Zustand ist verworfen, nichts mehr anfassen oder melden
+      return { ok: res.ok, failed: res.failed, items: okPairs.map((p) => p.item), positions: okPairs.map(position), error: null, aborted: true };
+    }
     const back = pairs.filter((p) => res.failed.includes(p.item) && !onList(p.item));
     if (back.length) {
       for (const b of back) state.cards.delete(keyOf(b.item));
@@ -171,7 +180,6 @@ export function removeFromWatchlist(items, { onProgress } = {}) {
       hooks.watchlistChanged();
     }
     if (res.auth) handleError(res.auth, "Entfernen");
-    const okPairs = pairs.filter((p) => res.ok.includes(p.item));
     return {
       ok: res.ok, failed: res.failed, items: okPairs.map((p) => p.item), positions: okPairs.map(position),
       error: res.auth ?? res.error, aborted: !!res.auth,
@@ -186,14 +194,21 @@ export function removeFromWatchlist(items, { onProgress } = {}) {
  * damals, sonst Index); Details/Anbieter werden neu geladen wie bei toggleWatchlist. Wartet auf ein laufendes
  * Entfernen derselben Titel; Titel, die schon (wieder) auf der Liste stehen, bleiben unberührt.
  * positions: aus removeFromWatchlist (eine Zahl geht auch, dann nur Index). → Promise<{ok, failed, error, aborted}>
+ * Ohne Anmeldung oder mit einer anderen Session als beim Entfernen passiert nichts (aborted: true).
  */
 export function restoreWatchlist(items, positions, { onProgress } = {}) {
   return watchChain(items.map(keyOf), async () => {
+    // Abgemeldet oder anderes Konto seit dem Entfernen: nichts schreiben.
+    const cur = state.settings.sessionId;
+    if (!cur || positions.some((pos) => pos && typeof pos === "object" && "sid" in pos && pos.sid !== cur)) {
+      return { ok: [], failed: [], error: null, aborted: true };
+    }
     const pairs = items.map((item, i) => {
       const pos = positions[i];
       return typeof pos === "number" ? { index: pos, item } : { ...pos, item };
     }).filter((p) => !onList(p.item));
-    const res = await setManyWatchlist(pairs.map((p) => p.item), true, onProgress);
+    const res = await setManyWatchlist(pairs.map((p) => p.item), true, onProgress, cur);
+    if (res.gone) return { ok: [], failed: res.failed, error: null, aborted: true };
     const back = pairs.filter((p) => res.ok.includes(p.item) && !onList(p.item))
       .map((p) => {
         const { providersFailed, ...rest } = p.item; // Anbieter frisch laden

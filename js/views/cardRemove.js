@@ -1,5 +1,5 @@
 // ✕ auf Watchlist- und Gesehen-Karten: sofort entfernen (optimistisch), danach Hinweis mit „Rückgängig“.
-import { keyOf } from "../state.js";
+import { state, keyOf } from "../state.js";
 import { $, toast } from "../ui.js";
 import { handleError, removeFromWatchlist, restoreWatchlist } from "../actions.js";
 import { removeSeen, restoreSeen } from "../seenRemove.js";
@@ -67,10 +67,14 @@ function focusPlan(btn) {
   };
 }
 
+/** Run ended after a 401, a logout or an account switch: show nothing any more. */
+export const loggedOut = (res, sid) => res.aborted || state.settings.sessionId !== sid || $("app").hidden;
+
 const returnTo = (gridId) => () => $(gridId).querySelector(".card .card-remove") || headingOf($(gridId));
 
 export function removeWatchCard(item, btn) {
   const refocus = focusPlan(btn);
+  const sid = state.settings.sessionId;
   const p = removeFromWatchlist([item]);
   refocus();
   const { items, positions } = p.snapshot;
@@ -81,7 +85,7 @@ export function removeWatchCard(item, btn) {
     action: { label: "Rückgängig", onClick: () => undoWatch(items, positions) },
   });
   p.then((res) => {
-    if (res.aborted) return;
+    if (loggedOut(res, sid)) return; // abgemeldet/anderes Konto: keine Meldung mehr
     if (res.failed.length) {
       t.close();
       handleError(res.error, "Entfernen");
@@ -97,6 +101,7 @@ async function undoWatch(items, positions) {
 
 export function removeSeenCard(entry, btn) {
   const refocus = focusPlan(btn);
+  const sid = state.settings.sessionId;
   const p = removeSeen([entry]);
   refocus();
   const snaps = p.snapshots;
@@ -107,7 +112,7 @@ export function removeSeenCard(entry, btn) {
     action: { label: "Rückgängig", onClick: () => undoSeen(snaps) },
   });
   p.then((res) => {
-    if (res.aborted) return;
+    if (loggedOut(res, sid)) return; // abgemeldet/anderes Konto: keine Meldung mehr
     if (res.failed.length) {
       t.close();
       handleError(res.error, "Aus Gesehen entfernen");

@@ -7,6 +7,7 @@ import path from "node:path";
 
 const SETTINGS = { readToken: "READ_DEL", accessToken: "acc_del", sessionId: "sess_del", accountId: 42, accountObjectId: "obj_del", detailsListId: 77 };
 const POST_DELAY = 150; // ms je Watchlist-Antwort, damit der Fortschritt sichtbar ist
+const SLOW_DELAY = 1200; // Abmelden mitten im Mehrfach-Löschen
 
 // ---------- Mock-Daten ----------
 const MOVIES = ["Dune: Part Two", "Oppenheimer", "Arrival", "Past Lives", "Poor Things", "Perfect Days"]
@@ -40,6 +41,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
   const problems = [];
   const log = []; // schreibende Anfragen: { method, path, body }
   const failWatch = new Set(); // media_id → Watchlist-POST antwortet 500
+  let postDelay = POST_DELAY;
   let served500 = 0;
   let console500 = 0;
   const json = (route, status, body, delay = 0) => (delay ? new Promise((r) => setTimeout(r, delay)) : Promise.resolve())
@@ -77,8 +79,8 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     if ((m = q.match(/^\/account\/42\/watchlist\/(movies|tv)$/))) return json(route, 200, { page: 1, total_pages: 1, results: m[1] === "movies" ? MOVIES : SHOWS });
     if ((m = q.match(/^\/account\/42\/rated\/(movies|tv)$/))) return json(route, 200, { page: 1, total_pages: 1, results: rated[m[1] === "movies" ? "movie" : "tv"] });
     if (q === "/account/42/watchlist" && method === "POST") {
-      if (failWatch.has(body.media_id)) { served500++; return json(route, 500, { status_message: "Interner Fehler" }, POST_DELAY); }
-      return json(route, 201, { success: true, status_code: 1 }, POST_DELAY);
+      if (failWatch.has(body.media_id)) { served500++; return json(route, 500, { status_message: "Interner Fehler" }, postDelay); }
+      return json(route, 201, { success: true, status_code: 1 }, postDelay);
     }
     if ((m = q.match(/^\/(movie|tv)\/(\d+)\/rating$/)) && (method === "POST" || method === "DELETE")) return json(route, 200, { success: true, status_code: 1 });
     if ((m = q.match(/^\/tv\/(\d+)\/season\/(\d+)$/))) {
@@ -276,8 +278,9 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     failWatch.add(104);
     n0 = log.length;
     await page.click("#select-delete");
+    await page.waitForFunction(() => /^Lösche [1-5] \/ 5 …$/.test(document.querySelector("#select-count").textContent));
     const progress = await page.textContent("#select-count");
-    check("Löschen: Fortschritt „Lösche x / 5 …“", /^Lösche \d \/ 5 …$/.test(progress), progress);
+    check("Löschen: Fortschritt „Lösche x / 5 …“ (mindestens einer fertig)", /^Lösche [1-5] \/ 5 …$/.test(progress), progress);
     await page.waitForSelector("#select-bar", { state: "hidden" });
     const multi = undoToast("4 Titel entfernt");
     await multi.waitFor();
@@ -296,6 +299,29 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     check("Rückgängig: nur die 4 gelöschten zurück (watchlist:true)", restored.join() === "100,101,102,103", restored.join());
     await page.click('#filters .segmented button[data-type="all"]');
     check("Rückgängig: ursprüngliche Reihenfolge aller Karten", (await keys("list-grid")).join() === ORDER.join(), (await keys("list-grid")).join());
+
+    // Abmelden mitten im Mehrfach-Löschen: kein „Rückgängig“ auf der Anmeldeseite, keine weiteren Schreibzugriffe
+    await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
+    postDelay = SLOW_DELAY;
+    await page.click("#list-select");
+    await page.click("#select-all");
+    check("Abmelden-Test: 8 ausgewählt", (await page.textContent("#select-count")) === "8 ausgewählt", await page.textContent("#select-count"));
+    n0 = log.length;
+    await page.click("#select-delete");
+    await page.waitForFunction(() => /^Lösche 0 \/ 8 …$/.test(document.querySelector("#select-count").textContent));
+    await waitFor(() => since(n0, (e) => e.path === "/3/account/42/watchlist").length === 6);
+    await page.click("#logout-btn");
+    await page.waitForSelector("#setup:not([hidden])");
+    const nLogout = log.length;
+    await page.waitForTimeout(SLOW_DELAY + 800);
+    check("Abmelden mitten im Löschen: kein Rückgängig-Toast", (await page.locator("#toasts .toast-action").count()) === 0,
+      (await page.locator("#toasts .toast").allTextContents()).join("|"));
+    check("Abmelden mitten im Löschen: keine Meldung auf der Anmeldeseite", (await page.locator("#toasts .toast").count()) === 0,
+      (await page.locator("#toasts .toast").allTextContents()).join("|"));
+    check("Abmelden mitten im Löschen: keine weiteren Schreibzugriffe (2 wartende nicht gesendet)", log.length === nLogout
+      && since(n0, (e) => e.path === "/3/account/42/watchlist").length === 6, JSON.stringify(log.slice(nLogout)));
+    check("Abmelden mitten im Löschen: Auswahl-Leiste weg", await page.locator("#select-bar").isHidden() && !(await page.locator("body.select-mode").count()));
+    postDelay = POST_DELAY;
 
     check("Löschen: genau der simulierte 500er in der Konsole", served500 === 1 && console500 <= served500, `${served500} / ${console500}`);
     check("Löschen: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));

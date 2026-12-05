@@ -36,18 +36,19 @@ export function createSeenRemover(deps) {
    * über den Pool und die Kommentare in einem Batch.
    * → Promise<{ok, failed, snapshots, error, aborted}>; ok/failed: Einträge, snapshots: nur die gelöschten.
    * Das Promise trägt .snapshots sofort (alle gemerkten), damit Rückgängig schon während des Löschens geht.
-   * Snapshot: {key, index, order, entry, commentKnown}; order = Schlüssel der Liste davor (Anker für Rückgängig).
+   * Snapshot: {key, index, order, entry, commentKnown, sid}; order = Schlüssel der Liste davor (Anker für Rückgängig).
    * 401 mitten im Löschen: bereits gelöschte Bewertungen bleiben gelöscht, ihre Listeneinträge (Kommentare) bleiben
    * bei TMDB liegen (beim nächsten Laden ohne Bewertung unsichtbar); es folgt ohnehin die Abmeldung.
    */
   function removeSeen(items, { onProgress, optimistic = true } = {}) {
     const keys = [...new Set(items.map(keyOf))];
     const order = st.seen.map(seenKey);
+    const sid = st.settings?.sessionId ?? null; // Rückgängig nur in derselben Anmeldung
     const snaps = [];
     for (const key of keys) {
       const index = order.indexOf(key);
       if (index < 0) continue;
-      snaps.push({ key, index, order, entry: st.seen[index], commentKnown: !st.seenCommentsFailed });
+      snaps.push({ key, index, order, entry: st.seen[index], commentKnown: !st.seenCommentsFailed, sid });
     }
     snaps.sort((a, b) => a.index - b.index);
     const gone = new Set(snaps.map((s) => s.key));
@@ -55,19 +56,22 @@ export function createSeenRemover(deps) {
       st.seen = st.seen.filter((s) => !gone.has(s.key));
       deps.render();
     }
-    const p = chain(keys, () => runRemove(snaps, onProgress, optimistic));
+    const p = chain(keys, () => runRemove(snaps, onProgress, optimistic, sid));
     p.snapshots = snaps;
     return p;
   }
 
-  async function runRemove(snaps, onProgress, optimistic) {
+  /** Still the session the action started in (no logout or account switch since)? */
+  const sameSession = (sid) => (st.settings?.sessionId ?? null) === sid;
+
+  async function runRemove(snaps, onProgress, optimistic, sid) {
     if (!snaps.length) return { ok: [], failed: [], snapshots: [], error: null, aborted: false };
     let auth = null;
     let error = null;
     let done = 0;
     const deleted = new Set();
     await Promise.all(snaps.map((s) => deps.pooled(async () => {
-      if (!auth) {
+      if (!auth && sameSession(sid)) {
         try {
           await st.client.deleteRating(s.entry.mediaType, s.entry.id);
           deleted.add(s);
@@ -81,6 +85,9 @@ export function createSeenRemover(deps) {
     })));
     const ok = snaps.filter((s) => deleted.has(s));
     const failed = snaps.filter((s) => !deleted.has(s));
+    if (!sameSession(sid)) { // abgemeldet/Konto gewechselt: keine Liste, keine Hooks, keine Meldung
+      return { ok: ok.map((s) => s.entry), failed: failed.map((s) => s.entry), snapshots: ok, error: null, aborted: true };
+    }
 
     // Details-Liste: immer versuchen (auch wenn die Kommentare nicht geladen wurden).
     // Abgelehnt = „nicht in der Liste“ (422/404) ist in Ordnung, ebenso alles in einer neu angelegten Liste.
@@ -121,6 +128,7 @@ export function createSeenRemover(deps) {
    * Stellt gelöschte Einträge wieder her: Bewertung (auch halbe Sterne) über den Pool, Kommentar per Batch.
    * Wartet auf ein noch laufendes Löschen derselben Titel. Titel, die (wieder) in Gesehen stehen, bleiben unberührt.
    * Position: nach dem nächsten früheren Nachbarn von damals (sonst vor dem nächsten späteren, sonst Index).
+   * Ohne Anmeldung oder mit anderer Session als beim Löschen passiert nichts (aborted: true).
    * 401 mittendrin: schon gesetzte Bewertungen bleiben; ihre Kommentare gelten als nicht wiederhergestellt
    * (commentFailed, lokal nur Bewertung).
    * → Promise<{ok, failed, commentFailed, error, aborted}> (Einträge).
@@ -130,6 +138,11 @@ export function createSeenRemover(deps) {
   }
 
   async function runRestore(snapshots, onProgress) {
+    // Abgemeldet oder anderes Konto seit dem Löschen: nichts schreiben (auch keine Liste anlegen).
+    const cur = st.settings?.sessionId;
+    if (!cur || snapshots.some((s) => "sid" in s && s.sid !== cur)) {
+      return { ok: [], failed: [], commentFailed: [], error: null, aborted: true };
+    }
     const todo = snapshots.filter((s) => !present(s.key));
     if (!todo.length) return { ok: [], failed: [], commentFailed: [], error: null, aborted: false };
     let auth = null;
@@ -137,7 +150,7 @@ export function createSeenRemover(deps) {
     let done = 0;
     const rated = new Set();
     await Promise.all(todo.map((s) => deps.pooled(async () => {
-      if (!auth) {
+      if (!auth && sameSession(cur)) {
         try {
           await st.client.rate(s.entry.mediaType, s.entry.id, s.entry.userRating);
           rated.add(s);
@@ -150,6 +163,7 @@ export function createSeenRemover(deps) {
     })));
     const ok = todo.filter((s) => rated.has(s));
     const failed = todo.filter((s) => !rated.has(s));
+    if (!sameSession(cur)) return { ok: [], failed: failed.map((s) => s.entry), commentFailed: [], error: null, aborted: true };
 
     const commentFailed = new Set();
     const withC = ok.filter((s) => s.commentKnown && snapshotComment(s));

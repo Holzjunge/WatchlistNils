@@ -56,7 +56,7 @@ const commentOf = (e) => formatSeenComment({ seasons: e.seasons, count: e.count,
 function setup(seen) {
   const client = makeClient();
   state.client = client;
-  state.settings = { ...state.settings, detailsListId: 77, accountObjectId: "obj" };
+  state.settings = { ...state.settings, detailsListId: 77, accountObjectId: "obj", sessionId: "sess_1" };
   state.seen = seen;
   state.seenComments = {};
   state.seenCommentsFailed = false;
@@ -298,4 +298,45 @@ test("401 mitten im Rückgängig: gesetzte Bewertung ohne Kommentar → commentF
   assert.ok(!client.calls.some((c) => c.startsWith("addList") || c.startsWith("updateList")));
   assert.deepEqual(back.commentFailed.map((e) => e.key), ["tv:200"]);
   assert.deepEqual(state.seen, [{ ...dark(), seasons: null, count: 1, from: null, to: null }]);
+});
+
+test("Rückgängig nach Abmelden oder Kontowechsel: keine Bewertung, keine Liste", async () => {
+  for (const after of [null, "sess_other"]) {
+    const { client, log, removeSeen, restoreSeen } = setup([dark(), film()]);
+    const p = removeSeen([dark()]);
+    assert.equal(p.snapshots[0].sid, "sess_1", "Session im Snapshot");
+    const res = await p;
+    state.settings = { ...state.settings, sessionId: after, detailsListId: null };
+    client.calls.length = 0;
+    const back = await restoreSeen(res.snapshots);
+    assert.equal(back.aborted, true);
+    assert.deepEqual(back.ok, []);
+    assert.deepEqual(client.calls, [], `keine Anfrage (${after})`);
+    assert.ok(!client.ratings.has("tv:200"));
+    assert.deepEqual(log.restored, []);
+    assert.deepEqual(state.seen.map((s) => s.key), ["movie:100"]);
+  }
+});
+
+test("Rückgängig während des Löschens, dann abgemeldet: nichts schreiben", async () => {
+  const { client, removeSeen, restoreSeen } = setup([dark()]);
+  const p = removeSeen([dark()]);
+  const r = restoreSeen(p.snapshots);
+  state.settings = { ...state.settings, sessionId: null };
+  await p;
+  const n = client.calls.length;
+  const back = await r;
+  assert.equal(back.aborted, true);
+  assert.equal(client.calls.length, n, "nach dem Löschen keine Anfrage mehr");
+});
+
+test("Abmelden direkt nach dem Löschen-Klick: keine Bewertung gelöscht, keine Liste, keine Hooks", async () => {
+  const { client, log, removeSeen } = setup([dark(), film()]);
+  const p = removeSeen([dark(), film()]);
+  state.settings = { ...state.settings, sessionId: null };
+  const res = await p;
+  assert.equal(res.aborted, true);
+  assert.deepEqual(client.calls, []);
+  assert.equal(log.removed, 0);
+  assert.deepEqual(log.toasts, []);
 });

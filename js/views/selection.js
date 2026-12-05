@@ -2,6 +2,7 @@
 import { state, keyOf } from "../state.js";
 import { $, toast } from "../ui.js";
 import { handleError, removeFromWatchlist, restoreWatchlist } from "../actions.js";
+import { loggedOut } from "./cardRemove.js";
 import { removeSeen, restoreSeen } from "../seenRemove.js";
 
 const UNDO_MS = 8000;
@@ -139,6 +140,7 @@ function setBusy(text) {
 async function deleteSelected() {
   if (running || !active || active.busy || !active.selected.size) return;
   const session = active;
+  const sid = state.settings.sessionId;
   const { view } = session;
   const cfg = VIEWS[view];
   const items = cfg.itemsFor(session.selected);
@@ -156,8 +158,8 @@ async function deleteSelected() {
     session.busy = false;
     syncSelectButtons();
   }
-  if (active === session) leaveSelection({ focus: !res.aborted }); // nur die eigene Sitzung beenden
-  if (res.aborted) return; // 401: Abmeldung läuft schon
+  if (loggedOut(res, sid)) return; // 401, Abmelden oder Kontowechsel: kein Toast, kein Rückgängig
+  if (active === session) leaveSelection(); // nur die eigene Sitzung beenden
   const okCount = res.ok.length;
   if (okCount) {
     toast(`${plural(okCount)} entfernt`, "info", {

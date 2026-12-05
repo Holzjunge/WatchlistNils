@@ -25,7 +25,7 @@ function setup(ids) {
     },
   };
   state.client = client;
-  state.settings = { ...state.settings, accountId: 1 };
+  state.settings = { ...state.settings, accountId: 1, sessionId: "sess_1" };
   state.items = ids.map(item);
   const log = { changed: 0, renders: 0, loaded: [] };
   hooks.watchlistChanged = () => log.changed++;
@@ -134,6 +134,54 @@ test("Watchlist: neu hinzugefügter Titel verschiebt das Rückgängig nicht", as
   state.items.unshift(item(9));
   await restoreWatchlist(r.items, r.positions);
   assert.deepEqual(ids(), [9, 1, 2, 3]);
+});
+
+test("Watchlist: Rückgängig nach Abmelden oder Kontowechsel schreibt nichts", async () => {
+  for (const after of [null, "sess_other"]) {
+    const { calls } = setup([1, 2, 3]);
+    const p = removeFromWatchlist([item(2)]);
+    assert.equal(p.snapshot.positions[0].sid, "sess_1", "Session im Snapshot");
+    const res = await p;
+    state.settings = { ...state.settings, sessionId: after };
+    calls.length = 0;
+    const back = await restoreWatchlist(res.items, res.positions);
+    assert.equal(back.aborted, true);
+    assert.deepEqual(back.ok, []);
+    assert.deepEqual(calls, [], `keine Anfrage (${after})`);
+    assert.deepEqual(ids(), [1, 3]);
+  }
+});
+
+test("Watchlist: Rückgängig während des Entfernens, dann abgemeldet: nichts schreiben", async () => {
+  const { client, calls } = setup([1, 2, 3]);
+  let release;
+  client.gate = new Promise((r) => { release = r; });
+  const p = removeFromWatchlist([item(2)]);
+  const r = restoreWatchlist(p.snapshot.items, p.snapshot.positions);
+  await tick();
+  assert.deepEqual(calls, ["rm 2"], "Entfernen läuft");
+  state.settings = { ...state.settings, sessionId: null }; // Abmelden mitten im Entfernen
+  release();
+  const [res, back] = await Promise.all([p, r]);
+  assert.equal(res.aborted, true, "Entfernen meldet nichts mehr");
+  assert.equal(back.aborted, true);
+  assert.deepEqual(calls, ["rm 2"], "kein add");
+});
+
+test("Watchlist: Abmelden mitten im Pool stoppt die übrigen Anfragen", async () => {
+  const { client, calls, log } = setup([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  let release;
+  client.gate = new Promise((r) => { release = r; });
+  const p = removeFromWatchlist([1, 2, 3, 4, 5, 6, 7, 8, 9].map(item));
+  await tick();
+  assert.equal(calls.length, 6, "Pool: 6 gleichzeitig");
+  state.settings = { ...state.settings, sessionId: null };
+  const changed = log.changed;
+  release();
+  const res = await p;
+  assert.equal(res.aborted, true);
+  assert.equal(calls.length, 6, "die übrigen 3 werden nicht mehr gesendet");
+  assert.equal(log.changed, changed, "kein watchlistChanged nach dem Abmelden");
 });
 
 test("closeActionToasts schließt nur Hinweise mit Button; Fokus geht an returnFocus", () => {
