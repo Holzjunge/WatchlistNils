@@ -1,7 +1,7 @@
 import { createClient } from "./tmdb.js";
 import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, onList } from "./state.js";
-import { $, toast } from "./ui.js";
+import { $, toast, closeActionToasts } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
 import { loadWatchlist, setFilter } from "./views/list.js";
 import { runSearch } from "./views/search.js";
@@ -22,6 +22,7 @@ const FRIEND_KEY = "watchlist.pendingFriend"; // {id, at}: #freund=ID überlebt 
 let searchTimer = null;
 
 function showSetup(message, kind = "error") {
+  closeActionToasts(); // kein „Rückgängig“ für das bisherige Konto (Abmelden, 401, neue Anmeldung)
   $("app").hidden = true;
   $("setup").hidden = false;
   if ($("seen-dialog").open) $("seen-dialog").close();

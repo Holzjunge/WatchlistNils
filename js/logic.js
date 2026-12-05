@@ -75,14 +75,21 @@ export function providerOptions(items) {
 }
 
 /**
- * Puts removed entries back at their old indexes. pairs: [{index, item}] with the indexes from before the removal.
- * gone: old indexes of entries removed in the same step that stay away (shift the positions accordingly).
+ * Puts removed entries back where they were. pairs: [{index, item, order}] – index and order (the keys of the whole
+ * list before the removal) come from the moment of removal. Anchor: right after the nearest earlier key from order
+ * that is in the list now, else right before the nearest later one, else at index. So undo works in any order and
+ * survives titles added or removed in between.
  */
-export function reinsertAt(list, pairs, gone = []) {
+export function reinsertAt(list, pairs, keyOf) {
   const out = [...list];
-  for (const { index, item } of [...pairs].sort((a, b) => a.index - b.index)) {
-    const at = index - gone.filter((g) => g < index).length;
-    out.splice(Math.min(Math.max(0, at), out.length), 0, item);
+  for (const p of [...pairs].sort((a, b) => a.index - b.index)) {
+    const pos = new Map(out.map((x, i) => [keyOf(x), i]));
+    const order = p.order || [];
+    let at = -1;
+    for (let i = Math.min(p.index, order.length) - 1; i >= 0 && at < 0; i--) if (pos.has(order[i])) at = pos.get(order[i]) + 1;
+    for (let i = p.index + 1; i < order.length && at < 0; i++) if (pos.has(order[i])) at = pos.get(order[i]);
+    if (at < 0) at = Math.min(Math.max(0, p.index), out.length);
+    out.splice(at, 0, p.item);
   }
   return out;
 }

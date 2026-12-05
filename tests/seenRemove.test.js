@@ -78,11 +78,19 @@ function setup(seen) {
   return { client, log, ...r };
 }
 
-test("reinsertAt: alte Stellen, auch wenn andere Entfernte wegbleiben", () => {
-  assert.deepEqual(reinsertAt(["a", "c", "e"], [{ index: 3, item: "d" }, { index: 1, item: "b" }]), ["a", "b", "c", "d", "e"]);
-  // b (1) und d (3) entfernt, nur d kommt zurück
-  assert.deepEqual(reinsertAt(["a", "c", "e"], [{ index: 3, item: "d" }], [1]), ["a", "c", "d", "e"]);
-  assert.deepEqual(reinsertAt([], [{ index: 5, item: "x" }]), ["x"]);
+test("reinsertAt: Anker vorne/hinten, sonst Index", () => {
+  const id = (x) => x;
+  const order = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(reinsertAt(["a", "c", "e"], [{ index: 3, order, item: "d" }, { index: 1, order, item: "b" }], id), order);
+  // b und d entfernt, nur d kommt zurück: hinter c
+  assert.deepEqual(reinsertAt(["a", "c", "e"], [{ index: 3, order, item: "d" }], id), ["a", "c", "d", "e"]);
+  // vorne neu hinzugefügter Titel verschiebt nichts
+  assert.deepEqual(reinsertAt(["x", "a", "c"], [{ index: 1, order: ["a", "b", "c"], item: "b" }], id), ["x", "a", "b", "c"]);
+  // erster Titel: vor dem späteren Nachbarn
+  assert.deepEqual(reinsertAt(["x", "b"], [{ index: 0, order: ["a", "b"], item: "a" }], id), ["x", "a", "b"]);
+  // kein Nachbar mehr da: Index
+  assert.deepEqual(reinsertAt(["y"], [{ index: 5, order: ["q"], item: "x" }], id), ["y", "x"]);
+  assert.deepEqual(reinsertAt([], [{ index: 2, item: "x" }], id), ["x"]);
 });
 
 test("createKeyChain: gleiche Titel nacheinander, andere parallel", async () => {
@@ -160,12 +168,16 @@ test("Teilfehler: nur Fehlgeschlagene kommen zurück, Rückgängig nur für Gel�
 
 test("Liste: 422 (nicht enthalten) und 404 (Liste weg) sind in Ordnung", async () => {
   const { client, log, removeSeen } = setup([film(), dark()]);
-  client.listThrow = (listId) => (listId === 77 ? new TmdbError("Liste fehlt", 404) : null);
+  client.listThrow = (listId) => {
+    if (listId === 77) return new TmdbError("Liste fehlt", 404);
+    client.list.clear(); // neu angelegte Liste ist leer: alles wird abgelehnt
+    return null;
+  };
   const res = await removeSeen([film(), dark()]);
   assert.equal(res.ok.length, 2);
   assert.ok(client.calls.includes("findOrCreate"), "Liste neu gesucht");
   assert.ok(client.calls.some((c) => c.startsWith("removeList 78")));
-  assert.deepEqual(log.toasts, [], "abgelehnter Film ohne Kommentar ist kein Fehler");
+  assert.deepEqual(log.toasts, [], "in der neuen Liste abgelehnt (auch Dark mit Kommentar) ist kein Fehler");
   assert.deepEqual(state.seenComments, {});
 });
 
@@ -250,4 +262,40 @@ test("optimistic:false (Dialog): erst nach Erfolg lokal entfernt, Fehler lässt 
   const res = await removeSeen([dark()], { optimistic: false });
   assert.equal(res.failed.length, 1);
   assert.deepEqual(state.seen.map((s) => s.key), ["tv:200"]);
+});
+
+test("Rückgängig in beliebiger Reihenfolge nach zwei einzelnen Löschungen: alte Reihenfolge", async () => {
+  for (const undoOrder of [[0, 1], [1, 0]]) {
+    const before = [film(), dark(), show()];
+    const { removeSeen, restoreSeen } = setup(before.map((e) => ({ ...e })));
+    const r1 = await removeSeen([film()]);
+    const r2 = await removeSeen([dark()]);
+    const rs = [r1, r2];
+    for (const i of undoOrder) await restoreSeen(rs[i].snapshots);
+    assert.deepEqual(state.seen.map((s) => s.key), before.map((e) => e.key), `Rückgängig ${undoOrder}`);
+  }
+});
+
+test("Teilfehler + später Rückgängig: Reihenfolge bleibt exakt", async () => {
+  const before = [show(), dark(), film()];
+  const { client, removeSeen, restoreSeen } = setup(before.map((e) => ({ ...e })));
+  client.failDelete.add("tv:300");
+  const res = await removeSeen([show(), dark()]);
+  assert.deepEqual(state.seen.map((s) => s.key), ["tv:300", "movie:100"]);
+  await restoreSeen(res.snapshots);
+  assert.deepEqual(state.seen.map((s) => s.key), ["tv:300", "tv:200", "movie:100"]);
+});
+
+test("401 mitten im Rückgängig: gesetzte Bewertung ohne Kommentar → commentFailed, lokal nur Bewertung", async () => {
+  const { client, log, removeSeen, restoreSeen } = setup([dark(), film()]);
+  const res = await removeSeen([dark(), film()]);
+  let n = 0;
+  const rate = client.rate;
+  client.rate = async (t, id, v) => { if (n++ === 1) throw new TmdbError("abgelaufen", 401); return rate(t, id, v); };
+  const back = await restoreSeen(res.snapshots);
+  assert.equal(back.aborted, true);
+  assert.deepEqual(log.errors, [[401, "Wiederherstellen"]]);
+  assert.ok(!client.calls.some((c) => c.startsWith("addList") || c.startsWith("updateList")));
+  assert.deepEqual(back.commentFailed.map((e) => e.key), ["tv:200"]);
+  assert.deepEqual(state.seen, [{ ...dark(), seasons: null, count: 1, from: null, to: null }]);
 });

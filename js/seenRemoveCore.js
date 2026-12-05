@@ -5,6 +5,7 @@ import { formatSeenComment } from "./stats.js";
 import { reinsertAt, createKeyChain } from "./logic.js";
 
 const keyOf = (it) => it.key ?? `${it.mediaType}:${it.id}`;
+const seenKey = (s) => s.key;
 const ref = (e) => ({ media_type: e.mediaType, media_id: e.id });
 
 export const LIST_REMOVE_FAILED = "Bewertung entfernt, aber der Listeneintrag mit Staffeln, Anzahl und Datum konnte nicht gelöscht werden.";
@@ -35,15 +36,20 @@ export function createSeenRemover(deps) {
    * über den Pool und die Kommentare in einem Batch.
    * → Promise<{ok, failed, snapshots, error, aborted}>; ok/failed: Einträge, snapshots: nur die gelöschten.
    * Das Promise trägt .snapshots sofort (alle gemerkten), damit Rückgängig schon während des Löschens geht.
+   * Snapshot: {key, index, order, entry, commentKnown}; order = Schlüssel der Liste davor (Anker für Rückgängig).
+   * 401 mitten im Löschen: bereits gelöschte Bewertungen bleiben gelöscht, ihre Listeneinträge (Kommentare) bleiben
+   * bei TMDB liegen (beim nächsten Laden ohne Bewertung unsichtbar); es folgt ohnehin die Abmeldung.
    */
   function removeSeen(items, { onProgress, optimistic = true } = {}) {
     const keys = [...new Set(items.map(keyOf))];
+    const order = st.seen.map(seenKey);
     const snaps = [];
     for (const key of keys) {
-      const index = st.seen.findIndex((s) => s.key === key);
+      const index = order.indexOf(key);
       if (index < 0) continue;
-      snaps.push({ key, index, entry: st.seen[index], comment: st.seenComments[key] ?? null, commentKnown: !st.seenCommentsFailed });
+      snaps.push({ key, index, order, entry: st.seen[index], commentKnown: !st.seenCommentsFailed });
     }
+    snaps.sort((a, b) => a.index - b.index);
     const gone = new Set(snaps.map((s) => s.key));
     if (optimistic && gone.size) {
       st.seen = st.seen.filter((s) => !gone.has(s.key));
@@ -77,11 +83,16 @@ export function createSeenRemover(deps) {
     const failed = snaps.filter((s) => !deleted.has(s));
 
     // Details-Liste: immer versuchen (auch wenn die Kommentare nicht geladen wurden).
-    // Abgelehnt = „nicht in der Liste“ (422/404) ist in Ordnung.
+    // Abgelehnt = „nicht in der Liste“ (422/404) ist in Ordnung, ebenso alles in einer neu angelegten Liste.
     if (ok.length && !auth) {
       let res = null;
+      let attempt = 0;
+      let fresh = false;
       try {
-        res = await deps.withDetailsList((id) => st.client.removeListItemsEach(id, ok.map((s) => ref(s.entry))));
+        res = await deps.withDetailsList((id) => {
+          fresh = attempt++ > 0; // alte Liste war weg (404): die neue enthält nichts
+          return st.client.removeListItemsEach(id, ok.map((s) => ref(s.entry)));
+        });
       } catch (err) {
         if (err?.status === 401) auth = err;
         else console.warn("Gesehen-Details entfernen", err);
@@ -89,7 +100,7 @@ export function createSeenRemover(deps) {
       let listFailed = 0;
       ok.forEach((s, i) => {
         const hadComment = s.key in st.seenComments;
-        if (res?.[i] || !hadComment) delete st.seenComments[s.key];
+        if (res?.[i] || fresh || !hadComment) delete st.seenComments[s.key];
         else listFailed++; // Kommentar liegt noch in der Liste: lokal behalten, damit späteres Speichern ihn ersetzt
       });
       if (listFailed && !auth) deps.toast(LIST_REMOVE_FAILED, "error");
@@ -100,7 +111,7 @@ export function createSeenRemover(deps) {
       st.seen = st.seen.filter((s) => !okKeys.has(s.key));
     }
     const back = optimistic ? failed.filter((s) => !present(s.key)) : [];
-    if (back.length) st.seen = reinsertAt(st.seen, back.map((s) => ({ index: s.index, item: s.entry })), ok.map((s) => s.index));
+    if (back.length) st.seen = reinsertAt(st.seen, back.map((s) => ({ index: s.index, order: s.order, item: s.entry })), seenKey);
     deps.removed();
     if (auth) deps.handleError(auth, "Aus Gesehen entfernen");
     return { ok: ok.map((s) => s.entry), failed: failed.map((s) => s.entry), snapshots: ok, error: auth ?? error, aborted: !!auth };
@@ -109,6 +120,9 @@ export function createSeenRemover(deps) {
   /**
    * Stellt gelöschte Einträge wieder her: Bewertung (auch halbe Sterne) über den Pool, Kommentar per Batch.
    * Wartet auf ein noch laufendes Löschen derselben Titel. Titel, die (wieder) in Gesehen stehen, bleiben unberührt.
+   * Position: nach dem nächsten früheren Nachbarn von damals (sonst vor dem nächsten späteren, sonst Index).
+   * 401 mittendrin: schon gesetzte Bewertungen bleiben; ihre Kommentare gelten als nicht wiederhergestellt
+   * (commentFailed, lokal nur Bewertung).
    * → Promise<{ok, failed, commentFailed, error, aborted}> (Einträge).
    */
   function restoreSeen(snapshots, { onProgress } = {}) {
@@ -139,7 +153,8 @@ export function createSeenRemover(deps) {
 
     const commentFailed = new Set();
     const withC = ok.filter((s) => s.commentKnown && snapshotComment(s));
-    if (withC.length && !auth) {
+    if (withC.length && auth) withC.forEach((s) => commentFailed.add(s)); // 401 bei den Bewertungen: kein Kommentar mehr
+    else if (withC.length) {
       try {
         const upOk = await deps.withDetailsList(async (id) => {
           // Hinzufügen (schon vorhanden = abgelehnt, egal), dann den Kommentar setzen.
@@ -159,9 +174,10 @@ export function createSeenRemover(deps) {
 
     // Lokal so, wie es jetzt bei TMDB steht: ohne Kommentar nur die Bewertung.
     const plain = (e) => ({ ...e, seasons: null, count: 1, from: null, to: null });
-    const back = ok.filter((s) => !present(s.key)).map((s) => ({ index: s.index, item: commentFailed.has(s) ? plain(s.entry) : s.entry }));
+    const back = ok.filter((s) => !present(s.key))
+      .map((s) => ({ index: s.index, order: s.order, item: commentFailed.has(s) ? plain(s.entry) : s.entry }));
     if (back.length) {
-      st.seen = reinsertAt(st.seen, back);
+      st.seen = reinsertAt(st.seen, back, seenKey);
       deps.restored(back.map((b) => b.item));
     }
     if (commentFailed.size && !auth) deps.toast(COMMENT_RESTORE_FAILED, "error");

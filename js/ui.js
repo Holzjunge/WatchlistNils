@@ -26,33 +26,58 @@ export function safeHttps(url) {
   return typeof url === "string" && url.startsWith("https://") ? url : null;
 }
 
+const actionToasts = new Set(); // offene Hinweise mit Button (z. B. „Rückgängig“)
+
+/** Fokus nach dem Schließen eines Hinweises, dessen Button ihn hatte: Überschrift der sichtbaren Ansicht. */
+function fallbackFocus() {
+  const h = document.querySelector?.("main.content > section:not([hidden]) h2");
+  if (!h) return null;
+  if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+  return h;
+}
+
 /**
- * Kurzer Hinweis unten. opts: {action: {label, onClick}, ms}. Mit Aktion steht ein Button im Hinweis;
- * ein Klick ruft onClick genau einmal auf und schließt ihn. → {close(), el}
+ * Kurzer Hinweis unten. opts: {action: {label, onClick}, ms, returnFocus}. Mit Aktion steht ein Button im Hinweis;
+ * ein Klick ruft onClick genau einmal auf und schließt ihn. Hatte der Button den Fokus, geht er an returnFocus
+ * (Element oder Funktion → Element), sonst an die Überschrift der sichtbaren Ansicht. → {close(), el}
  */
-export function toast(message, kind = "info", { action = null, ms = 4500 } = {}) {
+export function toast(message, kind = "info", { action = null, ms = 4500, returnFocus = null } = {}) {
   const role = kind === "error" ? "alert" : "status";
   const t = action
     ? el("div", { class: `toast ${kind} has-action`, role }, el("span", { class: "toast-text", text: message }))
     : el("div", { class: `toast ${kind}`, role, text: message });
   let closed = false;
   let timer = null;
-  const close = () => {
+  const handle = { el: t, close };
+  function close() {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
+    actionToasts.delete(handle);
+    const active = document.activeElement;
+    const hadFocus = !!active && typeof t.contains === "function" && t.contains(active);
     t.remove();
-  };
+    if (hadFocus) {
+      const target = (typeof returnFocus === "function" ? returnFocus() : returnFocus) || fallbackFocus();
+      target?.focus?.();
+    }
+  }
   if (action) {
     t.append(el("button", { type: "button", class: "toast-action", text: action.label, onclick: () => {
       if (closed) return;
       close();
       action.onClick();
     } }));
+    actionToasts.add(handle);
   }
   $("toasts").append(t);
   timer = setTimeout(close, ms);
-  return { close, el: t };
+  return handle;
+}
+
+/** Abmelden/Konto gewechselt: alle offenen Hinweise mit Button schließen (ohne ihre Aktion). */
+export function closeActionToasts() {
+  for (const h of [...actionToasts]) h.close();
 }
 
 export function formatRuntime(min) {

@@ -147,30 +147,33 @@ async function setManyWatchlist(items, add, onProgress) {
  * Entfernt Titel sofort lokal (ein Render, ein watchlistChanged), dann bei TMDB über den Pool.
  * Fehlgeschlagene kommen an ihre alte Stelle zurück. → Promise<{ok, failed, items, positions, error, aborted}>;
  * das Promise trägt .snapshot = {items, positions} sofort (für Rückgängig während des Entfernens).
+ * positions sind undurchsichtig ({index, order}): unverändert an restoreWatchlist zurückgeben.
  * 401 meldet es selbst (Abmelden); andere Fehler stehen in error, die Meldung macht der Aufrufer.
  */
 export function removeFromWatchlist(items, { onProgress } = {}) {
+  const order = state.items.map(keyOf);
   const pairs = [];
   for (const it of items) {
-    const index = state.items.findIndex((x) => keyOf(x) === keyOf(it));
-    if (index >= 0 && !pairs.some((p) => p.index === index)) pairs.push({ index, item: state.items[index] });
+    const index = order.indexOf(keyOf(it));
+    if (index >= 0 && !pairs.some((p) => p.index === index)) pairs.push({ index, order, item: state.items[index] });
   }
   pairs.sort((a, b) => a.index - b.index);
-  const snapshot = { items: pairs.map((p) => p.item), positions: pairs.map((p) => p.index) };
+  const position = (p) => ({ index: p.index, order: p.order });
+  const snapshot = { items: pairs.map((p) => p.item), positions: pairs.map(position) };
   dropManyFromWatchlistLocal(snapshot.items);
   const p = watchChain(snapshot.items.map(keyOf), async () => {
     const res = await setManyWatchlist(snapshot.items, false, onProgress);
     const back = pairs.filter((p) => res.failed.includes(p.item) && !onList(p.item));
-    const okPairs = pairs.filter((p) => res.ok.includes(p.item));
     if (back.length) {
       for (const b of back) state.cards.delete(keyOf(b.item));
-      state.items = reinsertAt(state.items, back, okPairs.map((p) => p.index));
+      state.items = reinsertAt(state.items, back, keyOf);
       if (!$("list-view").hidden) hooks.renderList();
       hooks.watchlistChanged();
     }
     if (res.auth) handleError(res.auth, "Entfernen");
+    const okPairs = pairs.filter((p) => res.ok.includes(p.item));
     return {
-      ok: res.ok, failed: res.failed, items: okPairs.map((p) => p.item), positions: okPairs.map((p) => p.index),
+      ok: res.ok, failed: res.failed, items: okPairs.map((p) => p.item), positions: okPairs.map(position),
       error: res.auth ?? res.error, aborted: !!res.auth,
     };
   });
@@ -179,22 +182,26 @@ export function removeFromWatchlist(items, { onProgress } = {}) {
 }
 
 /**
- * Rückgängig: setzt die Titel wieder auf die Watchlist (Pool) und an ihre alten Stellen; Details/Anbieter
- * werden neu geladen wie bei toggleWatchlist. Wartet auf ein laufendes Entfernen derselben Titel; Titel, die
- * schon (wieder) auf der Liste stehen, bleiben unberührt. → Promise<{ok, failed, error, aborted}>
+ * Rückgängig: setzt die Titel wieder auf die Watchlist (Pool) und an ihre alten Stellen (Anker: Nachbarn von
+ * damals, sonst Index); Details/Anbieter werden neu geladen wie bei toggleWatchlist. Wartet auf ein laufendes
+ * Entfernen derselben Titel; Titel, die schon (wieder) auf der Liste stehen, bleiben unberührt.
+ * positions: aus removeFromWatchlist (eine Zahl geht auch, dann nur Index). → Promise<{ok, failed, error, aborted}>
  */
 export function restoreWatchlist(items, positions, { onProgress } = {}) {
   return watchChain(items.map(keyOf), async () => {
-    const pairs = items.map((item, i) => ({ index: positions[i], item })).filter((p) => !onList(p.item));
+    const pairs = items.map((item, i) => {
+      const pos = positions[i];
+      return typeof pos === "number" ? { index: pos, item } : { ...pos, item };
+    }).filter((p) => !onList(p.item));
     const res = await setManyWatchlist(pairs.map((p) => p.item), true, onProgress);
     const back = pairs.filter((p) => res.ok.includes(p.item) && !onList(p.item))
       .map((p) => {
         const { providersFailed, ...rest } = p.item; // Anbieter frisch laden
-        return { index: p.index, item: { ...rest, providers: null } };
+        return { ...p, item: { ...rest, providers: null } };
       });
     if (back.length) {
       for (const b of back) state.cards.delete(keyOf(b.item));
-      state.items = reinsertAt(state.items, back);
+      state.items = reinsertAt(state.items, back, keyOf);
       hooks.loadDetails(back.map((b) => b.item));
       if (!$("list-view").hidden) hooks.renderList();
       hooks.watchlistChanged();
