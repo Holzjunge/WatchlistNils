@@ -126,6 +126,11 @@ test("fileDates: Serie a = erstes, b = letztes Datum; Film a = letztes; ungülti
   assert.deepEqual(fileDates({ firstDate: "2026-02-30", lastDate: "2026-03-01" }, "tv"), { from: "2026-03-01", to: null });
   assert.deepEqual(fileDates({ firstDate: null, lastDate: null }, "tv"), { from: null, to: null });
   assert.deepEqual(fileDates(null, "movie"), { from: null, to: null });
+  // Zukunft → heute, vor 1900 → ohne Datum
+  assert.deepEqual(fileDates({ firstDate: "2026-09-02", lastDate: "2026-09-15" }, "tv", "2026-09-14"), { from: "2026-09-02", to: "2026-09-14" });
+  assert.deepEqual(fileDates({ lastDate: "2030-01-01" }, "movie", "2026-09-14"), { from: "2026-09-14", to: null });
+  assert.deepEqual(fileDates({ firstDate: "1800-01-01", lastDate: "2026-09-10" }, "tv", "2026-09-14"), { from: "2026-09-10", to: null });
+  assert.deepEqual(fileDates({ lastDate: "1850-05-05" }, "movie", "2026-09-14"), { from: null, to: null });
 });
 
 test("mergeDuplicates und Entwurf: Zeitraum bleibt erhalten, Schalter „Datum nachtragen“", () => {

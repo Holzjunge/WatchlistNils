@@ -61,11 +61,23 @@ function mergeGroups(a, b) {
  * Datum aus der Datei für den Kommentar: Serie a = erstes, b = letztes Datum; Film a = letztes Datum.
  * Ältere Entwürfe ohne firstDate: Serie beginnt am letzten Datum. → {from, to} (ISO oder null).
  */
-export function fileDates(group, mediaType) {
-  const last = isoDate(group?.lastDate);
+function localToday() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function fileDates(group, mediaType, now = localToday()) {
+  // Netflix-Zeiten sind UTC: abends im Westen kann „morgen“ drinstehen → auf heute kappen; vor 1900 = ohne Datum.
+  const clean = (s) => {
+    const d = isoDate(s);
+    if (!d || d < "1900-01-01") return null;
+    return d > now ? now : d;
+  };
+  const last = clean(group?.lastDate);
   if (!last) return { from: null, to: null };
   if (mediaType !== "tv") return { from: last, to: null };
-  const first = isoDate(group?.firstDate) || last;
+  const first = clean(group?.firstDate) || last;
   return first < last ? { from: first, to: last } : { from: last, to: null };
 }
 

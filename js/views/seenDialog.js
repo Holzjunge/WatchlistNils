@@ -66,7 +66,8 @@ function fillDates(prev, isTv) {
     ? "Leer lassen, wenn du es nicht mehr weißt. Ohne „bis“ gilt ein Tag."
     : "Leer lassen, wenn du es nicht mehr weißt.";
   from.disabled = to.disabled = locked;
-  from.max = to.max = today(); // keine Daten in der Zukunft
+  // keine neuen Daten in der Zukunft; ein schon gespeichertes späteres Datum darf das Speichern nicht blockieren
+  from.max = to.max = [today(), from.value, to.value].filter(Boolean).sort().pop();
 }
 
 function setBusy(on) {
