@@ -115,6 +115,36 @@ export function mergeDuplicates(entries) {
   return out;
 }
 
+/**
+ * Vom Nutzer gewählter Treffer r für entry (gilt als bestätigt). Eine manuelle Wahl gewinnt gegen automatische
+ * (unsichere) Treffer: Andere unsichere Einträge mit demselben Titel verlieren ihn und fallen auf ihre nächste noch
+ * freie Alternative zurück, sonst auf „nicht gefunden“. Nur bestätigte Einträge werden zusammengeführt.
+ * Ändert die Einträge an Ort und Stelle. → {entries, kept (Eintrag mit dem Treffer), bumped: [Eintrag], merged}
+ */
+export function chooseMatch(entries, entry, r) {
+  const item = coreItem(r);
+  if (!item) return { entries, kept: entry, bumped: [], merged: false };
+  const key = itemKey(item);
+  const old = entry.item;
+  Object.assign(entry, {
+    item, confident: true, failed: false, include: null,
+    alternatives: [old, ...entry.alternatives].filter((x) => x && itemKey(x) !== key).slice(0, 5),
+  });
+  const taken = new Set(entries.filter((x) => x.item).map((x) => itemKey(x.item)));
+  const bumped = [];
+  for (const x of entries) {
+    if (x === entry || x.confident || !x.item || itemKey(x.item) !== key) continue;
+    const alts = x.alternatives.filter((a) => itemKey(a) !== key);
+    const next = alts.find((a) => !taken.has(itemKey(a))) || null;
+    if (next) taken.add(itemKey(next));
+    Object.assign(x, { item: next, confident: false, include: null, failed: false, alternatives: alts.filter((a) => a !== next) });
+    bumped.push(x);
+  }
+  const out = mergeDuplicates(entries);
+  const kept = out.find((x) => x.item && itemKey(x.item) === key) || entry;
+  return { entries: out, kept, bumped, merged: out.length < entries.length };
+}
+
 // ---------- Entwurf ----------
 
 // Originaltitel braucht nur „Aufteilen“, und das gibt es nur für Präfix-Gruppen.

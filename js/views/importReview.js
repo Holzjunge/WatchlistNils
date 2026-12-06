@@ -18,6 +18,7 @@ let shown = PAGE;
 let saveTimer = null;
 let quotaWarned = false;
 let seenMap = null; // key → Gesehen-Eintrag (wird bei seenChanged verworfen)
+let pinned = new Set(); // gerade bearbeitete Einträge (id): bleiben sichtbar, bis der Filter gewechselt wird
 
 // ---------- Zustand ----------
 
@@ -47,15 +48,32 @@ const MATCHERS = {
   seen: (e) => !!seenOf(e),
 };
 
-/** Gefundene zuerst (Reihenfolge der Datei), nicht gefundene gesammelt unten. */
+/** Gefundene zuerst (Reihenfolge der Datei), nicht gefundene gesammelt unten; gerade bearbeitete passen immer. */
 function ordered() {
-  const list = session.entries.filter(MATCHERS[filter]);
+  const list = session.entries.filter((e) => pinned.has(e.id) || MATCHERS[filter](e));
   return [...list.filter((e) => e.item), ...list.filter((e) => !e.item)];
+}
+
+/** Nach einer Auswahl: Zeile id im Filter behalten und die Seite so weit aufklappen, dass sie darauf liegt. */
+function reveal(id) {
+  pinned.add(id);
+  const i = ordered().findIndex((e) => e.id === id);
+  if (i >= shown) shown = (Math.floor(i / PAGE) + 1) * PAGE;
+}
+
+function setFilter(key) {
+  filter = key;
+  shown = PAGE;
+  pinned = new Set();
+  renderList();
 }
 
 export function getSession() { return session; }
 
-const ctx = { session: () => session, seenOf, included, backfills, changed, relist: () => { renderList(); scheduleSave(); } };
+const ctx = {
+  session: () => session, seenOf, included, backfills, changed,
+  relist: (keepId) => { if (keepId != null) reveal(keepId); renderList(); scheduleSave(); },
+};
 
 // ---------- Entwurf ----------
 
@@ -176,7 +194,7 @@ function renderHead() {
     `${label} · ${de(counts.all - counts.missing)} von ${de(counts.all)} Titeln gefunden`;
   root.querySelector(".import-chips").replaceChildren(...FILTERS.map(([key, text]) =>
     el("button", { type: "button", class: "chip", "aria-pressed": String(filter === key), text: `${text} ${de(counts[key])}`,
-      onclick: () => { filter = key; shown = PAGE; renderList(); } })));
+      onclick: () => setFilter(key) })));
 
   const long = root.querySelector(".import-summary .long");
   const short = root.querySelector(".import-summary .short");
@@ -264,6 +282,7 @@ export function showReview(container, sess, opts) {
   label = opts.label;
   filter = "all";
   shown = PAGE;
+  pinned = new Set();
   quotaWarned = false;
   seenMap = null;
   const twin = () => [el("span", { class: "long" }), el("span", { class: "short", "aria-hidden": "true" })];

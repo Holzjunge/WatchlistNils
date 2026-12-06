@@ -2,6 +2,7 @@
 // offene Staffeln nach Neuladen, Fehler und „Erneut versuchen“, Datum aus der Datei und „Datum nachtragen“.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
+import { CHOOSE_SEARCH, runChooseE2E } from "./e2e-importChoose.mjs";
 
 const READ = "READ_IM";
 const ACC = "acc_im";
@@ -25,6 +26,7 @@ const SEARCH = {
   "mission impossible phantom protokoll": [PHANTOM],
   "oppenheimer": [OPPENHEIMER],
   "kleo": [KLEO],
+  ...CHOOSE_SEARCH,
 };
 const SHOW_SEASONS = { 2001: 3, 2002: 5, 3002: 3 };
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -395,6 +397,9 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
       !(await page.isVisible(".import-backfill")) && (await page.locator(".flag-date:visible").count()) === 0 && (await page.isDisabled(".import-go")));
     check("seenCommentsFailed: keine Listen-Schreibzugriffe", !since(t4, (e) => e.path.startsWith("/4/list/50/items")).length);
     listDown = false;
+
+    // ---------- 9. Treffer selbst wählen (e2e-importChoose.mjs) ----------
+    await runChooseE2E({ page, check, upload, openImport, row, rowTitles, draft });
 
     check("Import: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

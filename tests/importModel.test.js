@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coreItem, makeEntry, mergeDuplicates, toDraft, fromDraft, fileDates, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
+import { coreItem, makeEntry, mergeDuplicates, chooseMatch, toDraft, fromDraft, fileDates, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
 
 const group = (name, extra = {}) => ({
   name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
@@ -162,4 +162,55 @@ test("readPending: from/to werden geprüft, ältere Einträge ohne from bleiben 
   assert.deepEqual([x.from, x.to], ["2026-01-01", null]);
   assert.equal("from" in y, false);
   writePending(7, []);
+});
+
+test("chooseMatch: manuelle Wahl gewinnt gegen unsicheren Treffer; der fällt auf die nächste freie Alternative", () => {
+  const lasso = makeEntry(group("Ted Lasso"), { item: tv(20, "Ted"), alternatives: [tv(20, "Ted"), tv(30, "Dark"), tv(23, "Lasso")] });
+  const dark = makeEntry(group("Dark"), { item: tv(30, "Dark"), confident: true });
+  const tedd = makeEntry(group("Tedd", { episodes: 1 }), {});
+  lasso.rating = 7;
+  const entries = [lasso, dark, tedd];
+  const { entries: out, kept, bumped, merged } = chooseMatch(entries, tedd, tv(20, "Ted"));
+  assert.equal(merged, false);
+  assert.equal(out.length, 3);
+  assert.equal(kept, tedd);
+  assert.deepEqual([tedd.item.id, tedd.confident, tedd.failed, tedd.group.name], [20, true, false, "Tedd"]);
+  assert.deepEqual(bumped, [lasso]);
+  assert.equal(lasso.item.id, 23, "Dark ist schon vergeben → Lasso");
+  assert.equal(lasso.confident, false);
+  assert.equal(lasso.rating, 7);
+  assert.ok(lasso.alternatives.every((a) => a.id !== 20 && a.id !== 23));
+});
+
+test("chooseMatch: ohne freie Alternative → nicht gefunden; Entwurf behält beides", () => {
+  const lasso = makeEntry(group("Ted Lasso"), { item: tv(20, "Ted") });
+  const tedd = makeEntry(group("Tedd"), {}, true);
+  const { entries, bumped } = chooseMatch([lasso, tedd], tedd, tv(20, "Ted"));
+  assert.deepEqual(bumped, [lasso]);
+  assert.equal(lasso.item, null);
+  assert.equal(lasso.failed, false);
+  const back = fromDraft(toDraft({ hash: "h", account: 1, fmt: {}, entries }));
+  assert.deepEqual(back.entries.map((e) => [e.group.name, e.item?.id ?? null, e.confident]), [["Ted Lasso", null, false], ["Tedd", 20, true]]);
+});
+
+test("chooseMatch: zwei bestätigte Einträge werden wie bisher zusammengeführt", () => {
+  const a = makeEntry(group("Haus des Geldes", { episodes: 2 }), { item: tv(7, "Haus des Geldes"), confident: true });
+  const b = makeEntry(group("Money Heist", { episodes: 1 }), { item: tv(9, "Andere"), alternatives: [tv(7, "Haus des Geldes")] });
+  const { entries, kept, bumped, merged } = chooseMatch([a, b], b, tv(7, "Haus des Geldes"));
+  assert.equal(merged, true);
+  assert.equal(entries.length, 1);
+  assert.deepEqual(bumped, []);
+  assert.equal(kept, entries[0]);
+  assert.equal(kept.id, a.id);
+  assert.equal(kept.group.episodes, 3);
+  assert.ok(kept.alternatives.some((x) => x.id === 9), "alter Treffer von b bleibt Alternative");
+});
+
+test("chooseMatch: eigener alter Treffer wird Alternative, ungültige Wahl ändert nichts", () => {
+  const e = makeEntry(group("Wednesday"), { item: tv(40, "Wednesday Night"), alternatives: [tv(41, "Wednesday")] });
+  chooseMatch([e], e, tv(41, "Wednesday"));
+  assert.deepEqual([e.item.id, e.confident, e.alternatives.map((x) => x.id)], [41, true, [40]]);
+  const r = chooseMatch([e], e, { id: 1, media_type: "person" });
+  assert.equal(r.merged, false);
+  assert.equal(e.item.id, 41);
 });

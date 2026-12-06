@@ -1,7 +1,7 @@
 // Import-Vorschau: eine Zeile (Sterne, „übernehmen“, anderer Treffer, Aufteilen) und die Titelsuche.
 import { normalizeResult } from "../logic.js";
 import { pickMatch, splitGroup } from "../importParse.js";
-import { coreItem, itemKey, makeEntry, mergeDuplicates } from "../importModel.js";
+import { chooseMatch, coreItem, itemKey, makeEntry, mergeDuplicates } from "../importModel.js";
 import { state } from "../state.js";
 import { el, posterImg, toast } from "../ui.js";
 import { pooled, handleError } from "../actions.js";
@@ -61,7 +61,8 @@ function starsFor(e, ctx) {
 }
 
 /**
- * Zeile für einen Eintrag. ctx: {session(), seenOf(e), included(e), backfills(e), changed(), relist()}.
+ * Zeile für einen Eintrag. ctx: {session(), seenOf(e), included(e), backfills(e), changed(), relist(keepId?)}.
+ * relist(keepId): Liste neu aufbauen; die Zeile keepId bleibt sichtbar (Filter, Seite).
  */
 export function rowFor(e, ctx) {
   const flags = el("p", { class: "import-flags" });
@@ -205,22 +206,26 @@ export function restoreQuery(li, query) {
   if (input) input.value = query;
 }
 
+/** Hinweis für Einträge, die den gewählten Treffer abgeben mussten (sie waren nur automatisch erkannt). */
+function bumpedHint(bumped) {
+  if (bumped.length > 1) return `${bumped.length} andere Einträge hatten denselben Treffer nur automatisch – bitte prüfen.`;
+  const x = bumped[0];
+  return x.item
+    ? `„${x.group.name}“ (aus der Datei) zeigt jetzt „${normalizeResult(x.item).title}“ – bitte prüfen.`
+    : `„${x.group.name}“ (aus der Datei) ist jetzt „nicht gefunden“.`;
+}
+
 function choose(e, r, ctx) {
   const session = ctx.session();
   if (!session) return;
-  const old = e.item;
-  e.item = coreItem(r);
-  e.confident = true; // vom Nutzer bestätigt
-  e.failed = false;
-  e.include = null;
-  e.alternatives = [old, ...e.alternatives].filter((x) => x && itemKey(x) !== itemKey(e.item)).slice(0, 5);
-  const before = session.entries.length;
-  session.entries = mergeDuplicates(session.entries);
-  if (session.entries.length < before) toast(`Mit dem vorhandenen Eintrag „${normalizeResult(e.item).title}“ zusammengeführt.`);
+  const { entries, kept, bumped, merged } = chooseMatch(session.entries, e, r);
+  session.entries = entries;
   lastSearch.delete(e);
-  const kept = session.entries.find((x) => x.item && itemKey(x.item) === itemKey(e.item));
-  ctx.relist();
-  focusRow(kept?.id ?? e.id);
+  const title = normalizeResult(kept.item).title;
+  ctx.relist(kept.id); // bleibt sichtbar, auch unter „Nicht gefunden“ oder hinter der aktuellen Seite
+  toast(merged ? `Mit dem vorhandenen Eintrag „${title}“ zusammengeführt.` : `„${title}“ übernommen.`);
+  if (bumped.length) toast(bumpedHint(bumped));
+  focusRow(kept.id);
 }
 
 async function splitEntry(e, btn, label, ctx) {
