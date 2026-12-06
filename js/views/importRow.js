@@ -1,7 +1,7 @@
 // Import-Vorschau: eine Zeile (Sterne, „übernehmen“, anderer Treffer, Aufteilen) und die Titelsuche.
 import { normalizeResult } from "../logic.js";
 import { pickMatch, splitGroup } from "../importParse.js";
-import { chooseMatch, coreItem, itemKey, makeEntry, mergeDuplicates } from "../importModel.js";
+import { chooseMatch, coreItem, itemKey, makeEntry, mergeDuplicates, yieldToConfident } from "../importModel.js";
 import { state } from "../state.js";
 import { el, posterImg, toast } from "../ui.js";
 import { pooled, handleError } from "../actions.js";
@@ -140,7 +140,9 @@ const lastSearch = new WeakMap(); // Eintrag → {query, results} der letzten ei
 /** Nach Auswahl/Aufteilen: Fokus auf die (neue) Zeile statt auf body. */
 function focusRow(id) {
   const li = document.querySelector(`.import-row[data-id="${id}"]`);
-  (li?.querySelector(".import-other, input, button") || document.querySelector(".import-list button, .import-list input"))?.focus();
+  // „.import-other, input, button“ träfe in Dokumentreihenfolge den ersten Stern → erst „Anderer Treffer“ suchen.
+  (li?.querySelector(".import-other") || li?.querySelector("input, button")
+    || document.querySelector(".import-list button, .import-list input"))?.focus();
 }
 
 function matchButton(e, r, ctx) {
@@ -166,8 +168,22 @@ function panel(e, ctx, query) {
   };
   const run = async (q) => {
     hint.textContent = "Suche läuft …";
+    const itemBefore = e.item;
     try {
       const { results, failed } = await searchTitle(q);
+      if (e.item !== itemBefore) return; // inzwischen ein Treffer gewählt: alte Suche verwerfen
+      if (!list.isConnected) { // Liste inzwischen neu aufgebaut: Ergebnis in die lebende Zeile bringen
+        if (failed || ctx.session()?.entries.find((x) => x.id === e.id) !== e) return;
+        lastSearch.set(e, { query: q, results });
+        const alt = document.querySelector(`.import-row[data-id="${e.id}"] .import-alt`);
+        if (!alt) return;
+        const input = alt.querySelector("input");
+        const fresh = panel(e, ctx, input?.value ?? q);
+        const hadFocus = alt.contains(document.activeElement);
+        alt.replaceWith(fresh);
+        if (hadFocus) fresh.querySelector("input")?.focus();
+        return;
+      }
       if (failed) { hint.textContent = "Die Suche hat nicht geklappt. Versuche es noch einmal."; return; }
       lastSearch.set(e, { query: q, results });
       show(results);
@@ -207,7 +223,7 @@ export function restoreQuery(li, query) {
 }
 
 /** Hinweis für Einträge, die den gewählten Treffer abgeben mussten (sie waren nur automatisch erkannt). */
-function bumpedHint(bumped) {
+export function bumpedHint(bumped) {
   if (bumped.length > 1) return `${bumped.length} andere Einträge hatten denselben Treffer nur automatisch – bitte prüfen.`;
   const x = bumped[0];
   return x.item
@@ -252,8 +268,10 @@ async function splitEntry(e, btn, label, ctx) {
   if (i < 0) { btn.disabled = false; btn.textContent = label; return; }
   for (const m of made) m.rating = e.rating; // gesetzte Sterne gelten für alle Teile
   session.entries.splice(i, 1, ...made);
+  const bumped = yieldToConfident(session.entries); // eine manuelle Wahl wird nicht still verschluckt
   session.entries = mergeDuplicates(session.entries);
   ctx.relist();
+  if (bumped.length) toast(bumpedHint(bumped));
   const first = made.find((m) => session.entries.includes(m)) || made[0];
   if (first) focusRow(first.id);
 }

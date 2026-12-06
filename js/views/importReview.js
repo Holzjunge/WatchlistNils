@@ -1,9 +1,9 @@
 // Import-Vorschau: Liste, Filter, Kopfzeile, Entwurf speichern. Zeilen in importRow.js.
-import { itemKey, writeDraft, clearDraft, mergeDuplicates, fileDates } from "../importModel.js";
+import { itemKey, writeDraft, clearDraft, mergeDuplicates, yieldToConfident, fileDates } from "../importModel.js";
 import { state, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { el, toast } from "../ui.js";
 import { handleError } from "../actions.js";
-import { rowFor, togglePanel, restoreQuery, researchFailed } from "./importRow.js";
+import { rowFor, togglePanel, restoreQuery, researchFailed, bumpedHint } from "./importRow.js";
 import { runImport } from "./importSave.js";
 
 const PAGE = 50;
@@ -334,7 +334,13 @@ async function researchAll(btn) {
   } finally {
     btn.disabled = false;
     btn.textContent = "Fehlgeschlagene Suchen wiederholen";
-    if (session === sess && root) { session.entries = mergeDuplicates(session.entries); renderList(); scheduleSave(); }
+    if (session === sess && root) {
+      const bumped = yieldToConfident(session.entries); // eine manuelle Wahl wird nicht still verschluckt
+      session.entries = mergeDuplicates(session.entries);
+      renderList();
+      scheduleSave();
+      if (bumped.length) toast(bumpedHint(bumped));
+    }
   }
 }
 

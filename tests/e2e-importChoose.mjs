@@ -68,11 +68,28 @@ export async function runChooseE2E({ page, check, upload, openImport, row, rowTi
     (await lasso.count()) === 1 && (await lasso.locator(".import-src").textContent()).startsWith("aus Datei: Ted Lasso"), JSON.stringify(await rowTitles()));
   check("Wählen (Alle): Toast „„Ted“ übernommen“ und Hinweis zu „Ted Lasso“",
     toasts.includes("„Ted“ übernommen.") && toasts.some((t) => t.startsWith("„Ted Lasso“") && t.includes("zeigt jetzt „Lasso“")), JSON.stringify(toasts));
-  check("Wählen (Alle): Fokus in der gewählten Zeile", await page.evaluate((id) => !!document.activeElement?.closest(`.import-row[data-id="${id}"]`), tedd));
+  check("Wählen (Alle): Fokus auf „Anderer Treffer“ der gewählten Zeile (nicht auf Stern 1)",
+    await page.evaluate((id) => !!document.activeElement?.matches(`.import-row[data-id="${id}"] .import-other`), tedd));
 
   // ---------- b) Filter „Nicht gefunden“: „Kleoo“ → „kleo“ → „Kleo“ (kein anderer Eintrag hat Kleo) ----------
   await page.click('.import-chips .chip:has-text("Nicht gefunden")');
   const kleoo = await missingId("Kleoo");
+  // Neuaufbau, während die eigene Suche läuft: Ergebnisse landen in der lebenden Zeile (nicht im alten Panel)
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const held = async (route) => { await gate; await route.fallback(); };
+  await page.route(/\/search\/multi\?.*query=kleo(&|$)/, held);
+  await byId(kleoo).locator(".import-alt input").fill("kleo");
+  const asked = page.waitForRequest(/\/search\/multi\?.*query=kleo(&|$)/);
+  await byId(kleoo).locator(".import-alt button[type=submit]").click();
+  await asked;
+  await page.evaluate(async () => (await import("./js/views/importReview.js")).refreshReview());
+  release();
+  await byId(kleoo).locator(".match-row").first().waitFor({ timeout: 5000 }).catch(() => {});
+  const liveTitles = await byId(kleoo).locator(".match-title").allTextContents();
+  check("Suche während Neuaufbau: Ergebnisse in der lebenden Zeile, Suchtext bleibt",
+    liveTitles.includes("Kleo") && (await byId(kleoo).locator(".import-alt input").inputValue()) === "kleo", JSON.stringify(liveTitles));
+  await page.unroute(/\/search\/multi\?.*query=kleo(&|$)/, held);
   await searchAndPick(kleoo, "kleo", "Kleo", "Serie");
   await page.waitForTimeout(100);
   const kToast = await lastToast();

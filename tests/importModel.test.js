@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coreItem, makeEntry, mergeDuplicates, chooseMatch, toDraft, fromDraft, fileDates, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
+import { coreItem, makeEntry, mergeDuplicates, chooseMatch, yieldToConfident, toDraft, fromDraft, fileDates, readPending, writePending, readDraft, writeDraft, clearDraft } from "../js/importModel.js";
 
 const group = (name, extra = {}) => ({
   name, kind: "tv", maxSeason: null, episodes: 1, lastDate: null, sourceTitles: [name], via: "single",
@@ -213,4 +213,42 @@ test("chooseMatch: eigener alter Treffer wird Alternative, ungültige Wahl ände
   const r = chooseMatch([e], e, { id: 1, media_type: "person" });
   assert.equal(r.merged, false);
   assert.equal(e.item.id, 41);
+});
+
+test("chooseMatch: abgewähltes Häkchen des zurückgefallenen Eintrags bleibt abgewählt", () => {
+  const lasso = makeEntry(group("Ted Lasso"), { item: tv(20, "Ted"), alternatives: [tv(23, "Lasso")] });
+  lasso.include = false;
+  const other = makeEntry(group("Ted 2"), { item: tv(20, "Ted") });
+  const tedd = makeEntry(group("Tedd"), {});
+  chooseMatch([lasso, tedd], tedd, tv(20, "Ted"));
+  assert.deepEqual([lasso.item.id, lasso.include], [23, false]);
+  other.include = false; // ohne Alternative → nicht gefunden: Häkchen egal, zurück auf Standard
+  const t2 = makeEntry(group("Ted2"), {});
+  chooseMatch([other, t2], t2, tv(20, "Ted"));
+  assert.deepEqual([other.item, other.include], [null, null]);
+});
+
+test("yieldToConfident: bestätigter Eintrag gewinnt (Aufteilen/Suche wiederholen), unsichere unter sich bleiben", () => {
+  const chosen = makeEntry(group("Tedd"), { item: tv(20, "Ted"), confident: true });
+  const auto = makeEntry(group("Ted Lasso"), { item: tv(20, "Ted"), alternatives: [tv(20, "Ted"), tv(23, "Lasso")] });
+  const a = makeEntry(group("A"), { item: tv(50, "X") });
+  const b = makeEntry(group("B"), { item: tv(50, "X") });
+  const entries = [auto, a, chosen, b];
+  const bumped = yieldToConfident(entries);
+  assert.deepEqual(bumped, [auto]);
+  assert.deepEqual([auto.item.id, auto.confident], [23, false]);
+  assert.deepEqual([chosen.item.id, chosen.confident], [20, true]);
+  const out = mergeDuplicates(entries);
+  assert.deepEqual(out.map((e) => e.group.name), ["Ted Lasso", "A", "Tedd"], "A und B (beide unsicher) wie bisher vereint");
+  assert.deepEqual(yieldToConfident(out), []);
+});
+
+test("yieldToConfident: zwei bestätigte bleiben für mergeDuplicates, keine freie Alternative → nicht gefunden", () => {
+  const x = makeEntry(group("X"), { item: tv(7, "Y"), confident: true });
+  const y = makeEntry(group("Y"), { item: tv(7, "Y"), confident: true });
+  const z = makeEntry(group("Z"), { item: tv(7, "Y"), alternatives: [tv(8, "W")] });
+  const w = makeEntry(group("W"), { item: tv(8, "W"), confident: true });
+  assert.deepEqual(yieldToConfident([x, y, z, w]), [z]);
+  assert.equal(z.item, null, "W ist schon vergeben");
+  assert.equal(mergeDuplicates([x, y, z, w]).length, 3);
 });

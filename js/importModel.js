@@ -130,19 +130,34 @@ export function chooseMatch(entries, entry, r) {
     item, confident: true, failed: false, include: null,
     alternatives: [old, ...entry.alternatives].filter((x) => x && itemKey(x) !== key).slice(0, 5),
   });
-  const taken = new Set(entries.filter((x) => x.item).map((x) => itemKey(x.item)));
-  const bumped = [];
-  for (const x of entries) {
-    if (x === entry || x.confident || !x.item || itemKey(x.item) !== key) continue;
-    const alts = x.alternatives.filter((a) => itemKey(a) !== key);
-    const next = alts.find((a) => !taken.has(itemKey(a))) || null;
-    if (next) taken.add(itemKey(next));
-    Object.assign(x, { item: next, confident: false, include: null, failed: false, alternatives: alts.filter((a) => a !== next) });
-    bumped.push(x);
-  }
+  const bumped = yieldToConfident(entries);
   const out = mergeDuplicates(entries);
   const kept = out.find((x) => x.item && itemKey(x.item) === key) || entry;
   return { entries: out, kept, bumped, merged: out.length < entries.length };
+}
+
+/**
+ * Vor mergeDuplicates: Hat ein bestätigter Eintrag (manuell gewählt oder sicher erkannt) denselben Treffer wie ein
+ * unsicherer, gewinnt der bestätigte. Der unsichere fällt auf seine nächste noch freie Alternative zurück, sonst auf
+ * „nicht gefunden“; ein abgewähltes Häkchen bleibt dabei abgewählt. Ändert an Ort und Stelle. → [zurückgefallene Einträge]
+ */
+export function yieldToConfident(entries) {
+  const sure = new Set(entries.filter((x) => x.item && x.confident).map((x) => itemKey(x.item)));
+  const taken = new Set(entries.filter((x) => x.item).map((x) => itemKey(x.item)));
+  const bumped = [];
+  for (const x of entries) {
+    if (x.confident || !x.item || !sure.has(itemKey(x.item))) continue;
+    const lost = itemKey(x.item);
+    const alts = x.alternatives.filter((a) => itemKey(a) !== lost);
+    const next = alts.find((a) => !taken.has(itemKey(a))) || null;
+    if (next) taken.add(itemKey(next));
+    Object.assign(x, {
+      item: next, confident: false, failed: false, alternatives: alts.filter((a) => a !== next),
+      include: next && x.include === false ? false : null, // vom Nutzer abgewählt: bleibt abgewählt
+    });
+    bumped.push(x);
+  }
+  return bumped;
 }
 
 // ---------- Entwurf ----------
