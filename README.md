@@ -160,6 +160,7 @@ Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutze
 
 - **Stunden-Duell:** geschaute Stunden (mit Tagen), Filme, Serien, Folgen, Rewatch-Stunden und Titel auf der Watchlist, jeweils mit Gewinner. Die Werte des Freundes stammen von seiner letzten Aktualisierung („Stand: …“).
 - **Geschmacks-Match:** Für alle Titel, die ihr beide mit Sternen bewertet habt, zählt der Unterschied eurer Sterne. Match = 100 % × (1 − durchschnittlicher Unterschied ÷ 9). Ab 3 gemeinsamen Titeln gibt es eine Prozentzahl. Dazu kommen Listen, wo ihr euch einig seid und wo eure Meinungen auseinandergehen.
+- **Ihr beide:** Im Look des Jahresrückblicks zeigen Karten euren gemeinsamen Favoriten (höchste Sternsumme), den größten Streitfall (ab 3 Sternen Unterschied) und alle Titel, die ihr beide gesehen habt, und das Duell endet mit einem Spielstand wie „Lena gewinnt 4:2“.
 - **Tipps:** Titel, die dein Freund mit mindestens 7 Sternen bewertet hat und die du weder gesehen noch auf deiner Liste hast. Mit „+ Watchlist“ übernimmst du einen Tipp direkt.
 
 Ist das Profil eines Freundes nicht mehr freigegeben, zeigt die App „Dieses Profil ist nicht mehr freigegeben“. Du kannst ihn dann entfernen.

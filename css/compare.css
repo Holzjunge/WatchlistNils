@@ -1,0 +1,224 @@
+/* Freunde-Vergleich im Rückblick-Look (v11, js/views/compareView.js und compareScenes.js): Kopf-Kachel mit Duoton-
+   Collage, Duell „Kopf an Kopf“ auf Bernstein, Geschmacks-Match auf Violett mit Poster-Reihen, Kartenreihe der
+   Gemeinsamkeiten, Tipps. Geladen nach recap.css/recapMore.css (Gels, .scene, .duo, .recap-track). Farben in Hex,
+   kein color-mix. Text steht nur auf einfarbigen Böden, nie auf einem Bild. */
+
+.compare { display: grid; gap: 22px; min-width: 0; }
+.compare > * { min-width: 0; }
+.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.compare-back { padding-left: 0; }
+.compare-head #compare-refresh { margin-left: auto; }
+.compare-skeleton { height: 220px; border-radius: 16px; }
+.compare-foot { display: flex; }
+.compare-h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Kopf-Kachel „Du vs. Lena“ (wie die Rückblick-Start-Kachel, Plum → Bernstein-Licht) ---------- */
+.compare-start {
+  --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px #ffffff0f;
+}
+.compare-start .scene-body { padding: 18px 20px 24px; gap: 10px; }
+.compare-start-plain .scene-body { padding-top: 40px; }
+.compare-title { overflow-wrap: anywhere; hyphens: auto; }
+.compare-title-long { font-size: clamp(2rem, 9vw, 2.6rem); line-height: 1; } /* lange Namen: kleiner, umbrechen statt sprengen */
+.compare-intro .intro-collage[data-n="1"] .intro-poster { left: calc((100% - var(--w)) / 2); }
+.compare-name { color: inherit; }
+.compare-sub { font-weight: 700; font-size: 1.05rem; color: #dcd2cb; font-variant-numeric: tabular-nums; }
+
+/* ---------- Duell „Kopf an Kopf“: Bernstein-Fläche, dunkle Tinte; Gewinner groß, Verlierer gedämpft ---------- */
+.compare-duel { --soft: #5a3f17; border-radius: 20px; box-shadow: 0 18px 40px -24px #000000e6; }
+.compare-duel .scene-body { padding: 22px 20px 20px; gap: 12px; }
+.tape-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+}
+.tape-who {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tape-head .tape-theirs { text-align: right; }
+.tape-vs, .tape-label, .tape-days, .tape-at, .tape-calc { color: var(--soft); }
+.tape-vs { font-weight: 700; }
+.tape { list-style: none; margin: 0; padding: 0; border-bottom: 2px solid var(--accent-ink); }
+.tape-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 6.2rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 58px;
+  padding: 8px 0;
+  border-top: 1px solid #2a1a053d;
+}
+.tape-label { text-align: center; font-weight: 600; font-size: 0.88rem; line-height: 1.2; overflow-wrap: anywhere; }
+.tape-side { display: grid; justify-items: start; min-width: 0; }
+.tape-side.tape-theirs { justify-items: end; text-align: right; }
+.duel-num {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 1.3rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; /* schmal: „Std.“ rutscht unter die Zahl statt über den Rand */
+  color: var(--soft);
+}
+.tape-side.win .duel-num { font-size: clamp(1.8rem, 8.4vw, 2.5rem); color: var(--accent-ink); }
+.tape-side:not(.win):not(.lose) .duel-num { color: var(--accent-ink); } /* Unentschieden: beide voll */
+.tape-unit { font-size: 0.45em; letter-spacing: 0; }
+.tape-days { font-size: 0.8rem; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.duel-num.tape-calc { font: 600 0.88rem/1.25 var(--font-body); letter-spacing: 0; white-space: normal; }
+.tape-score {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 9vw, 2.6rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  margin-top: 4px !important;
+}
+.tape-at { font-size: 0.85rem; font-weight: 600; }
+
+/* ---------- Geschmacks-Match: große Zahl auf Violett, Poster-Reihen ---------- */
+.compare-match { display: grid; gap: 18px; }
+.match-hero { border-radius: 20px; box-shadow: inset 0 0 0 1px #ffffff0f; }
+.match-hero .scene-body { padding: 22px 20px 22px; gap: 6px; }
+.match-hero .recap-figure { margin-top: 0 !important; }
+.match-hero .match-none { font-size: clamp(1.9rem, 9vw, 2.4rem); line-height: 1.02; letter-spacing: -0.03em; }
+.match-name { margin: 6px 0 0; }
+.pair-group { display: grid; gap: 8px; min-width: 0; }
+.pair-head { margin: 0; font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
+.pair-row {
+  list-style: none;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 6px var(--gutter) 8px; /* Platz für den Fokusring */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 136px;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+}
+.pair-row::-webkit-scrollbar { display: none; }
+.pair-item { scroll-snap-align: start; min-width: 0; display: grid; }
+.pair {
+  --gel-dark: #20183d; --gel-light: #d7d0cf;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #291f4d;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#match-disagree .pair { --gel-dark: #3b1a11; --gel-light: #ded1c4; background: #4b2116; }
+.pair:hover { background: #33275f; }
+#match-disagree .pair:hover { background: #5a2a1c; }
+.pair:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pair-poster { width: 100%; aspect-ratio: 2 / 3; flex: none; }
+.pair-poster img { transition: transform 0.4s ease; }
+.pair:hover .pair-poster img { transform: scale(1.04); }
+.pair-text { display: grid; gap: 4px; padding: 10px 10px 12px; min-width: 0; }
+.pair-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pair-stars { font-size: 0.8rem; font-weight: 600; color: #ddd5e6; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#match-disagree .pair-stars { color: #ecdcd2; }
+/* „Du ★ 9 · Lena ★ 10“ bricht nur am Trenner um; ein sehr langer Name darf in sich umbrechen */
+.pair-stars .nowrap, .fav-stars .nowrap { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+
+/* ---------- Kartenreihe: Favorit (Gold), Streitfall (Rost), Gemeinsam gesehen (Petrol) ---------- */
+.compare-together { display: grid; gap: 10px; }
+.fav-stars { overflow-wrap: anywhere; }
+.fight-stars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+  margin-top: 8px !important;
+}
+.fight-side { display: grid; gap: 2px; min-width: 0; }
+.fight-theirs { text-align: right; }
+.fight-who { font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fight-num {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 2.1rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fight-mine .fight-num { color: var(--accent); }
+.fight-vs { font-weight: 700; color: var(--ink-soft); padding-bottom: 6px; }
+.scene-shared .recap-figure-sm { margin-top: 0 !important; }
+
+/* ---------- Tipps ---------- */
+.compare-tips { display: grid; gap: 14px; }
+
+@media (min-width: 900px) {
+  .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 28px 24px; }
+  .compare > * { grid-column: 1 / -1; }
+  .compare > .compare-duel, .compare > .compare-match { grid-column: auto; }
+  .compare-intro { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 300px; }
+  .compare-intro .intro-collage { grid-area: 1 / 2; --w: 22%; aspect-ratio: auto; height: 250px; margin: 26px 36px 18px 0; }
+  .compare-intro .scene-body { grid-area: 1 / 1; padding: 36px 40px 40px; gap: 14px; }
+  .compare-start-plain .compare-intro { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .compare-sub { font-size: 1.2rem; }
+  .compare-title-long { font-size: clamp(2.6rem, 4vw, 3.4rem); }
+  .compare-duel .scene-body { padding: 28px 30px 26px; }
+  .tape-row { grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) minmax(0, 1fr); min-height: 70px; }
+  .tape-who { font-size: 2.2rem; }
+  .duel-num { font-size: 1.7rem; }
+  .tape-side.win .duel-num { font-size: 3.1rem; }
+  .tape-label { font-size: 0.95rem; }
+  .match-hero .scene-body { padding: 28px 30px; }
+  .pair-row { margin: 0; padding: 6px 4px 12px; scrollbar-width: thin; scrollbar-color: #3a3050 transparent; }
+  .pair-row::-webkit-scrollbar { display: block; height: 8px; }
+  .pair-row::-webkit-scrollbar-thumb { background: #3a3050; border-radius: 4px; }
+  .compare-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pair-poster img { transition: none; }
+  .pair:hover .pair-poster img { transform: none; }
+  .pair-row { scroll-behavior: auto; }
+}

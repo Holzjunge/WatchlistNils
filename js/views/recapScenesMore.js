@@ -18,10 +18,10 @@ function gridUrls(list, size, n) {
 }
 
 /**
- * Raster aus Duoton-Postern (lazy). data-n = Anzahl; fällt ein Poster aus, wird neu verteilt (wie spread() im Intro),
+ * Raster aus Duoton-Postern (lazy, eager: sofort; auch für „Gemeinsam gesehen“ im Freunde-Vergleich). data-n = Anzahl; fällt ein Poster aus, wird neu verteilt (wie spread() im Intro),
  * fällt das letzte aus, verschwindet das Raster und onEmpty() schaltet auf die Gel-Fläche.
  */
-function mosaic(urls, cls, onEmpty) {
+export function mosaic(urls, cls, onEmpty, eager = false) {
   if (!urls.length) return null;
   const box = el("div", { class: `mosaic ${cls}`, "aria-hidden": "true" });
   function spread() {
@@ -30,7 +30,7 @@ function mosaic(urls, cls, onEmpty) {
     if (!box.children.length) { box.remove(); onEmpty(); }
   }
   box.append(...urls.map((u) => {
-    const d = duo(u, { cls: "mosaic-tile", onFail: () => { d.remove(); spread(); } });
+    const d = duo(u, { cls: "mosaic-tile", eager, onFail: () => { d.remove(); spread(); } });
     return d;
   }));
   spread();

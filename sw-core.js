@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "48b41a8ab328";
+  const VERSION = "b3deb3785204";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -22,6 +22,7 @@
     "./css/style.css",
     "./css/recap.css",
     "./css/recapMore.css",
+    "./css/compare.css",
     "./css/story.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
@@ -59,6 +60,7 @@
     "./js/ui.js",
     "./js/views/cardRemove.js",
     "./js/views/cards.js",
+    "./js/views/compareScenes.js",
     "./js/views/compareView.js",
     "./js/views/detail.js",
     "./js/views/friends.js",

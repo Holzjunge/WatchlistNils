@@ -9,6 +9,8 @@ class FakeNode {
     this.textContent = "";
     this.parent = null;
     this.hidden = false;
+    this.dataset = {};
+    this.style = { props: {}, setProperty(k, v) { this.props[k] = v; } };
   }
   setAttribute(k, v) { this.attributes[k] = String(v); }
   getAttribute(k) { return this.attributes[k] ?? null; }

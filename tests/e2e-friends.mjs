@@ -1,6 +1,7 @@
 // End-to-End-Checks für „Freunde“: Profil freigeben, Abgleich, Freund per Link, Vergleich, Freigabe beenden.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
+import { checkCalculating, checkLena, checkJonas, checkForeign } from "./e2e-compare.mjs";
 
 const READ = "READ_FR";
 const ACC = "acc_fr";
@@ -8,6 +9,8 @@ const SETTINGS = { readToken: READ, accessToken: ACC, sessionId: "sess_fr", acco
 const PROFILE = "Watchlist-App: Profil";
 const LENA = 600;
 const JONAS = 604;
+const MAXI = 606; // fremde Eingabe: HTML im Namen, Poster-Pfad mit fremder URL
+const MAXI_NAME = "<b>Maximilian</b>-Alexander<img src=x>";
 
 // ---------- Mock-Daten ----------
 // Katalog: key → [Titel, Jahr, Laufzeit (nur Filme)]
@@ -24,12 +27,14 @@ const CATALOG = {
   "movie:3003": ["Der Schuh des Manitu", 2001, 87],
   "movie:3004": ["Systemsprenger", 2019, 125],
   "tv:3005": ["4 Blocks", 2017],
+  "movie:9001": ["Fremdes Plakat", 2020, 100],
+  "movie:9002": ["Echtes Plakat", 2021, 95],
 };
 const result = (key, extra = {}) => {
   const [type, id] = key.split(":");
   const [title, year] = CATALOG[key];
   const date = `${year}-09-01`;
-  return { id: Number(id), media_type: type, poster_path: `/${type}${id}.jpg`, vote_average: 7.6, overview: "",
+  return { id: Number(id), media_type: type, poster_path: id === "9001" ? "https://evil.example/p.jpg" : `/${type}${id}.jpg`, vote_average: 7.6, overview: "",
     ...(type === "movie" ? { title, release_date: date } : { name: title, first_air_date: date }), ...extra };
 };
 // Eigene Sterne (Gesehen) und Watchlist
@@ -46,7 +51,7 @@ const SHOW_SEASONS = { 2001: 3, 2003: 2, 2002: 4, 3002: 2, 3005: 3 };
 const LENA_DESC = { v: 1, name: "Lena", min: 6000, rw: 600, mov: 12, tv: 4, ep: 60, wl: 9, at: "2026-12-02" };
 const LENA_ITEMS = [
   ["movie:1001", '{"r":9}'], ["movie:1002", '{"r":9}'], ["movie:1003", '{"r":9}'],
-  ["tv:2001", '{"r":10,"s":3}'], ["tv:2003", '{"r":5}'],
+  ["tv:2001", '{"r":10,"s":3}'], ["tv:2003", '{"r":3}'], // 7 vs. 3 → Größter Streitfall
   ["movie:1004", '{"r":8}'], // steht auf meiner Watchlist → kein Tipp
   ["tv:2002", '{"w":1}'], // ohne Sterne → kein Tipp
   ["movie:3001", '{"r":9}'], ["tv:3002", '{"r":8,"s":2}'], ["movie:3003", '{"r":6}'], // 6 Sterne → kein Tipp
@@ -54,6 +59,8 @@ const LENA_ITEMS = [
 ];
 const JONAS_DESC = { v: 1, name: "Jonas", min: 3100, rw: 240, mov: 9, tv: 2, ep: 31, wl: 4, at: "2026-12-03" };
 const JONAS_ITEMS = [["movie:1001", '{"r":7}'], ["movie:1002", '{"r":10}'], ["tv:2001", '{"r":9}'], ["movie:3003", '{"r":8}']];
+const MAXI_DESC = { v: 1, name: MAXI_NAME, min: 9000, rw: 0, mov: 20, tv: 5, ep: 100, wl: 10, at: "2026-12-04" };
+const MAXI_ITEMS = [["movie:9001", '{"r":10}'], ["movie:9002", '{"r":9}']];
 
 const COLORS = [["#3b2f5c", "#c06c84"], ["#1f4e5f", "#79c2a8"], ["#5c3d2e", "#e0a458"], ["#2b2d42", "#8d99ae"], ["#4a1c40", "#ee6f57"], ["#283c63", "#f85f73"]];
 function posterSvg(p) {
@@ -73,6 +80,8 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
   lists.set(50, { name: "Watchlist-App: Gesehen-Details", description: "", public: false, items: new Map([["tv:2001", '{"s":2,"n":4}']]) });
   lists.set(LENA, { name: PROFILE, description: JSON.stringify(LENA_DESC), public: true, items: new Map(LENA_ITEMS) });
   lists.set(JONAS, { name: PROFILE, description: JSON.stringify(JONAS_DESC), public: true, items: new Map(JONAS_ITEMS) });
+  lists.set(MAXI, { name: PROFILE, description: JSON.stringify(MAXI_DESC), public: true, items: new Map(MAXI_ITEMS) });
+  let holdRated = null; // Promise: meine Bewertungen zurückhalten („wird berechnet …“)
   let nextId = 8234567;
   let goneExpected = false;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -97,7 +106,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     if (u.pathname.startsWith("/4/")) {
       if (u.pathname === "/4/account/obj_42/lists") {
         if (bearer !== `Bearer ${ACC}`) return json(route, 401, {});
-        const mine = [...lists].filter(([id]) => id !== LENA && id !== JONAS);
+        const mine = [...lists].filter(([id]) => ![LENA, JONAS, MAXI].includes(id));
         return json(route, 200, { page: 1, total_pages: 1, results: mine.map(([id, l]) => ({ id, name: l.name })) });
       }
       if (u.pathname === "/4/list" && method === "POST") {
@@ -141,6 +150,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       return json(route, 200, { page: 1, total_pages: 1, results: myWatch[t].map((id) => result(`${t}:${id}`)) });
     }
     if ((m = p.match(/^\/account\/42\/rated\/(movies|tv)$/))) {
+      if (holdRated) await holdRated;
       const t = m[1] === "movies" ? "movie" : "tv";
       return json(route, 200, { page: 1, total_pages: 1, results: [...myRated[t]].map(([id, r]) => result(`${t}:${id}`, { rating: r })) });
     }
@@ -189,18 +199,29 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
   page.on("dialog", (d) => { dialogs.push(d.message()); d.accept(); });
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   const since = (n, fn) => log.slice(n).filter(fn);
-  async function shoot(name) {
+  // fullPage: ganze Seite (Vergleich: alle Karten im Bild). Das Fenster wird so hoch wie die Seite, damit die feste
+  // Reiterleiste unten bleibt; vorher ans Ende scrollen, damit „lazy“-Bilder laden.
+  async function shoot(name, { fullPage = false } = {}) {
     await page.evaluate(() => { document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()); window.scrollTo(0, 0); });
     // nur sichtbare Bilder abwarten (Kacheln außerhalb laden „lazy“ nie)
     const imgsReady = () => page.waitForFunction(() => [...document.querySelectorAll("img")]
       .filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })
       .every((i) => i.complete));
-    await imgsReady();
-    await page.screenshot({ path: path.join(SHOTS, `${name}-390.png`) });
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.waitForTimeout(150);
-    await imgsReady();
-    await page.screenshot({ path: path.join(SHOTS, `${name}-1280.png`) });
+    const take = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      if (fullPage) {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(100);
+        await page.setViewportSize({ width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(150);
+      }
+      await imgsReady();
+      await page.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`) });
+    };
+    await take(390, 844);
+    await take(1280, 800);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(100);
   }
@@ -263,8 +284,13 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
 
     // ---------- 3. Freund per #freund=-Link ----------
     const t2 = log.length;
+    let releaseRated;
+    holdRated = new Promise((r) => { releaseRated = r; }); // meine Seite bleibt „wird berechnet …“
     await page.goto(`${PAGE_URL}?link=1#freund=${LENA}`); // echte Navigation (nicht nur hashchange)
     await page.waitForSelector("#compare-title");
+    await checkCalculating(page, check);
+    holdRated = null;
+    releaseRated();
     check("Link: Bestätigung „Lena als Freund hinzufügen?“", dialogs.at(-1) === "Lena als Freund hinzufügen?", JSON.stringify(dialogs));
     const savePut = since(t2, (e) => e.method === "PUT" && e.path === "/4/list/50")[0];
     check("Link: PUT der privaten Details-Liste mit {\"friends\":[\"600\"]}", savePut && JSON.stringify(JSON.parse(savePut.body.description).friends) === `["${LENA}"]` && savePut.bearer === `Bearer ${ACC}`, JSON.stringify(savePut?.body));
@@ -273,27 +299,24 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
 
     // ---------- 4. Stunden-Duell ----------
     await page.waitForFunction(() => !document.querySelector("#duel")?.textContent.includes("wird berechnet"), null, { timeout: 10000 });
-    const duelRows = await page.$$eval(".duel-row", (rows) => rows.map((r) => [r.dataset.label,
-      r.querySelector('[data-side="mine"] .duel-num').textContent, r.querySelector('[data-side="theirs"] .duel-num').textContent,
-      r.querySelector(".duel-side.win")?.dataset.side || "tie"]));
     // Ich: 4546 Min. = 75,8 Std., 3 Filme, 2 Serien, (18 × 4) + 12 = 84 Folgen, Rewatch 940 × 3 = 2820 Min. = 47 Std., Watchlist 2.
     // Lena (Beschreibung): 6000 Min. = 100 Std., 12 Filme, 4 Serien, 60 Folgen, 600 Min. = 10 Std., Watchlist 9.
     const expDuel = [["Stunden", "75,8 Std.", "100 Std.", "theirs"], ["Filme", "3", "12", "theirs"], ["Serien", "2", "4", "theirs"],
       ["Folgen", "84", "60", "mine"], ["Rewatch-Stunden", "47 Std.", "10 Std.", "mine"], ["Auf der Watchlist", "2", "9", "theirs"]];
-    check("Duell: Zahlen und Gewinner aus dem Mock", JSON.stringify(duelRows) === JSON.stringify(expDuel), JSON.stringify(duelRows));
     check("Duell: Stand 02.12.2026", (await page.textContent("#duel-at")) === "Stand: 02.12.2026");
 
     // ---------- 5. Geschmacks-Match ----------
     // Gemeinsam mit Sternen auf beiden Seiten (meine nach der Änderung in Check 2):
-    //   Das Lehrerzimmer |8−9| = 1, Im Westen nichts Neues |9−9| = 0, Oppenheimer |7−9| = 2, Dark |8−10| = 2, How to Sell… |7−5| = 2
-    //   → Summe 7, 5 gemeinsam, Ø 1,4 → round(100 · (1 − 1,4 / 9)) = round(84,44) = 84 %
+    //   Das Lehrerzimmer |8−9| = 1, Im Westen nichts Neues |9−9| = 0, Oppenheimer |7−9| = 2, Dark |8−10| = 2, How to Sell… |7−3| = 4
+    //   → Summe 9, 5 gemeinsam, Ø 1,8 → round(100 · (1 − 1,8 / 9)) = 80 %
     const mine = { "movie:1001": 8, "movie:1002": 9, "movie:1003": 7, "tv:2001": 8, "tv:2003": 7 };
     const theirs = Object.fromEntries(LENA_ITEMS.map(([k, c]) => [k, JSON.parse(c).r]));
     const diffs = Object.keys(mine).filter((k) => theirs[k]).map((k) => Math.abs(mine[k] - theirs[k]));
     const expPercent = Math.round(100 * (1 - diffs.reduce((a, b) => a + b, 0) / diffs.length / 9));
-    check("Match-Rechnung im Test ergibt 84 %", expPercent === 84 && diffs.length === 5);
+    check("Match-Rechnung im Test ergibt 80 %", expPercent === 80 && diffs.length === 5);
     check("Match: Prozent wie berechnet", (await page.textContent("#match-percent")) === `${expPercent} %`, await page.textContent("#match-percent"));
     check("Match: 5 gemeinsam gesehen", (await page.textContent("#match-common")) === "5 gemeinsam gesehen");
+    await checkLena(page, check, expDuel);
 
     // ---------- 6. Tipps ----------
     const tips = await page.$$eval("#tips-grid .card-title", (n) => n.map((x) => x.textContent));
@@ -303,7 +326,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.setViewportSize({ width: 360, height: 740 });
     check("360 px: Vergleich ohne horizontales Scrollen", await noHScroll());
     await page.setViewportSize({ width: 390, height: 844 });
-    await shoot("vergleich");
+    await shoot("vergleich", { fullPage: true });
     const tipCard = page.locator("#tips-grid .card", { hasText: "Toni Erdmann" });
     const [wlReq] = await Promise.all([
       page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
@@ -319,12 +342,13 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.fill("#friend-input", String(JONAS));
     await page.click("#friend-add");
     await page.waitForFunction(() => document.querySelector("#compare-title")?.textContent === "Du vs. Jonas");
+    await checkJonas(page, check);
     await page.click("#compare-back");
     await page.waitForFunction(() => document.querySelectorAll("#friend-list .friend-row").length === 2
       && [...document.querySelectorAll("#friend-list .friend-meta")].every((n) => n.textContent.includes("Match")));
     check("Freundesliste gespeichert: [600, 604]", JSON.parse(lists.get(50).description).friends.join() === `${LENA},${JONAS}`, lists.get(50).description);
     const lenaRow = await page.textContent("#friend-list .friend-row");
-    check("Freundesliste: Lena mit Stand und 84 % Match", lenaRow.includes("Lena") && lenaRow.includes("Stand: 02.12.2026") && lenaRow.includes("84 % Match"), lenaRow);
+    check("Freundesliste: Lena mit Stand und 80 % Match", lenaRow.includes("Lena") && lenaRow.includes("Stand: 02.12.2026") && lenaRow.includes("80 % Match"), lenaRow);
     await page.setViewportSize({ width: 360, height: 740 });
     check("360 px: Freunde-Reiter ohne horizontales Scrollen", await noHScroll());
     await page.setViewportSize({ width: 390, height: 844 });
@@ -359,6 +383,12 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Freigabe beenden: Rückfrage und DELETE /4/list/{id}", dialogs.length === nd + 1 && dialogs.at(-1).startsWith("Freigabe beenden?")
       && since(t3, (e) => e.method === "DELETE" && e.path === `/4/list/${profileId}`).length === 1 && !lists.has(profileId));
     check("Freigabe beenden: gemerkte Profil-ID gelöscht", (await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")).shareListId)) === null);
+
+    // ---------- 9. Fremde Eingabe: HTML im Namen, fremde Poster-URL ----------
+    await page.fill("#friend-input", String(MAXI));
+    await page.click("#friend-add");
+    await checkForeign(page, check, MAXI_NAME, noHScroll);
+    check("Fremde Eingabe: kein Dialog aus dem Namen", !dialogs.some((d) => d.includes("1")), JSON.stringify(dialogs));
 
     check("Freunde: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

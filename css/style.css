@@ -432,68 +432,7 @@ button, input, select { font: inherit; color: inherit; }
 .friend-gone .friend-meta { color: var(--danger); }
 .friend-gone .btn { flex: none; }
 
-/* Freunde: Vergleich */
-.compare { display: grid; gap: 22px; }
-.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.compare-back { padding-left: 0; }
-.compare-title {
-  flex: 1 1 100%;
-  order: 2;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 6vw, 2.2rem);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.compare-name { color: var(--accent); }
-.compare-head #compare-refresh { margin-left: auto; }
-.compare-box {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px 18px;
-  min-width: 0;
-}
-.compare-tips { background: transparent; border: 0; padding: 0; }
-.compare-skeleton { height: 220px; border-radius: 16px; }
-.compare-foot { display: flex; }
-@media (min-width: 900px) {
-  .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .compare > :not(.compare-box), .compare-tips { grid-column: 1 / -1; }
-}
-.duel { display: grid; gap: 16px; margin-bottom: 10px; }
-.duel-label { margin: 0 0 6px; font-weight: 700; }
-.duel-side {
-  display: grid;
-  grid-template-columns: minmax(0, 5.5rem) minmax(40px, 1fr) minmax(5.5rem, auto);
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  margin-top: 4px;
-}
-.duel-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.duel-bar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-.duel-fill { display: block; height: 100%; border-radius: inherit; background: var(--muted); opacity: 0.55; }
-.duel-value { display: grid; text-align: right; }
-.duel-num { white-space: nowrap; }
-.duel-days { font-size: 0.78rem; }
-.duel-side.win { color: var(--text); font-weight: 700; }
-.duel-side.win .duel-fill { background: var(--accent); opacity: 1; }
-.duel-side.win .duel-num { color: var(--accent); }
-.match-percent {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(2.6rem, 12vw, 4rem);
-  line-height: 1;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-.match-none { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.3rem; }
-.match-group { margin-top: 18px; }
-.match-head { margin: 0 0 8px; font-size: 1rem; }
+/* Freunde: Vergleich (Rückblick-Look, v11) steht in css/compare.css. Trefferliste der Import-Auswahl (importRow.js): */
 .match-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .match-row {
   display: flex;
@@ -514,9 +453,6 @@ button, input, select { font: inherit; color: inherit; }
 .match-text { display: grid; gap: 2px; min-width: 0; }
 .match-title { font-weight: 600; overflow-wrap: anywhere; }
 .match-stars { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
-@media (max-width: 400px) {
-  .duel-side { grid-template-columns: minmax(0, 4.2rem) minmax(30px, 1fr) minmax(5rem, auto); gap: 8px; font-size: 0.92rem; }
-}
 
 /* Ladezustände */
 .skeleton { background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
@@ -743,7 +679,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* Lange Anzeigenamen von Freunden umbrechen */
-.compare-box .section-title, #tips-empty { overflow-wrap: anywhere; }
+#tips-empty { overflow-wrap: anywhere; }
 
 /* Seh-Verlauf importieren */
 .list-head-side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; min-width: 0; margin-left: auto; }
