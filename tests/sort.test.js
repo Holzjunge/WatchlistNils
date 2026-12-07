@@ -44,6 +44,8 @@ test("sortItems: az with German collation (umlauts, case-insensitive), empty tit
   assert.equal(keys(sortItems(items, "az")), "cbdfae");
   const same = [{ key: "x", title: "Dune" }, { key: "y", title: "dune" }, { key: "z", title: "Düne" }];
   assert.equal(keys(sortItems(same, "az")), "xyz"); // gleich bis auf Groß/klein → stabil
+  const nums = [{ key: "t", title: "Saw 10" }, { key: "s", title: "Saw 2" }];
+  assert.equal(keys(sortItems(nums, "az")), "st"); // Zahlen nach Wert
 });
 
 test("sortItems: does not mutate the input", () => {

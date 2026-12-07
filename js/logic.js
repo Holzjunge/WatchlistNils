@@ -153,7 +153,7 @@ export function sortItems(items, key, ctx = {}) {
   if (!s) return list;
   const rows = list.map((it, i) => ({ it, i, v: s.value(it, ctx) }));
   const cmp = key === "az"
-    ? (a, b) => a.localeCompare(b, "de", { sensitivity: "base" })
+    ? (a, b) => a.localeCompare(b, "de", { sensitivity: "base", numeric: true })
     : (a, b) => (a - b) * s.dir;
   rows.sort((a, b) => {
     if (a.v == null || b.v == null) return (a.v == null) - (b.v == null) || a.i - b.i;
