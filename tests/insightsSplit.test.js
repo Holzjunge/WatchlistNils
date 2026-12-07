@@ -1,8 +1,9 @@
 // v10: Filme und Serien im Rückblick getrennt (js/insights.js summarize): Genre-Poster je Art, genreKnown,
-// minutesByType, Jahrzehnte und Länder je Art, Lieblingsfilm (favoriteMovie).
+// minutesByType, Jahrzehnte und Länder je Art, Lieblingsfilm (favoriteMovie); facts() für Ticket und Teilen-Bild.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { summarize } from "../js/insights.js";
+import { facts } from "../js/views/recapScenes.js";
 
 const E = (o) => ({ count: 1, seasons: null, from: null, to: null, poster: null, ...o });
 const PO = (n) => `https://image.tmdb.org/t/p/w342/p${n}.jpg`;
@@ -93,4 +94,23 @@ test("favoriteMovie: ohne Bewertung oder nur Serien → null", () => {
   assert.equal(summarize({ entries: none, minutesByKey: MINUTES, year: null }).favoriteMovie, null);
   assert.equal(summarize({ entries: ENTRIES.filter((e) => e.mediaType === "tv"), minutesByKey: MINUTES, year: null }).favoriteMovie, null);
   assert.equal(summarize({ entries: [E({ key: "movie:9", mediaType: "movie", title: "Null", userRating: 0 })], year: null }).favoriteMovie, null);
+});
+
+// ---------- facts(): Ticket, Live-Region, Teilen-Bild ----------
+
+test("facts: Genre je Art ab 2 Titeln, Lieblingsfilm, sonst Gesamt-Genre", () => {
+  const f = facts(run(null));
+  assert.equal(f.genreMovie, "Action");
+  assert.equal(f.genreTv, "Drama");
+  assert.equal(f.genre, "Drama"); // Gesamt (Live-Region, Rückfall)
+  assert.equal(f.movie, "Inception");
+  assert.equal(f.show, "Severance");
+  // 2025: je Art nur 1 Titel mit Genre → keine Genre-Zeilen je Art
+  const y = facts(run(2025));
+  assert.equal(y.genreMovie, null);
+  assert.equal(y.genreTv, null);
+  assert.ok(y.genre);
+  // ältere Daten ohne die neuen Felder: alles null statt Fehler
+  const old = facts({ minutes: 60, movies: 1, shows: 0, episodes: 0, genres: { all: { hours: [] } }, topShows: [], actors: [] });
+  assert.deepEqual([old.genreMovie, old.genreTv, old.movie, old.genre], [null, null, null, null]);
 });

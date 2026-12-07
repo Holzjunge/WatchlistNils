@@ -65,7 +65,8 @@ function syncDots(track, dots) {
   [...dots.children].forEach((d, k) => d.setAttribute("aria-current", String(k === i)));
 }
 
-const ORDER = ["amber", "plum", "petrol", "violet", "rust", "green", "night", "wine"];
+// Gel = data-card je Karte, in der Reihenfolge von SCENES (genre und genreMovie teilen sich plum, nie beide zugleich)
+const ORDER = ["amber", "plum", "violet", "gold", "petrol", "olive", "rust", "green", "night", "wine"];
 
 /** Ersetzt, ergänzt oder entfernt eine Karte (data-card = name) in der vorhandenen Leiste, ohne die Leiste neu zu bauen. */
 export function updateCard(section, name, next) {

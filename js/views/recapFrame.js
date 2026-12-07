@@ -20,6 +20,23 @@ export function name(text) { return p("recap-name", text); }
 export function sub(text) { return p("recap-sub", text); }
 
 /**
+ * „4 Filme · 2 Serien“ (leere Teile fallen weg, z. B. nur „3 Serien“); sep: Trenner (Ansage: „ und “).
+ * Ohne Aufteilung (movies und shows fehlen, ältere Daten): fallback, z. B. „6 Titel“; sonst "".
+ */
+export function typeCounts(movies, shows, { sep = " · ", fallback = "" } = {}) {
+  if (movies == null && shows == null) return fallback;
+  return [movies > 0 ? plural(movies, "Film", "Filme") : null, shows > 0 ? plural(shows, "Serie", "Serien") : null].filter(Boolean).join(sep);
+}
+
+/**
+ * Legende als Liste: [{cls, text}] → <ul class="type-legend"> mit Farbfeld je Eintrag (Farbe über die Klasse,
+ * type-movie / type-tv, recap.css). Text, damit Screenreader die Werte lesen.
+ */
+export function legend(items, cls = "") {
+  return el("ul", { class: `type-legend ${cls}`.trim() }, ...items.map((x) => el("li", { class: x.cls, text: x.text })));
+}
+
+/**
  * Duoton-Bild. Bricht das Laden ab, wird es entfernt und onFail() gerufen (Karte fällt auf die Gel-Fläche zurück).
  * Festes Seitenverhältnis über CSS, damit nichts springt.
  */

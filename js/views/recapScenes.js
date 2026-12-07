@@ -7,9 +7,11 @@
 // dem Bild, sondern auf dem einfarbigen Boden (.scene-body). Bilder nur von image.tmdb.org; ohne Bild Gel-Fläche mit Korn.
 import { el } from "../ui.js";
 import { num, fmtTime } from "./insightsCharts.js";
-import { tmdbImage, plural, p, figure, label, name, sub, duo, frame } from "./recapFrame.js";
-// Genre, Jahrzehnt und Land (v9) stehen in recapScenesMore.js (Bausteine aus recapFrame.js, kein Zyklus).
-import { genre, decade, country, sayGenre, sayDecade, sayCountry } from "./recapScenesMore.js";
+import { tmdbImage, plural, p, figure, label, name, sub, duo, frame, legend } from "./recapFrame.js";
+// Genre (je Art), Jahrzehnt und Land stehen in recapScenesMore.js (Bausteine aus recapFrame.js, kein Zyklus).
+import {
+  genre, genreMovie, genreTv, decade, country, topGenreOf, sayGenre, sayGenreMovie, sayGenreTv, sayDecade, sayCountry,
+} from "./recapScenesMore.js";
 
 export { tmdbImage, plural, duo };
 
@@ -58,13 +60,33 @@ export function watched(minutes) {
   return { n, value: num(n), unit: small ? (n === 1 ? "Minute" : "Minuten") : (n === 1 ? "Stunde" : "Stunden") };
 }
 
-/** Eckdaten der Zusammenfassung (Eintrittskarte, Live-Region, Teilen-Bild in C3). Fehlendes ist null. */
+/**
+ * Eckdaten der Zusammenfassung (Eintrittskarte, Live-Region, Teilen-Bild). Fehlendes ist null.
+ * genre: Gesamt (Live-Region, Rückfall); genreMovie/genreTv: je Art erst ab 2 Titeln mit Genre (wie die Szenen).
+ */
 export function facts(s) {
   const g = s.genres.all.hours[0];
   return { time: watched(s.minutes), movies: plural(s.movies, "Film", "Filme"), shows: plural(s.shows, "Serie", "Serien"),
     episodes: plural(s.episodes, "Folge", "Folgen"), genre: g?.value > 0 ? g.name : null,
-    show: s.topShows[0]?.title ?? null, actor: s.actors[0]?.name ?? null };
+    genreMovie: topGenreOf(s, "movie")?.name ?? null, genreTv: topGenreOf(s, "tv")?.name ?? null,
+    movie: s.favoriteMovie?.title ?? null, show: s.topShows[0]?.title ?? null, actor: s.actors[0]?.name ?? null };
 }
+
+/**
+ * Geteilter Balken unter „Stunden geschaut“: Filme (Tinte) und Serien (gedämpft) mit Legende „16 Std. Filme · 37 Std.
+ * Serien“. Ohne Aufteilung oder wenn eine Art 0 Minuten hat: null.
+ */
+function hoursSplit(s) {
+  const m = s.minutesByType?.movie || 0;
+  const t = s.minutesByType?.tv || 0;
+  if (!(m > 0 && t > 0)) return null;
+  return el("div", { class: "hours-split" },
+    el("div", { class: "split-bar", "aria-hidden": "true" },
+      el("span", { class: "type-movie", style: `--w:${(m / (m + t)).toFixed(4)}` }),
+      el("span", { class: "type-tv", style: `--w:${(t / (m + t)).toFixed(4)}` })),
+    legend([{ cls: "type-movie", text: `${fmtTime(m)} Filme` }, { cls: "type-tv", text: `${fmtTime(t)} Serien` }]));
+}
+const sayHoursSplit = (s) => (hoursSplit(s) ? `, davon ${fmtTime(s.minutesByType.movie)} Filme und ${fmtTime(s.minutesByType.tv)} Serien` : "");
 
 export function hours({ s, year, busy }, { size = "card" } = {}) {
   const { n, value, unit } = watched(s.minutes);
@@ -77,6 +99,7 @@ export function hours({ s, year, busy }, { size = "card" } = {}) {
       fig,
       name(`${unit} geschaut`),
       s.minutes >= 1440 ? sub(`≈ ${days} ${days === "1" ? "Tag" : "Tage"} am Stück`) : null,
+      hoursSplit(s),
       el("ul", { class: "recap-facts" },
         el("li", { text: plural(s.movies, "Film", "Filme") }),
         el("li", { text: plural(s.shows, "Serie", "Serien") }),
@@ -97,6 +120,28 @@ export function show({ s }, { size = "card", onOpen } = {}) {
   });
 }
 
+/** Bewertung lesbar: 9 → „9“, 8.5 → „8,5“. */
+const stars = (r) => Number(r).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+
+/** Lieblingsfilm: Film mit der höchsten eigenen Bewertung (summarize().favoriteMovie), großes Duoton-Poster. */
+export function movie({ s }, { size = "card", onOpen } = {}) {
+  const m = s.favoriteMovie;
+  if (!m) return null;
+  const info = [m.year, m.count > 1 ? `${num(m.count)}× gesehen` : null].filter(Boolean).join(" · ");
+  return frame("movie", "gold", size, {
+    media: posterUrl(m.poster, size),
+    button: posterButton(m, "movie", onOpen),
+    body: [label("Lieblingsfilm"), name(m.title),
+      el("p", { class: "movie-meta" },
+        el("span", { class: "movie-stars", text: `★ ${stars(m.rating)}/10` }),
+        info ? el("span", { class: "movie-info", text: info }) : null)],
+  });
+}
+const sayMovie = ({ s }) => {
+  const m = s.favoriteMovie;
+  return `Lieblingsfilm: ${m.title}, deine Bewertung ${stars(m.rating)} von 10${m.year ? `, ${m.year}` : ""}${m.count > 1 ? `, ${num(m.count)}-mal gesehen` : ""}`;
+};
+
 export function month({ s, year }, { size = "card" } = {}) {
   if (!s.topMonth) return null;
   const max = Math.max(...s.monthly.map((m) => m.minutes));
@@ -105,7 +150,7 @@ export function month({ s, year }, { size = "card" } = {}) {
       class: m.key === s.topMonth.key ? "on" : null,
       style: `--h:${max > 0 ? Math.max(0.04, m.minutes / max).toFixed(3) : 0.04}`,
     }))) : null;
-  return frame("month", "violet", size, {
+  return frame("month", "olive", size, {
     body: [label("Stärkster Monat"), strip, figure(s.topMonth.label, "recap-figure-word"), sub(`${fmtTime(s.topMonth.minutes)} in einem Monat`)],
   });
 }
@@ -132,10 +177,23 @@ export function rewatch({ s }, { size = "card", onOpen } = {}) {
   });
 }
 
+/**
+ * Favoriten der Eintrittskarte (und des Teilen-Bilds): Genre Filme, Genre Serien, Lieblingsfilm, Serie, Schauspieler,
+ * jeweils nur wenn vorhanden. Ohne Genre je Art (zu wenige Titel) das Gesamt-Genre, wie die Szenen.
+ * long: ausführliche Beschriftung (Teilen-Bild). → [[Beschriftung, Wert], …]
+ */
+export function favRows(f, long = false) {
+  const genres = f.genreMovie || f.genreTv
+    ? [[long ? "Lieblingsgenre Filme" : "Genre Filme", f.genreMovie], [long ? "Lieblingsgenre Serien" : "Genre Serien", f.genreTv]]
+    : [[long ? "Lieblingsgenre" : "Genre", f.genre]];
+  return [...genres, ["Lieblingsfilm", f.movie], [long ? "Top-Serie" : "Serie", f.show], [long ? "Lieblingsschauspieler" : "Schauspieler", f.actor]]
+    .filter(([, v]) => v);
+}
+
 /** Zusammenfassung als Eintrittskarte. onShare: Button „Als Bild teilen“ (Task C3). */
 export function ticket({ s, year }, { size = "card", onShare } = {}) {
   if (!(s.minutes > 0)) return null;
-  const row = (k, v) => (v ? el("div", { class: "ticket-row" }, el("dt", { text: k }), el("dd", { text: v })) : null);
+  const row = (k, v, cls = "") => (v ? el("div", { class: `ticket-row ${cls}`.trim() }, el("dt", { text: k }), el("dd", { text: v })) : null);
   const f = facts(s);
   const poster = topPosters(s, 1).map((u) => posterUrl(u, size))[0];
   return el(size === "story" ? "section" : "div", { class: `scene scene-${size} scene-ticket`, "data-scene": "ticket" },
@@ -147,14 +205,15 @@ export function ticket({ s, year }, { size = "card", onShare } = {}) {
         el("p", { class: "ticket-hours" }, el("span", { class: "ticket-num", text: f.time.value }), ` ${f.time.unit}`)),
       el("dl", { class: "ticket-list" },
         row("Filme", num(s.movies)), row("Serien", num(s.shows)), row("Folgen", num(s.episodes)),
-        row("Genre", f.genre), row("Serie", f.show), row("Schauspieler", f.actor))),
+        ...favRows(f).map(([k, v]) => row(k, v, "ticket-fav")))),
     onShare ? el("button", { type: "button", class: "btn btn-primary ticket-share", text: "Als Bild teilen", onclick: onShare }) : null);
 }
 
 /** Szenen der Kartenreihe bzw. Story in fester Reihenfolge (ohne Intro und Ticket). Name → Renderer. */
-export const SCENES = { hours, genre, show, month, actor, decade, country, rewatch };
+// genre ist nur der Rückfall, wenn weder Filme noch Serien eine eigene Genre-Szene haben (sonst null).
+export const SCENES = { hours, genre, genreMovie, genreTv, movie, show, month, actor, decade, country, rewatch };
 /** Reihenfolge der Story: Vorspann, Szenen, Eintrittskarte. */
-export const STORY_ORDER = ["intro", "hours", "genre", "show", "month", "actor", "decade", "country", "rewatch", "ticket"];
+export const STORY_ORDER = ["intro", "hours", "genre", "genreMovie", "genreTv", "movie", "show", "month", "actor", "decade", "country", "rewatch", "ticket"];
 export const ALL_SCENES = { intro, ...SCENES, ticket };
 
 /**
@@ -163,8 +222,11 @@ export const ALL_SCENES = { intro, ...SCENES, ticket };
  */
 export const SAY = {
   intro: ({ year }) => introTitle(year),
-  hours: ({ s }) => { const t = watched(s.minutes); return `${t.value} ${t.unit} geschaut`; },
+  hours: ({ s }) => { const t = watched(s.minutes); return `${t.value} ${t.unit} geschaut${sayHoursSplit(s)}`; },
   genre: sayGenre,
+  genreMovie: sayGenreMovie,
+  genreTv: sayGenreTv,
+  movie: sayMovie,
   show: ({ s }) => `Meistgeschaute Serie: ${s.topShows[0].title}, ${fmtTime(s.topShows[0].minutes)}`,
   month: ({ s }) => `Stärkster Monat: ${s.topMonth.label}, ${fmtTime(s.topMonth.minutes)}`,
   actor: ({ s }) => `Lieblingsschauspieler: ${s.actors[0].name}, ${inTitles(s.actors[0].titles)}`,

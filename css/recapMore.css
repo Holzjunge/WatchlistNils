@@ -1,0 +1,158 @@
+/* Jahresrückblick, Teil 2 (js/views/recapScenesMore.js und die Aufteilung Filme/Serien aus v10): Lieblingsgenre,
+   Lieblingsjahrzehnt, Top-Land, geteilter Stunden-Balken, Lieblingsfilm. Geladen nach recap.css (Gels, .scene, .duo)
+   und vor story.css (Story-Größen). Keine color-mix-Farben. */
+
+/* ---------- Lieblingsgenre: Poster-Wand des Top-Genres, Name + Anteil, 100-%-Streifen (recapScenesMore.js) ---------- */
+.mosaic-tile { aspect-ratio: 2 / 3; border-radius: 6px; box-shadow: 0 14px 26px -14px rgba(0, 0, 0, 0.9); }
+.genre-wall {
+  position: absolute;
+  inset: -16% -16% auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+  rotate: -6deg;
+}
+.genre-wall[data-n="1"] { grid-template-columns: minmax(0, 46%); justify-content: center; }
+.genre-wall[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 40%)); justify-content: center; }
+.genre-wall .mosaic-tile:nth-child(3n + 2) { translate: 0 -30%; } /* mittlere Spalte versetzt: Plakatwand statt Tabelle */
+.genre-wall[data-n="2"] .mosaic-tile:nth-child(2) { translate: 0 -14%; }
+.genre-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
+.scene-genre.no-media .genre-head { margin-top: auto; }
+.genre-head .recap-name { font-size: clamp(2.2rem, 11vw, 2.8rem); line-height: 1; letter-spacing: -0.04em; hyphens: auto; }
+.genre-pct {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.genre-shares { display: grid; gap: 10px; margin-top: 8px; }
+/* Creme, abgestuft: Creme mit 62/42/26/14 % Deckkraft auf dem Plum-Boden #3d1834, als Hex vorberechnet */
+.share-0 { --c: #f1ebdf; }
+.share-1 { --c: #ad9b9e; }
+.share-2 { --c: #89717c; }
+.share-3 { --c: #6c4f60; }
+.share-4 { --c: #56364c; }
+/* dieselben Stufen auf dem Violet-Boden #291f4d (Lieblingsgenre bei Serien) */
+.gel-violet .share-1 { --c: #a59ea8; }
+.gel-violet .share-2 { --c: #7d758a; }
+.gel-violet .share-3 { --c: #5d5473; }
+.gel-violet .share-4 { --c: #453c61; }
+.share-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.share-bar span { flex: var(--w) 1 0%; min-width: 3px; background: var(--c); }
+.share-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.88rem; color: var(--ink-soft); }
+.share-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.share-legend li::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
+.share-pct { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- Lieblingsjahrzehnt: Filmstreifen, lückenloser Zeitstrahl, ältester Titel ---------- */
+.decade-film {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: auto -10% 0;
+  padding: 16px 0;
+  background: #0b140d;
+  rotate: -3deg;
+  box-shadow: 0 20px 34px -20px #000;
+}
+.decade-film::before, .decade-film::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: linear-gradient(90deg, rgba(241, 235, 223, 0.5) 0 8px, transparent 8px) 0 0 / 15px 100% repeat-x;
+}
+.decade-film::before { top: 5px; }
+.decade-film::after { bottom: 5px; }
+.decade-film .mosaic-tile { flex: none; width: 15%; border-radius: 2px; box-shadow: none; }
+.scene.scene-decade.has-media .scene-body { padding-top: 18px !important; background: none; }
+.decade-line { margin-top: 12px; }
+.decade-cols { display: flex; align-items: flex-end; gap: 4px; height: 40px; border-bottom: 1px solid rgba(241, 235, 223, 0.35); }
+/* Säule gestapelt: Filme unten (creme), Serien oben (gedämpft); nur das Top-Jahrzehnt in voller Stärke */
+.decade-cols span { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; height: calc(var(--h) * 100%); border-radius: 3px 3px 0 0; overflow: hidden; opacity: 0.45; }
+.decade-cols span.on { opacity: 1; }
+.decade-cols i { flex: var(--f) 1 0%; min-height: 3px; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--o); border-radius: 2px; }
+.decade-axis { display: flex; gap: 4px; margin-top: 5px; font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.decade-axis span { flex: 1; min-width: 0; text-align: center; }
+.decade-axis span.on { color: var(--ink); }
+.scene-decade .decade-line + .recap-sub { margin-top: 6px; }
+.decade-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-width: 0; }
+.scene-decade.no-media .decade-head { margin-top: auto; }
+.decade-head .recap-figure { margin-top: 0 !important; }
+.decade-count { font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.decade-line .decade-legend { margin-top: 8px; }
+.recap-card .decade-cols { height: 32px; }
+.recap-card .decade-film { padding: 12px 0; }
+
+/* ---------- Top-Land: Reisepass-Seite (Guilloche) mit bis zu 3 Stempeln (Text, keine Bilder) ---------- */
+.scene-country.no-media::after {
+  background:
+    repeating-radial-gradient(circle at 12% 118%, transparent 0 7px, rgba(241, 235, 223, 0.08) 7px 8px),
+    repeating-radial-gradient(circle at 88% 118%, transparent 0 7px, rgba(241, 235, 223, 0.08) 7px 8px);
+  -webkit-mask: linear-gradient(#000 35%, transparent 80%);
+  mask: linear-gradient(#000 35%, transparent 80%);
+}
+.scene.scene-country .scene-body { flex: none; }
+.stamps { position: relative; z-index: 1; flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; container-type: size; }
+.stamp {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  padding: 4cqw;
+  text-align: center;
+  color: var(--text);
+  border: 3px solid currentColor;
+  outline: 1.5px solid currentColor;
+  outline-offset: -8px;
+  rotate: var(--r, 0deg);
+}
+.stamp-1 { --r: -8deg; left: 3%; top: 8%; width: 55cqw; padding: 5cqw 4cqw; border-radius: 16px; color: var(--accent); }
+.stamp-2 { --r: 5deg; right: 6%; top: 3%; width: 36cqw; aspect-ratio: 1; border-radius: 50%; }
+.stamp-3 { --r: -3deg; right: 3%; bottom: 0; width: 38cqw; border-radius: 10px; outline-style: dashed; }
+.stamps[data-n="1"] .stamp-1 { left: 50%; top: 50%; translate: -50% -50%; width: 66cqw; }
+.stamps[data-n="2"] .stamp-1 { top: 30%; }
+.stamp-flag { font-size: 12cqw; line-height: 1; }
+.stamp:not(.stamp-1) .stamp-flag { font-size: 9cqw; }
+.stamp-code, .stamp-name { font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; letter-spacing: -0.02em; line-height: 1.02; }
+.stamp-code { font-size: 9cqw; letter-spacing: 0.02em; }
+.stamp-name { font-size: 6.2cqw; overflow-wrap: anywhere; hyphens: auto; }
+.stamp:not(.stamp-1) .stamp-name { font-size: 4.6cqw; }
+.stamp-hours, .stamp-meta { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stamp-hours { font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; font-size: 7cqw; letter-spacing: -0.02em; }
+.stamp-meta { font-size: max(0.75rem, 4cqw); }
+.stamp:not(.stamp-1) .stamp-meta { font-size: max(0.68rem, 3.3cqw); }
+
+
+/* ---------- Filme und Serien (v10): Farben, Legende, geteilter Stunden-Balken ---------- */
+/* Filme in der Tinte der Karte (creme, auf Bernstein dunkel), Serien gedämpft */
+/* Serien „hohl“: schwache Fläche mit Kontur, damit sie sich auch neben blassen Säulen von Filmen unterscheiden */
+.type-movie { --c: var(--text); --o: transparent; }
+.type-tv { --c: rgba(241, 235, 223, 0.18); --o: rgba(241, 235, 223, 0.92); }
+.gel-amber .type-movie { --c: var(--accent-ink); }
+.gel-amber .type-tv { --c: rgba(42, 26, 5, 0.12); --o: var(--accent-ink); }
+.type-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 0.88rem; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.type-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.type-legend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--o); }
+.hours-split { display: grid; gap: 8px; margin-top: 12px; }
+.split-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.split-bar span { flex: var(--w) 1 0%; min-width: 4px; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--o); }
+.split-bar span:first-child { border-radius: 5px 0 0 5px; }
+.split-bar span:last-child { border-radius: 0 5px 5px 0; }
+/* Balken direkt unter „≈ 2,2 Tage am Stück“, der freie Raum bleibt darunter (über den Eckdaten) */
+.scene-hours .recap-sub:has(+ .hours-split) { margin-bottom: 0 !important; }
+.scene-hours .hours-split { margin-top: 16px; margin-bottom: auto; }
+
+/* ---------- Lieblingsfilm (v10): großes Duoton-Poster, Bewertung in Bernstein ---------- */
+.movie-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.movie-stars { font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; font-size: 1.5rem; letter-spacing: -0.02em; color: var(--accent); }
+.movie-info { font-weight: 600; }

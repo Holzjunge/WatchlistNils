@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "316fe8534ea0";
+  const VERSION = "5ef1451733f8";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -21,6 +21,7 @@
     "./manifest.webmanifest",
     "./css/style.css",
     "./css/recap.css",
+    "./css/recapMore.css",
     "./css/story.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",

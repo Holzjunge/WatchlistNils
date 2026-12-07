@@ -50,6 +50,8 @@
 .gel-plum { --gel: #57234b; --floor: #3d1834; --gel-dark: #301329; --gel-light: #dbcfca; }
 .gel-petrol { --gel: #173f49; --floor: #102c33; --gel-dark: #0d2328; --gel-light: #d2d3ca; }
 .gel-violet { --gel: #3a2c6e; --floor: #291f4d; --gel-dark: #20183d; --gel-light: #d7d0cf; }
+.gel-gold { --gel: #6b4813; --floor: #4b320d; --gel-dark: #3b280a; --gel-light: #ded4c2; } /* Lieblingsfilm (v10) */
+.gel-olive { --gel: #464a1c; --floor: #313414; --gel-dark: #27290f; --gel-light: #d9d5c4; } /* Stärkster Monat (v10) */
 .gel-rust { --gel: #6b2f1f; --floor: #4b2116; --gel-dark: #3b1a11; --gel-light: #ded1c4; }
 .gel-green { --gel: #233f2c; --floor: #182c1f; --gel-dark: #132318; --gel-light: #d4d3c6; }
 .gel-night { --gel: #1f3361; --floor: #162444; --gel-dark: #111c35; --gel-light: #d4d1cd; }
@@ -215,8 +217,10 @@
 .ticket-year { font-size: 2.6rem; }
 .ticket-hours { font-weight: 700; }
 .ticket-num { font-size: 1.6rem; }
-.ticket-list { margin: 0; padding: 16px 22px 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
-.ticket-row { min-width: 0; }
+/* Zahlen in drei Spalten, Favoriten (Genre Filme/Serien, Lieblingsfilm, Serie, Schauspieler) in zwei */
+.ticket-list { margin: 0; padding: 16px 22px 20px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 14px; }
+.ticket-row { min-width: 0; grid-column: span 2; }
+.ticket-row.ticket-fav { grid-column: span 3; }
 .ticket-row dt { font-size: 0.8rem; color: rgba(42, 26, 5, 0.72); }
 .ticket-row dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
@@ -231,118 +235,7 @@
 .scene-story .intro-collage { height: 58%; margin: 72px 24px 0; }
 .scene-story .intro-title { font-size: clamp(3.4rem, 18vw, 7rem); }
 
-/* ---------- Lieblingsgenre: Poster-Wand des Top-Genres, Name + Anteil, 100-%-Streifen (recapScenesMore.js) ---------- */
-.mosaic-tile { aspect-ratio: 2 / 3; border-radius: 6px; box-shadow: 0 14px 26px -14px rgba(0, 0, 0, 0.9); }
-.genre-wall {
-  position: absolute;
-  inset: -16% -16% auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  align-items: start;
-  rotate: -6deg;
-}
-.genre-wall[data-n="1"] { grid-template-columns: minmax(0, 46%); justify-content: center; }
-.genre-wall[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 40%)); justify-content: center; }
-.genre-wall .mosaic-tile:nth-child(3n + 2) { translate: 0 -30%; } /* mittlere Spalte versetzt: Plakatwand statt Tabelle */
-.genre-wall[data-n="2"] .mosaic-tile:nth-child(2) { translate: 0 -14%; }
-.genre-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
-.scene-genre.no-media .genre-head { margin-top: auto; }
-.genre-head .recap-name { font-size: clamp(2.2rem, 11vw, 2.8rem); line-height: 1; letter-spacing: -0.04em; hyphens: auto; }
-.genre-pct {
-  font-family: var(--font-display);
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-soft);
-}
-.genre-shares { display: grid; gap: 10px; margin-top: 8px; }
-/* Creme, abgestuft: Creme mit 62/42/26/14 % Deckkraft auf dem Plum-Boden #3d1834, als Hex vorberechnet */
-.share-0 { --c: #f1ebdf; }
-.share-1 { --c: #ad9b9e; }
-.share-2 { --c: #89717c; }
-.share-3 { --c: #6c4f60; }
-.share-4 { --c: #56364c; }
-.share-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
-.share-bar span { flex: var(--w) 1 0%; min-width: 3px; background: var(--c); }
-.share-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.88rem; color: var(--ink-soft); }
-.share-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
-.share-legend li::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
-.share-pct { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* ---------- Lieblingsjahrzehnt: Filmstreifen, lückenloser Zeitstrahl, ältester Titel ---------- */
-.decade-film {
-  position: relative;
-  flex: none;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin: auto -10% 0;
-  padding: 16px 0;
-  background: #0b140d;
-  rotate: -3deg;
-  box-shadow: 0 20px 34px -20px #000;
-}
-.decade-film::before, .decade-film::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: linear-gradient(90deg, rgba(241, 235, 223, 0.5) 0 8px, transparent 8px) 0 0 / 15px 100% repeat-x;
-}
-.decade-film::before { top: 5px; }
-.decade-film::after { bottom: 5px; }
-.decade-film .mosaic-tile { flex: none; width: 18%; border-radius: 2px; box-shadow: none; }
-.scene.scene-decade.has-media .scene-body { padding-top: 18px !important; background: none; }
-.decade-line { margin-top: 12px; }
-.decade-cols { display: flex; align-items: flex-end; gap: 4px; height: 40px; border-bottom: 1px solid rgba(241, 235, 223, 0.35); }
-.decade-cols span { flex: 1; height: calc(var(--h) * 100%); border-radius: 3px 3px 0 0; background: rgba(241, 235, 223, 0.3); }
-.decade-cols span.on { background: var(--text); }
-.decade-axis { display: flex; gap: 4px; margin-top: 5px; font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.decade-axis span { flex: 1; min-width: 0; text-align: center; }
-.decade-axis span.on { color: var(--ink); }
-.scene-decade .decade-line + .recap-sub { margin-top: 6px; }
-
-/* ---------- Top-Land: Reisepass-Seite (Guilloche) mit bis zu 3 Stempeln (Text, keine Bilder) ---------- */
-.scene-country.no-media::after {
-  background:
-    repeating-radial-gradient(circle at 12% 118%, transparent 0 7px, rgba(241, 235, 223, 0.08) 7px 8px),
-    repeating-radial-gradient(circle at 88% 118%, transparent 0 7px, rgba(241, 235, 223, 0.08) 7px 8px);
-  -webkit-mask: linear-gradient(#000 35%, transparent 80%);
-  mask: linear-gradient(#000 35%, transparent 80%);
-}
-.scene.scene-country .scene-body { flex: none; }
-.stamps { position: relative; z-index: 1; flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; container-type: size; }
-.stamp {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1cqw;
-  padding: 4cqw;
-  text-align: center;
-  color: var(--text);
-  border: 3px solid currentColor;
-  outline: 1.5px solid currentColor;
-  outline-offset: -8px;
-  rotate: var(--r, 0deg);
-}
-.stamp-1 { --r: -8deg; left: 5%; top: 16%; width: 58cqw; padding: 5cqw 4cqw; border-radius: 16px; color: var(--accent); }
-.stamp-2 { --r: 5deg; right: 6%; top: 3%; width: 36cqw; aspect-ratio: 1; border-radius: 50%; }
-.stamp-3 { --r: -3deg; right: 10%; bottom: 4%; width: 38cqw; border-radius: 10px; outline-style: dashed; }
-.stamps[data-n="1"] .stamp-1 { left: 50%; top: 50%; translate: -50% -50%; width: 66cqw; }
-.stamps[data-n="2"] .stamp-1 { top: 30%; }
-.stamp-flag { font-size: 12cqw; line-height: 1; }
-.stamp:not(.stamp-1) .stamp-flag { font-size: 9cqw; }
-.stamp-code, .stamp-name { font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; letter-spacing: -0.02em; line-height: 1.02; }
-.stamp-code { font-size: 9cqw; letter-spacing: 0.02em; }
-.stamp-name { font-size: 6.2cqw; overflow-wrap: anywhere; hyphens: auto; }
-.stamp:not(.stamp-1) .stamp-name { font-size: 4.6cqw; }
-.stamp-meta { font-size: max(0.75rem, 4cqw); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Genre, Jahrzehnt, Land und die Aufteilung Filme/Serien: css/recapMore.css */
 
 @media (min-width: 900px) {
   .recap-track { margin: 0; padding: 0; grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; gap: 14px; }

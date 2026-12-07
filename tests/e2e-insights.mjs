@@ -3,7 +3,7 @@
 // Start-Kachel und Duoton-Karten, Genre-Umschalter, Top-Liste → Detail, Liste der Titel ohne Datum (Datum nachtragen), 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
-import { recapHelpers, tmdbOnly, playChecks } from "./e2e-insightsRecap.mjs";
+import { recapHelpers, tmdbOnly, playChecks, typeChecks } from "./e2e-insightsRecap.mjs";
 
 const READ = "READ_IN";
 const ACC = "acc_in";
@@ -24,14 +24,14 @@ const P = {
 // key → Titel, Erscheinungsjahr, Laufzeit (Film) bzw. Folgen je Staffel und Folgenlänge (Serie), Genres, Länder,
 // Kommentar der Details-Liste (s = bis Staffel, n = Anzahl, a/b = Datum), Besetzung, Regie, Serien-Schöpfer.
 const T = {
-  "movie:1": { title: "Oppenheimer", year: 2023, runtime: 180, genres: [G.drama, G.hist], countries: ["US", "GB"], c: { a: "2026-03-14", n: 2 }, cast: [], dir: [] },
-  "movie:2": { title: "Das Lehrerzimmer", year: 2023, runtime: 98, genres: [G.drama], countries: ["DE"], c: { a: "2026-02-02" }, cast: [P.louis, P.lisa], dir: [] },
-  "movie:3": { title: "Im Westen nichts Neues", year: 2022, runtime: 148, genres: [G.krieg, G.drama], countries: ["DE", "US"], c: { a: "2025-11-10" }, cast: [P.volker], dir: [] },
-  "movie:4": { title: "Anatomie eines Falls", year: 2023, runtime: 151, genres: [G.krimi, G.drama], countries: ["FR"], c: { a: "2026-07-20" }, cast: [P.sandra], dir: [] },
-  "movie:5": { title: "Toni Erdmann", year: 2016, runtime: 162, genres: [G.kom, G.drama], countries: ["DE", "AT"], c: { a: "2025-05-05" }, cast: [P.sandra], dir: [] },
-  "movie:6": { title: "Der Schuh des Manitu", year: 2001, runtime: 87, genres: [G.kom, G.western], countries: ["DE"], c: { a: "2026-10-03", n: 3 }, cast: [P.bully], dir: [P.bully] },
-  "movie:7": { title: "Lola rennt", year: 1998, runtime: 81, genres: [G.thr], countries: ["DE"], c: { a: "2026-02-14" }, cast: [], dir: [P.tykwer] },
-  "movie:8": { title: "Das Boot", year: 1981, runtime: 149, genres: [G.krieg, G.drama], countries: ["DE"], c: null, cast: [], dir: [] },
+  "movie:1": { title: "Oppenheimer", year: 2023, runtime: 180, r: 9, genres: [G.drama, G.hist], countries: ["US", "GB"], c: { a: "2026-03-14", n: 2 }, cast: [], dir: [] },
+  "movie:2": { title: "Das Lehrerzimmer", year: 2023, runtime: 98, r: 8, genres: [G.drama], countries: ["DE"], c: { a: "2026-02-02" }, cast: [P.louis, P.lisa], dir: [] },
+  "movie:3": { title: "Im Westen nichts Neues", year: 2022, runtime: 148, r: 8.5, genres: [G.krieg, G.drama], countries: ["DE", "US"], c: { a: "2025-11-10" }, cast: [P.volker], dir: [] },
+  "movie:4": { title: "Anatomie eines Falls", year: 2023, runtime: 151, r: 9, genres: [G.krimi, G.drama], countries: ["FR"], c: { a: "2026-07-20" }, cast: [P.sandra], dir: [] },
+  "movie:5": { title: "Toni Erdmann", year: 2016, runtime: 162, r: 7.5, genres: [G.kom, G.drama], countries: ["DE", "AT"], c: { a: "2025-05-05" }, cast: [P.sandra], dir: [] },
+  "movie:6": { title: "Der Schuh des Manitu", year: 2001, runtime: 87, r: 7, genres: [G.kom, G.western], countries: ["DE"], c: { a: "2026-10-03", n: 3 }, cast: [P.bully], dir: [P.bully] },
+  "movie:7": { title: "Lola rennt", year: 1998, runtime: 81, r: 8, genres: [G.thr], countries: ["DE"], c: { a: "2026-02-14" }, cast: [], dir: [P.tykwer] },
+  "movie:8": { title: "Das Boot", year: 1981, runtime: 149, r: 8, genres: [G.krieg, G.drama], countries: ["DE"], c: null, cast: [], dir: [] },
   "movie:9": { title: "Balance", year: 1989, runtime: 7, genres: [G.anim], countries: ["DE"], c: null, cast: [], dir: [] },
   "tv:10": { title: "Dark", year: 2017, seasons: [10, 8, 8], ep: 55, genres: [G.scifi, G.drama, G.myst], countries: ["DE"], c: { s: 3, a: "2025-12-10", b: "2026-02-20" }, cast: [P.louis, P.lisa],
     created_by: [{ id: 906, name: "Baran bo Odar", profile_path: "/baran.jpg" }, { id: 907, name: "Jantje Friese", profile_path: null }] },
@@ -66,6 +66,14 @@ const T = {
  * Genres „Alle Zeiten“ (Minuten auf die Genres eines Titels geteilt):
  *        Stunden/Alle: Drama 180+98+74+75,5+81+74,5+476,7+400+180+133,3 = 1773 → 30 Std., Krimi 75,5+400+133,3 = 608,8 → 10 Std.
  *        Titel/Alle: Drama 10 · Titel/Serien: Drama 4, Krimi 2 · Titel/Filme: Drama 6, Komödie 2, Kriegsfilm 2 (Animation 1)
+ * Filme und Serien (v10), eigene Bewertung r (Mock: rated-Liste, sonst 8):
+ *   2026: Filme 951 Min. → 16 Std., Serien 2199 → 37 Std. · Lieblingsfilm: Oppenheimer und Anatomie je 9,
+ *         Oppenheimer 2× gesehen → Oppenheimer · Genre Filme: Drama (180+98+75,5 = 353,5 von 951 = 37 %),
+ *         Genre Serien: Drama (333+400+133 = 867 von 2199 = 39 %), danach Krimi
+ *         Jahrzehnte: 2010er = Dark, Babylon Berlin, Der Pass (3 Serien, 2199 Min.) vor 2020er (3 Filme, 609 Min.)
+ *         Länder: DE 41 Std. mit 3 Filmen und 3 Serien (Oppenheimer US/GB, Anatomie FR fehlen dort)
+ *   2025: Lieblingsfilm Im Westen nichts Neues (8,5 > Toni Erdmann 7,5) · je Art 2 Titel mit Genre → beide Genre-Szenen
+ *   Alle Zeiten: Oppenheimer (9, 2×) vor Anatomie (9, 1×)
  * Datum nachtragen (Abschnitt 10, Jahr 2026): Balance → 2026-06-01: 6 Filme, 3150 + 7 = 3157 Min. → „53“;
  *        Das Boot → 2026-01-05: 7 Filme, 3157 + 149 = 3306 Min. → „55“, kein Hinweis mehr.
  */
@@ -124,7 +132,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     if (/^\/account\/42\/watchlist\/(movies|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = q.match(/^\/account\/42\/rated\/(movies|tv)$/))) {
       const t = m[1] === "movies" ? "movie" : "tv";
-      return json(route, 200, { page: 1, total_pages: 1, results: Object.keys(T).filter((k) => k.startsWith(t + ":")).map((k) => res(k, { rating: 8 })) });
+      return json(route, 200, { page: 1, total_pages: 1, results: Object.keys(T).filter((k) => k.startsWith(t + ":")).map((k) => res(k, { rating: T[k].r ?? 8 })) });
     }
     if ((m = q.match(/^\/(movie|tv)\/(\d+)\/(credits|aggregate_credits)$/))) {
       creditCalls++;
@@ -234,9 +242,17 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
       && /grayscale\(1\)/.test(d.filter) && d.floor, JSON.stringify(d));
     d = await duo("Lieblingsschauspieler");
     check("2026: Schauspieler-Karte mit Foto im Duoton", d && /has-media/.test(d.cls) && tmdbOnly([d.src]) && d.src.endsWith("/louis.jpg"), JSON.stringify(d));
-    d = await duo("Lieblingsgenre");
-    check("2026: Genre-Karte = Wand aus 6 Drama-Postern (TMDB, nach Stunden), Text auf dem Boden", d && /has-media/.test(d.cls) && d.wall.length === 6 && tmdbOnly(d.wall)
-      && ["/tv10.jpg", "/tv11.jpg", "/tv13.jpg", "/movie1.jpg", "/movie4.jpg", "/movie2.jpg"].every((f, i) => d.wall[i].endsWith(f)) && d.floor, JSON.stringify(d));
+    // v10: Genre je Art (Filme plum, Serien violet), keine Gesamt-Genre-Karte
+    d = await duo("Lieblingsgenre bei Filmen");
+    check("2026: Genre-Karte Filme = Wand aus den 3 Drama-Filmen (nach Stunden), plum, Text auf dem Boden", d && /has-media/.test(d.cls) && /gel-plum/.test(d.cls)
+      && d.wall.length === 3 && tmdbOnly(d.wall) && ["/movie1.jpg", "/movie4.jpg", "/movie2.jpg"].every((f, i) => d.wall[i].endsWith(f)) && d.floor, JSON.stringify(d));
+    d = await duo("Lieblingsgenre bei Serien");
+    check("2026: Genre-Karte Serien = Wand aus den 3 Drama-Serien, violet", d && /has-media/.test(d.cls) && /gel-violet/.test(d.cls) && d.wall.length === 3
+      && ["/tv10.jpg", "/tv11.jpg", "/tv13.jpg"].every((f, i) => d.wall[i].endsWith(f)) && d.floor, JSON.stringify(d));
+    check("2026: Genre je Art mit Anteil (Filme 37 %, Serien 39 %), keine Gesamt-Karte", (await card("Lieblingsgenre bei Filmen", "name")) === "Drama"
+      && (await page.textContent('.recap-card[data-scene="genreMovie"] .genre-pct')) === "37 %" && (await page.textContent('.recap-card[data-scene="genreTv"] .genre-pct')) === "39 %"
+      && !(await page.$('.recap-card[data-scene="genre"]')), await page.textContent('.recap-card[data-scene="genreMovie"] .genre-pct'));
+    await typeChecks(page, check); // v10: Lieblingsfilm, geteilte Stunden, Jahrzehnt und Länder je Art (e2e-insightsRecap.mjs)
     check("2026: 53 Stunden", (await hours()) === "53", await hours());
     check("2026: 5 Filme, 3 Serien, 42 Folgen", (await facts()) === "5 Filme, 3 Serien, 42 Folgen", await facts());
     check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
@@ -261,6 +277,8 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     check("2025: 18 Stunden", (await hours()) === "18", await hours());
     check("2025: 2 Filme, 2 Serien, 20 Folgen", (await facts()) === "2 Filme, 2 Serien, 20 Folgen", await facts());
     check("2025: stärkster Monat Dezember (Dark 431 Min.)", (await card("Stärkster Monat", "figure")) === "Dezember" && (await card("Stärkster Monat", "sub")) === "7 Std. in einem Monat", await card("Stärkster Monat", "sub"));
+    check("2025: Lieblingsfilm Im Westen nichts Neues ★ 8,5/10, beide Genre-Karten (je 2 Titel)", (await card("Lieblingsfilm", "name")) === "Im Westen nichts Neues"
+      && (await page.textContent(".scene-movie .movie-stars")) === "★ 8,5/10" && !!(await page.$('.recap-card[data-scene="genreMovie"]')) && !!(await page.$('.recap-card[data-scene="genreTv"]')));
     tbl = await chartTable();
     check("2025: Dezember 7 Std., August 6 Std.", tbl["Dezember 2025"] === "7 Std." && tbl["August 2025"] === "6 Std.", JSON.stringify(tbl));
     check("2025: Lieblingsschauspielerin Lisa Vicari (2 Titel)", (await card("Lieblingsschauspieler", "name")) === "Lisa Vicari" && (await card("Lieblingsschauspieler", "sub")).startsWith("in 2 deiner Titel"), await card("Lieblingsschauspieler", "name"));

@@ -5,8 +5,11 @@
 // Zeiten: window.__storyTiming = { scene, leader } (nur für Tests) bzw. --story-ms auf dem Dialog.
 import path from "node:path";
 
-// 2026 laut Mock-Rechnung in tests/e2e-insights.mjs: alle zehn Szenen (Rewatch: Oppenheimer 2×, Schuh des Manitu 3×)
-const ORDER_2026 = ["intro", "hours", "genre", "show", "month", "actor", "decade", "country", "rewatch", "ticket"];
+// 2026 laut Mock-Rechnung in tests/e2e-insights.mjs: zwölf Szenen, Genre je Art statt Gesamt-Genre (v10),
+// Lieblingsfilm Oppenheimer (Rewatch: Oppenheimer 2×, Schuh des Manitu 3×)
+const ORDER_2026 = ["intro", "hours", "genreMovie", "genreTv", "movie", "show", "month", "actor", "decade", "country", "rewatch", "ticket"];
+const N = ORDER_2026.length;
+const HOURS_SAY = "53 Stunden geschaut, davon 16 Std. Filme und 37 Std. Serien";
 
 // Zusätzliche Ansichten (Vorfilm, Desktop) nur zur Durchsicht: STORY_REVIEW_DIR=/pfad node tests/e2e.mjs
 const REVIEW = process.env.STORY_REVIEW_DIR;
@@ -35,14 +38,15 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   const stage = () => page.evaluate(() => { const r = document.querySelector(".story-scenes").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
   const tap = async (fx, fy = 0.55) => { const r = await stage(); await page.mouse.click(r.x + r.w * fx, r.y + r.h * fy); };
   const imgsReady = () => page.waitForFunction(() => [...document.querySelectorAll(".story .is-current img")].every((i) => i.complete), null, { timeout: 5000 });
-  const go = async (name) => { for (let i = 0; i < 12 && (await scene()) !== name; i++) await page.keyboard.press("ArrowRight"); };
+  const go = async (name) => { for (let i = 0; i < 16 && (await scene()) !== name; i++) await page.keyboard.press("ArrowRight"); };
+  const home = async () => { for (let i = 0; i < 16 && (await scene()) !== "intro"; i++) await page.keyboard.press("ArrowLeft"); };
 
   // ---------- 1. Öffnen, Aufbau, Live-Region ----------
   await page.setViewportSize({ width: 390, height: 844 });
   await open();
   let s = await state();
   check("Story: „Rückblick ansehen“ öffnet den Dialog „Jahresrückblick“, Fokus im Dialog", s.open && s.label === "Jahresrückblick" && s.focusIn, JSON.stringify(s));
-  check("Story: Szenen in STORY_ORDER, ein Segment je Szene (2026: 10)", s.scenes.join() === ORDER_2026.join() && s.bars === 10, `${s.scenes.join()} / ${s.bars}`);
+  check(`Story: Szenen in STORY_ORDER, ein Segment je Szene (2026: ${N})`, s.scenes.join() === ORDER_2026.join() && s.bars === N, `${s.scenes.join()} / ${s.bars}`);
   check("Story: Body gesperrt (kein Scrollen dahinter)", await page.evaluate(() => getComputedStyle(document.body).overflow === "hidden"));
   check("Story: Pause und Schließen je 44 px mit Beschriftung und Icon", await page.evaluate(() => [".story-pause", ".story-close"].every((q) => {
     const b = document.querySelector(q); const r = b.getBoundingClientRect();
@@ -50,8 +54,8 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   })));
   check("Story: Eintrittskarte hat den Button „Als Bild teilen“ (Details: tests/e2e-storyShare.mjs)", await page.evaluate(() =>
     document.querySelectorAll(".story .ticket-share").length === 1 && document.querySelector(".story .scene-ticket .ticket-share")?.textContent === "Als Bild teilen"));
-  await page.waitForFunction(() => /^Szene 1 von 10/.test(document.querySelector(".story [aria-live]")?.textContent || ""));
-  check("Story: Live-Region „Szene 1 von 10: Dein Jahr 2026“", (await state()).live === "Szene 1 von 10: Dein Jahr 2026", (await state()).live);
+  await page.waitForFunction((n) => (document.querySelector(".story [aria-live]")?.textContent || "").startsWith(`Szene 1 von ${n}`), N);
+  check(`Story: Live-Region „Szene 1 von ${N}: Dein Jahr 2026“`, (await state()).live === `Szene 1 von ${N}: Dein Jahr 2026`, (await state()).live);
   await imgsReady();
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(SHOTS, "story-intro-390.png") });
@@ -60,14 +64,14 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.keyboard.press("ArrowRight");
   s = await state();
   check("Story: → zeigt die Stunden, Zahl zählt hoch (beginnt unter 53)", s.scene === "hours" && Number(s.figure) < 53, JSON.stringify(s));
-  check("Story: Live-Region „Szene 2 von 10: 53 Stunden geschaut“ (aus den Daten)", s.live === "Szene 2 von 10: 53 Stunden geschaut", s.live);
+  check("Story: Live-Region Stunden mit Filmen und Serien (aus den Daten)", s.live === `Szene 2 von ${N}: ${HOURS_SAY}`, s.live);
   await page.waitForTimeout(1400);
   check("Story: Stundenzahl steht nach ca. 1,2 s auf 53", (await state()).figure === "53", (await state()).figure);
   await imgsReady();
   await page.screenshot({ path: path.join(SHOTS, "story-390.png") });
   await tap(0.85);
-  check("Story: Tippen rechts → weiter (Genre)", (await scene()) === "genre", await scene());
-  check("Story: Live-Region Genre mit Platz 2", /^Szene 3 von 10: Lieblingsgenre \S+, \d+ % deiner Stunden; danach \S+, \d+ %$/.test((await state()).live), (await state()).live);
+  check("Story: Tippen rechts → weiter (Genre Filme)", (await scene()) === "genreMovie", await scene());
+  check("Story: Live-Region Genre Filme mit Platz 2", (await state()).live === `Szene 3 von ${N}: Lieblingsgenre bei Filmen: Drama, 37 % deiner Film-Stunden; danach Historie, 19 %`, (await state()).live);
   await tap(0.15);
   check("Story: Tippen links → zurück (Stunden), kein erneutes Hochzählen", (await scene()) === "hours" && (await state()).figure === "53", await scene());
   await page.keyboard.press("ArrowLeft");
@@ -90,9 +94,9 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   // ---------- 4. Auto-Weiter, Halten pausiert ----------
   await page.evaluate(() => document.querySelector("dialog.story").style.setProperty("--story-ms", "400ms"));
   await page.keyboard.press("ArrowRight"); // Füll-Animation der Stunden startet neu, jetzt 400 ms
-  await waitScene("genre");
-  await waitScene("show");
-  check("Story: Auto-Weiter nach Ablauf des Segments (Stunden → Genre → Serie)", true);
+  await waitScene("genreMovie");
+  await waitScene("genreTv");
+  check("Story: Auto-Weiter nach Ablauf des Segments (Stunden → Genre Filme → Genre Serien)", true);
   await page.evaluate(() => document.querySelector("dialog.story").style.setProperty("--story-ms", "700ms"));
   await page.keyboard.press("ArrowRight");
   const at = await scene();
@@ -110,21 +114,21 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.evaluate(() => document.querySelector("dialog.story").style.setProperty("--story-ms", "60000ms"));
 
   // ---------- 4b. Weiterschalten während eines kurzen Tippens: kein doppelter Sprung ----------
-  for (let i = 0; i < 12 && (await scene()) !== "intro"; i++) await page.keyboard.press("ArrowLeft");
-  await go("genre");
+  await home();
+  await go("genreMovie");
   const r2 = await stage();
   await page.mouse.move(r2.x + r2.w * 0.85, r2.y + r2.h * 0.55);
   await page.mouse.down();
   await page.keyboard.press("ArrowRight"); // steht für das automatische Weiter mitten im Tippen
   await page.mouse.up();
-  check("Story: Auto-Weiter während des Tippens → Loslassen springt nicht noch eine Szene (Genre → Serie, nicht Monat)", (await scene()) === "show", await scene());
+  check("Story: Auto-Weiter während des Tippens → Loslassen springt nicht noch eine Szene (Genre Filme → Genre Serien, nicht Lieblingsfilm)", (await scene()) === "genreTv", await scene());
 
   // ---------- 5. 360 px: kein horizontales Scrollen, kein Text über den Rand ----------
   await page.setViewportSize({ width: 360, height: 740 });
-  for (let i = 0; i < 12 && (await scene()) !== "intro"; i++) await page.keyboard.press("ArrowLeft"); // alle Szenen prüfen
+  await home(); // alle Szenen prüfen
   const overflow = [];
   const seen = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 16; i++) {
     const o = await page.evaluate(() => {
       const cur = document.querySelector(".story-scenes > .is-current");
       const out = [...cur.querySelectorAll(".scene-body *, .ticket *")].filter((e) => {
@@ -140,7 +144,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
     if ((await scene()) === "ticket") break;
     await page.keyboard.press("ArrowRight");
   }
-  check("Story: 360 px ohne horizontales Scrollen, alle Szenen im Bild", overflow.length === 0 && seen.length === 10, `${overflow.join(" | ")} / ${seen.join()}`);
+  check("Story: 360 px ohne horizontales Scrollen, alle Szenen im Bild", overflow.length === 0 && seen.length === N, `${overflow.join(" | ")} / ${seen.join()}`);
 
   // ---------- 6. Letzte Szene bleibt stehen ----------
   await page.evaluate(() => document.querySelector("dialog.story").style.setProperty("--story-ms", "300ms"));
@@ -149,7 +153,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.waitForTimeout(700);
   s = await state();
   check("Story: nach der Eintrittskarte kein Auto-Schließen, → bleibt dort", s && s.open && s.scene === "ticket", JSON.stringify(s));
-  check("Story: Live-Region Eintrittskarte", s.live === "Szene 10 von 10: Eintrittskarte 2026: 53 Stunden, 5 Filme, 3 Serien, 42 Folgen", s.live);
+  check("Story: Live-Region Eintrittskarte", s.live === `Szene ${N} von ${N}: Eintrittskarte 2026: 53 Stunden, 5 Filme, 3 Serien, 42 Folgen`, s.live);
   check("Story: „Weiter“ auf der letzten Szene aria-disabled", (await page.getAttribute(".story-next", "aria-disabled")) === "true");
 
   // ---------- 7. Tastatur: Zurück/Weiter-Buttons erscheinen beim Fokus ----------
@@ -216,7 +220,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await review("story-leader-390.png");
   await page.waitForSelector(".story-leader", { state: "detached", timeout: 2000 });
   s = await state();
-  check("Story: nach ca. 1,5 s „Dein Jahr 2026“, Segment läuft, angesagt", !s.paused && s.live === "Szene 1 von 10: Dein Jahr 2026", JSON.stringify(s));
+  check("Story: nach ca. 1,5 s „Dein Jahr 2026“, Segment läuft, angesagt", !s.paused && s.live === `Szene 1 von ${N}: Dein Jahr 2026`, JSON.stringify(s));
   await closeEsc();
   await open({});
   await page.keyboard.press("ArrowRight");
@@ -269,18 +273,24 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await closeEsc();
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
-  // ---------- 11b. Genre, Jahrzehnt, Land (v9): Vorladen, Stempel nacheinander, Screenshots ----------
+  // ---------- 11b. Genre je Art, Lieblingsfilm, Jahrzehnt, Land: Vorladen, Stempel nacheinander, Screenshots ----------
   await open();
-  check("Story: Bilder der Genre-Szene (3. Szene) schon beim Vorspann auf eager", await page.evaluate(() => {
-    const imgs = [...document.querySelectorAll('.story [data-scene="genre"] .mosaic img')];
-    return imgs.length === 6 && imgs.every((i) => i.loading === "eager" && /^https:\/\/image\.tmdb\.org\/t\/p\/w500\//.test(i.src));
+  check("Story: Bilder der Genre-Szene Filme (3. Szene) schon beim Vorspann auf eager", await page.evaluate(() => {
+    const imgs = [...document.querySelectorAll('.story [data-scene="genreMovie"] .mosaic img')];
+    return imgs.length === 3 && imgs.every((i) => i.loading === "eager" && /^https:\/\/image\.tmdb\.org\/t\/p\/w500\//.test(i.src));
   }));
-  for (const name of ["genre", "decade", "country"]) {
+  const SHOT = { genreMovie: "story-genre-390.png", genreTv: "story-genre-tv-390.png", movie: "story-movie-390.png",
+    decade: "story-decade-390.png", country: "story-country-390.png" };
+  for (const [name, file] of Object.entries(SHOT)) {
     await go(name);
     await imgsReady();
     await page.waitForTimeout(name === "country" ? 1600 : 400); // Stempel und Überblenden abwarten
-    await page.screenshot({ path: path.join(SHOTS, `story-${name}-390.png`) });
+    await page.screenshot({ path: path.join(SHOTS, file) });
   }
+  check("Story: Lieblingsfilm mit Poster (w780), „★ 9/10“, Jahr und „2× gesehen“", await page.evaluate(() => {
+    const n = document.querySelector('.story [data-scene="movie"]');
+    return /\/w780\/movie1\.jpg$/.test(n.querySelector(".scene-media img")?.src || "") && n.querySelector(".movie-meta").textContent === "★ 9/10" + "2023 · 2× gesehen";
+  }));
   const stamps = await page.evaluate(() => [...document.querySelectorAll(".story .is-current .stamp")].map((x) => ({
     anim: getComputedStyle(x).animationName, delay: parseFloat(getComputedStyle(x).animationDelay), text: x.textContent })));
   check("Story: drei Pass-Stempel drücken sich nacheinander auf (stamp-in, steigende Verzögerung)", stamps.length === 3 && stamps.every((x) => x.anim === "stamp-in")
@@ -294,7 +304,8 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.waitForTimeout(100);
   await open();
   s = await state();
-  check("Story 2025: ohne Rewatch 9 Szenen und 9 Segmente", s.bars === 9 && !s.scenes.includes("rewatch") && s.scenes.length === 9, s.scenes.join());
+  check("Story 2025: ohne Rewatch 11 Szenen und 11 Segmente (Genre je Art, Lieblingsfilm)", s.bars === 11 && !s.scenes.includes("rewatch") && s.scenes.length === 11
+    && s.scenes.slice(2, 5).join() === "genreMovie,genreTv,movie", s.scenes.join());
   await closeEsc();
   await page.click('#insights-years .chip:has-text("2026")');
   await page.setViewportSize({ width: 360, height: 780 });
