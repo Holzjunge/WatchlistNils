@@ -18,24 +18,16 @@ function playIcon() {
 
 /**
  * Start-Kachel über der Kartenreihe. „Rückblick ansehen“ löst auf der Kachel das Ereignis `recap:play` aus
- * (bubbles, cancelable; detail = { data, trigger }). Platzhalter bis zur Story (Task C2): Ruft niemand
- * preventDefault() auf, wird die Kartenreihe ins Bild gescrollt und fokussiert. C2 hängt sich mit
- * document.addEventListener("recap:play", (e) => { e.preventDefault(); openStory(e.detail.data, e.detail.trigger); }) ein.
+ * (bubbles, cancelable; detail = { data, trigger }; data frisch aus fresh(), sonst die Daten der Kachel); story.js (bindStory) öffnet daraufhin die Story im Vollbild.
  */
-export function startTile(data) {
+export function startTile(data, fresh = null) {
   const scene = intro(data, { size: "card" });
   if (!scene) return null;
   const tile = el("section", { class: "recap-start", "aria-labelledby": "recap-start-title" }, scene);
   scene.querySelector(".intro-title").id = "recap-start-title";
   const button = el("button", {
     type: "button", class: "recap-play", "data-fid": "recap-play",
-    onclick: () => {
-      const ev = new CustomEvent("recap:play", { bubbles: true, cancelable: true, detail: { data, trigger: button } });
-      if (!tile.dispatchEvent(ev)) return;
-      const row = tile.parentElement?.querySelector(".recap");
-      row?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
-      row?.focus({ preventScroll: true });
-    },
+    onclick: () => tile.dispatchEvent(new CustomEvent("recap:play", { bubbles: true, cancelable: true, detail: { data: fresh?.() ?? data, trigger: button } })),
   }, playIcon(), el("span", { text: "Rückblick ansehen" }));
   scene.querySelector(".scene-body").append(button);
   return tile;

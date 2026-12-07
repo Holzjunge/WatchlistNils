@@ -909,8 +909,7 @@ button, input, select { font: inherit; color: inherit; }
   border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
 }
 .undated-toggle:hover { color: var(--accent); }
-.undated-arrow { display: inline-block; transition: transform 0.15s ease; }
-.undated-toggle[aria-expanded="true"] .undated-arrow { transform: rotate(180deg); }
+.undated-arrow { display: inline-block; }
 .undated-why { margin: 0; color: var(--muted); }
 .undated-panel { margin-top: 6px; min-width: 0; }
 .undated-panel[hidden] { display: none; }
@@ -921,15 +920,15 @@ button, input, select { font: inherit; color: inherit; }
 }
 .undated-item:hover { background: var(--surface-2); }
 .undated-add { color: var(--accent); font-size: 0.84rem; font-weight: 600; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .undated-arrow { transition: none; } }
 #insights-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
 .insights-skeleton { height: 360px; border-radius: 20px; }
 
 /* Rückblick: Duoton-Szenen (recapScenes.js). Bild in Graustufen, Schatten im Gel-Tiefton, Licht in Creme;
    Text steht immer auf dem einfarbigen Boden, nie auf dem Bild. Ohne Bild: Gel-Fläche mit feinem Korn. */
 .duo {
-  --duo-dark: color-mix(in srgb, var(--gel, #57234b) 55%, #000);
-  --duo-light: color-mix(in srgb, var(--duo-cream, #f1ebdf) 86%, var(--gel, #57234b));
+  /* Tiefton (Gel 55 % + Schwarz) und Licht (Creme 86 % + Gel) je Gel vorberechnet (.gel-*), kein color-mix (Safari < 16.2) */
+  --duo-dark: var(--gel-dark, #301329);
+  --duo-light: var(--gel-light, #dbcfca);
   position: relative;
   display: block;
   overflow: hidden;
@@ -943,7 +942,7 @@ button, input, select { font: inherit; color: inherit; }
 .scene {
   --ink: var(--text);
   --ink-soft: rgba(241, 235, 223, 0.84);
-  --floor: color-mix(in srgb, var(--gel) 70%, #000);
+  --floor: #3d1834; /* Gel 70 % + Schwarz, je Gel unten vorberechnet */
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -969,14 +968,14 @@ button, input, select { font: inherit; color: inherit; }
     repeating-radial-gradient(circle, rgba(255, 255, 255, 0.035) 0 0.5px, transparent 0.6px 100%) 0 0 / 3px 3px,
     repeating-radial-gradient(circle, rgba(0, 0, 0, 0.08) 0 0.6px, transparent 0.7px 100%) 1px 2px / 5px 5px;
 }
-.gel-amber { --gel: var(--accent); --ink: var(--accent-ink); --ink-soft: rgba(42, 26, 5, 0.76); --floor: #e9a43c; }
-.gel-plum { --gel: #57234b; }
-.gel-petrol { --gel: #173f49; }
-.gel-violet { --gel: #3a2c6e; }
-.gel-rust { --gel: #6b2f1f; }
-.gel-green { --gel: #233f2c; }
-.gel-night { --gel: #1f3361; }
-.gel-wine { --gel: #5a1c30; }
+.gel-amber { --gel: var(--accent); --ink: var(--accent-ink); --ink-soft: rgba(42, 26, 5, 0.76); --floor: #e9a43c; --gel-dark: #85632d; --gel-light: #f1e3cb; }
+.gel-plum { --gel: #57234b; --floor: #3d1834; --gel-dark: #301329; --gel-light: #dbcfca; }
+.gel-petrol { --gel: #173f49; --floor: #102c33; --gel-dark: #0d2328; --gel-light: #d2d3ca; }
+.gel-violet { --gel: #3a2c6e; --floor: #291f4d; --gel-dark: #20183d; --gel-light: #d7d0cf; }
+.gel-rust { --gel: #6b2f1f; --floor: #4b2116; --gel-dark: #3b1a11; --gel-light: #ded1c4; }
+.gel-green { --gel: #233f2c; --floor: #182c1f; --gel-dark: #132318; --gel-light: #d4d3c6; }
+.gel-night { --gel: #1f3361; --floor: #162444; --gel-dark: #111c35; --gel-light: #d4d1cd; }
+.gel-wine { --gel: #5a1c30; --floor: #3f1422; --gel-dark: #320f1a; --gel-light: #dccec6; }
 .scene p { margin: 0; }
 .scene-media { position: absolute; inset: 0; }
 .scene-body { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -1035,7 +1034,7 @@ button, input, select { font: inherit; color: inherit; }
 .recap-track {
   list-style: none;
   margin: 0 calc(-1 * var(--gutter));
-  padding: 4px var(--gutter) 6px;
+  padding: 8px var(--gutter) 6px; /* Platz für den Fokusring der Poster-Buttons */
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: min(78vw, 300px);
@@ -1061,6 +1060,7 @@ button, input, select { font: inherit; color: inherit; }
 .recap-poster .scene-media { transition: transform 0.4s ease; }
 .recap-poster:hover .scene-media { transform: scale(1.03); }
 .recap-poster:focus-visible { outline: none; }
+.recap-card:has(> .recap-poster) .scene-body { pointer-events: none; } /* Klick geht an den Detail-Button, auch ohne Poster */
 .recap-card:has(.recap-poster:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
 .recap-dots { display: flex; justify-content: center; gap: 2px; margin-top: 6px; }
 .recap-dots button { width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
@@ -1068,12 +1068,12 @@ button, input, select { font: inherit; color: inherit; }
 .recap-dots button[aria-current="true"]::before { width: 20px; border-radius: 4px; background: var(--accent); }
 
 /* Start-Kachel: Collage der meistgeschauten Titel im Duoton Plum → Bernstein */
-.recap-start { --gel: #57234b; --duo-cream: var(--accent); border-radius: 20px; overflow: hidden; min-width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-.scene-intro { display: grid; background: color-mix(in srgb, var(--gel) 72%, #000); }
+.recap-start { --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051; /* Plum → Bernstein-Licht */ border-radius: 20px; overflow: hidden; min-width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.scene-intro { display: grid; background: #3f1936; /* Plum 72 % + Schwarz */ }
 .scene-intro::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--gel) 80%, transparent), transparent 75%);
+    radial-gradient(90% 70% at 50% 0%, rgba(87, 35, 75, 0.8), transparent 75%);
 }
 .intro-collage { --w: 30%; position: relative; z-index: 1; aspect-ratio: 16 / 9; margin: 20px 18px 0; }
 .intro-poster {
@@ -1118,7 +1118,7 @@ button, input, select { font: inherit; color: inherit; }
 .play-icon { width: 20px; height: 20px; fill: currentColor; flex: none; }
 
 /* Eintrittskarte (Ticket-Szene): ausgestanzte Halbkreise, Perforation */
-.scene-ticket { --gel: #57234b; --duo-cream: var(--accent); background: none; display: grid; gap: 16px; justify-items: center; }
+.scene-ticket { --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051; background: none; display: grid; gap: 16px; justify-items: center; }
 .ticket {
   --cut: 46%;
   width: 100%;
@@ -1133,7 +1133,7 @@ button, input, select { font: inherit; color: inherit; }
     radial-gradient(circle 14px at right var(--cut), #0000 13.5px, #000 14px) right / 51% 100% no-repeat;
 }
 .ticket-media { aspect-ratio: 16 / 9; border-radius: 16px 16px 0 0; }
-.duo-none { display: block; background: color-mix(in srgb, var(--gel) 72%, #000); }
+.duo-none { display: block; background: #3f1936; }
 .ticket-stub { padding: 16px 22px 18px; border-bottom: 2px dashed rgba(42, 26, 5, 0.3); }
 .ticket-kicker { font-weight: 600; font-size: 0.9rem; color: rgba(42, 26, 5, 0.72); }
 .ticket-year, .ticket-num { font-family: var(--font-display); font-variation-settings: "opsz" 96; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; line-height: 0.95; }
@@ -1166,7 +1166,7 @@ button, input, select { font: inherit; color: inherit; }
   .recap-start .scene-intro { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 320px; }
   .recap-start .intro-collage { grid-area: 1 / 2; }
   .recap-start .scene-body { grid-area: 1 / 1; padding: 36px 40px 40px; gap: 22px; }
-  .recap-start .intro-collage { --w: 22%; aspect-ratio: auto; height: 280px; margin: 26px 36px 0 0; }
+  .recap-start .intro-collage { --w: 22%; aspect-ratio: auto; height: 264px; margin: 26px 36px 18px 0; }
   .intro-title { font-size: clamp(3.4rem, 5.6vw, 5.2rem); }
 }
 @media (prefers-reduced-motion: reduce) {

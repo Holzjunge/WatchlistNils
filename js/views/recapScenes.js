@@ -16,7 +16,8 @@ export function tmdbImage(url, size) {
   if (typeof url !== "string" || !TMDB_IMG.test(url)) return null;
   return size ? url.replace(TMDB_IMG, `https://image.tmdb.org/t/p/${size}/`) : url;
 }
-const posterUrl = (url, size) => tmdbImage(url, size === "story" ? "w780" : "w500");
+// Kacheln/Karten: w342 (wie überall in der App, vom Service Worker gecacht, offline da); Story im Vollbild: w780.
+const posterUrl = (url, size) => tmdbImage(url, size === "story" ? "w780" : "w342");
 const profileUrl = (path) => (typeof path === "string" && PROFILE.test(path) ? `https://image.tmdb.org/t/p/h632${path}` : null);
 
 export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
@@ -48,13 +49,13 @@ function frame(sceneName, gel, size, { media = null, button = null, body = [], e
     class: `scene scene-${size} scene-${sceneName} gel-${gel}${card ? " recap-card" : ""} ${media ? "has-media" : "no-media"}`,
     "data-card": gel, "data-scene": sceneName,
   });
-  if (media) {
-    const fail = () => root.classList.replace("has-media", "no-media");
-    const pic = duo(media, { cls: "scene-media", eager: !card, onFail: fail });
-    root.append(button && card
-      ? el("button", { type: "button", class: "recap-poster", "data-fid": button.fid, "aria-label": button.label, onclick: button.onClick }, pic)
-      : pic);
-  }
+  const fail = () => root.classList.replace("has-media", "no-media");
+  // lazy: die Story lädt die nächsten Szenen gezielt vor
+  const pic = media ? duo(media, { cls: "scene-media", onFail: fail }) : null;
+  if (button && card) { // Detail-Button auch ohne Poster (leere Ebene über der Gel-Fläche)
+    root.append(el("button", { type: "button", class: "recap-poster", "data-fid": button.fid, "aria-label": button.label, onclick: button.onClick },
+      pic || el("span", { class: "scene-media", "aria-hidden": "true" })));
+  } else if (pic) root.append(pic);
   root.append(...extra.filter(Boolean), el("div", { class: "scene-body" }, ...body));
   return root;
 }
@@ -69,12 +70,16 @@ const posterButton = (item, kind, onOpen) => (onOpen
 export function intro({ s, year }, { size = "card" } = {}) {
   const posters = topPosters(s, 6).map((u) => posterUrl(u, size));
   if (!posters.length && !(s.minutes > 0)) return null;
-  const collage = el("div", { class: "intro-collage", style: `--n:${posters.length}`, "aria-hidden": "true" },
-    ...posters.map((u, i) => {
-      const d = duo(u, { cls: "intro-poster", eager: true, onFail: () => d.remove() });
-      d.style.setProperty("--i", String(i));
-      return d;
-    }));
+  const collage = el("div", { class: "intro-collage", "aria-hidden": "true" });
+  const spread = () => { // Staffelung neu verteilen (auch wenn ein Poster nicht lädt)
+    collage.style.setProperty("--n", String(collage.children.length));
+    [...collage.children].forEach((d, i) => d.style.setProperty("--i", String(i)));
+  };
+  collage.append(...posters.map((u) => {
+    const d = duo(u, { cls: "intro-poster", eager: size !== "story", onFail: () => { d.remove(); spread(); } });
+    return d;
+  }));
+  spread();
   return el(size === "story" ? "section" : "div", { class: `scene scene-${size} scene-intro`, "data-scene": "intro" },
     collage,
     el("div", { class: "scene-body" },
@@ -87,11 +92,23 @@ export function topPosters(s, n) {
   return (s.topTitles || []).map((t) => tmdbImage(t.poster)).filter(Boolean).slice(0, n);
 }
 
+/** Geschaute Zeit als Zahl mit Einheit; unter einer Stunde Minuten statt „0 Stunden“. */
+export function watched(minutes) {
+  const small = minutes < 60;
+  const n = Math.round(small ? minutes : minutes / 60);
+  return { n, value: num(n), unit: small ? (n === 1 ? "Minute" : "Minuten") : (n === 1 ? "Stunde" : "Stunden") };
+}
+
+/** Eckdaten der Zusammenfassung (Eintrittskarte, Live-Region, Teilen-Bild in C3). Fehlendes ist null. */
+export function facts(s) {
+  const g = s.genres.all.hours[0];
+  return { time: watched(s.minutes), movies: plural(s.movies, "Film", "Filme"), shows: plural(s.shows, "Serie", "Serien"),
+    episodes: plural(s.episodes, "Folge", "Folgen"), genre: g?.value > 0 ? g.name : null,
+    show: s.topShows[0]?.title ?? null, actor: s.actors[0]?.name ?? null };
+}
+
 export function hours({ s, year, busy }, { size = "card" } = {}) {
-  const small = s.minutes < 60; // unter einer Stunde: Minuten statt „0 Stunden“
-  const n = Math.round(small ? s.minutes : s.minutes / 60);
-  const value = num(n);
-  const unit = small ? (n === 1 ? "Minute" : "Minuten") : (n === 1 ? "Stunde" : "Stunden");
+  const { n, value, unit } = watched(s.minutes);
   const days = (s.minutes / 1440).toLocaleString("de-DE", { maximumFractionDigits: 1 });
   const fig = figure(value, value.length > 3 ? "recap-figure-xl recap-figure-long" : "recap-figure-xl");
   fig.dataset.count = String(n); // Story: zählt einmal hoch
@@ -154,8 +171,9 @@ export function actor({ s }, { size = "card" } = {}) {
   });
 }
 
+const topDecade = (s) => [...s.decades].sort((a, b) => b.minutes - a.minutes || b.titles - a.titles)[0];
 export function decade({ s }, { size = "card" } = {}) {
-  const d = [...s.decades].sort((a, b) => b.minutes - a.minutes || b.titles - a.titles)[0];
+  const d = topDecade(s);
   if (!d || !(d.minutes > 0)) return null;
   return frame("decade", "green", size, {
     body: [label("Lieblingsjahrzehnt"), figure(d.label, "recap-figure-word"), sub(`${plural(d.titles, "Titel", "Titel")} · ${fmtTime(d.minutes)}`)],
@@ -185,18 +203,18 @@ export function rewatch({ s }, { size = "card", onOpen } = {}) {
 export function ticket({ s, year }, { size = "card", onShare } = {}) {
   if (!(s.minutes > 0)) return null;
   const row = (k, v) => (v ? el("div", { class: "ticket-row" }, el("dt", { text: k }), el("dd", { text: v })) : null);
-  const g = s.genres.all.hours[0];
+  const f = facts(s);
   const poster = topPosters(s, 1).map((u) => posterUrl(u, size))[0];
   return el(size === "story" ? "section" : "div", { class: `scene scene-${size} scene-ticket`, "data-scene": "ticket" },
     el("div", { class: "ticket" },
-      poster ? duo(poster, { cls: "ticket-media", eager: size === "story" }) : el("span", { class: "ticket-media duo-none", "aria-hidden": "true" }),
+      poster ? duo(poster, { cls: "ticket-media" }) : el("span", { class: "ticket-media duo-none", "aria-hidden": "true" }),
       el("div", { class: "ticket-stub" },
         p("ticket-kicker", "Eintrittskarte"),
         p("ticket-year", year != null ? String(year) : "Alle Zeiten"),
-        el("p", { class: "ticket-hours" }, el("span", { class: "ticket-num", text: num(s.minutes / 60) }), " Stunden")),
+        el("p", { class: "ticket-hours" }, el("span", { class: "ticket-num", text: f.time.value }), ` ${f.time.unit}`)),
       el("dl", { class: "ticket-list" },
         row("Filme", num(s.movies)), row("Serien", num(s.shows)), row("Folgen", num(s.episodes)),
-        row("Genre", g?.value > 0 ? g.name : null), row("Serie", s.topShows[0]?.title), row("Schauspieler", s.actors[0]?.name))),
+        row("Genre", f.genre), row("Serie", f.show), row("Schauspieler", f.actor))),
     onShare ? el("button", { type: "button", class: "btn btn-primary ticket-share", text: "Als Bild teilen", onclick: onShare }) : null);
 }
 
@@ -205,3 +223,20 @@ export const SCENES = { hours, genre, show, month, actor, decade, country, rewat
 /** Reihenfolge der Story: Vorspann, Szenen, Eintrittskarte. */
 export const STORY_ORDER = ["intro", "hours", "genre", "show", "month", "actor", "decade", "country", "rewatch", "ticket"];
 export const ALL_SCENES = { intro, ...SCENES, ticket };
+
+/**
+ * Ein deutscher Satz je Szene (Live-Region der Story: „Szene 2 von 9: 53 Stunden geschaut“), aus den Daten gebaut.
+ * Nur für Szenen, deren Renderer ein Element liefert.
+ */
+export const SAY = {
+  intro: ({ year }) => introTitle(year),
+  hours: ({ s }) => { const t = watched(s.minutes); return `${t.value} ${t.unit} geschaut`; },
+  genre: ({ s }) => `Lieblingsgenre ${s.genres.all.hours[0].name}, ${pct(s.genres.all.hours[0].share)} deiner Stunden`,
+  show: ({ s }) => `Meistgeschaute Serie: ${s.topShows[0].title}, ${fmtTime(s.topShows[0].minutes)}`,
+  month: ({ s }) => `Stärkster Monat: ${s.topMonth.label}, ${fmtTime(s.topMonth.minutes)}`,
+  actor: ({ s }) => `Lieblingsschauspieler: ${s.actors[0].name}, in ${plural(s.actors[0].titles, "deiner Titel", "deiner Titel")}`,
+  decade: ({ s }) => `Lieblingsjahrzehnt: ${topDecade(s).label}, ${fmtTime(topDecade(s).minutes)}`,
+  country: ({ s }) => `Top-Land: ${s.countries[0].name}, ${fmtTime(s.countries[0].minutes)}`,
+  rewatch: ({ s }) => `Rewatch-Champion: ${s.rewatchChamps[0].title}, ${num(s.rewatchChamps[0].count)}-mal gesehen`,
+  ticket: ({ s, year }) => { const f = facts(s); return `Eintrittskarte ${year ?? "Alle Zeiten"}: ${f.time.value} ${f.time.unit}, ${f.movies}, ${f.shows}, ${f.episodes}`; },
+};

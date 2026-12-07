@@ -3,7 +3,7 @@
 // Start-Kachel und Duoton-Karten, Genre-Umschalter, Top-Liste → Detail, Liste der Titel ohne Datum (Datum nachtragen), 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
-import { recapHelpers, tmdbOnly, playStubChecks } from "./e2e-insightsRecap.mjs";
+import { recapHelpers, tmdbOnly, playChecks } from "./e2e-insightsRecap.mjs";
 
 const READ = "READ_IN";
 const ACC = "acc_in";
@@ -89,7 +89,7 @@ function img(p) {
     + `<rect x="40" y="370" width="220" height="22" fill="#fff" opacity=".9"/><rect x="80" y="402" width="140" height="8" fill="#fff" opacity=".6"/></svg>`;
 }
 
-export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) {
+export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, story = null }) {
   const problems = [];
   let creditCalls = 0;
   let inFlight = 0; // gleichzeitig offene Besetzungs-Anfragen
@@ -310,7 +310,8 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     check("Statistik: kein horizontales Scrollen bei 360 px (Alle Zeiten)", await noHScroll(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     await year("2026");
     check("Statistik: kein horizontales Scrollen bei 360 px (2026)", await noHScroll(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
-    await playStubChecks(page, check, 2026);
+    await playChecks(page, check, 2026);
+    await story?.({ page, check, SHOTS }); // Story im Vollbild (tests/e2e-story.mjs), auf denselben Mock-Daten
 
     // ---------- 9. Screenshot 1280 (Start-Kachel und erste Kartenreihe) ----------
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -334,6 +335,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await page.click(".undated-toggle");
     check("Ohne Datum: Knopf klappt auf (aria-expanded, aria-controls)", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
       && (await page.getAttribute(".undated-toggle", "aria-controls")) === "insights-undated" && await page.isVisible("#insights-undated"));
+    check("Ohne Datum: aufgeklappt heißt der Knopf „… ausblenden ▴“", (await text(".undated-toggle")) === "2 Titel ohne Datum ausblenden▴", await text(".undated-toggle"));
     check("Ohne Datum: genau Balance und Das Boot (nach Titel)", (await undated()).join() === "Balance,Das Boot", (await undated()).join());
     check("Ohne Datum: Art und Jahr", (await texts(".undated-item .toplist-meta")).join() === "Film · 1989,Film · 1981");
     check("Ohne Datum: Poster von TMDB", (await page.$$eval(".undated-item img", (i) => i.map((x) => x.getAttribute("src")))).every((u) => u.startsWith("https://image.tmdb.org/")));
@@ -349,7 +351,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await page.waitForTimeout(50);
     check("Ohne Datum: Balance gespeichert (Bewertung) und aus der Liste", ratings.includes("/movie/9/rating") && (await undated()).join() === "Das Boot", (await undated()).join());
     check("Ohne Datum: Liste bleibt offen, Zahl aktualisiert", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
-      && (await text(".undated-toggle")) === "1 Titel ohne Datum anzeigen▾" && (await text(".undated-why")).startsWith("Er zählt hier nicht mit"), await text(".undated-toggle"));
+      && (await text(".undated-toggle")) === "1 Titel ohne Datum ausblenden▴" && (await text(".undated-why")).startsWith("Er zählt hier nicht mit"), await text(".undated-toggle"));
     check("Ohne Datum: Fokus auf dem nächsten Titel (Das Boot)", (await focusFid()) === "undated-movie:8", await focusFid());
     check("Ohne Datum: 2026 zählt jetzt 6 Filme, 53 Stunden", (await facts()).startsWith("6 Filme, 3 Serien") && (await hours()) === "53", await facts());
     await page.keyboard.press("Enter"); // Tastatur: der fokussierte Titel öffnet den Dialog

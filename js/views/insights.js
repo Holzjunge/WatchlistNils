@@ -29,6 +29,10 @@ let charts = []; // Säulendiagramme mit ResizeObserver
 const visible = () => open && !$("seen-view").hidden && !$("insights-view").hidden;
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const body = () => $("insights-body");
+let noteEl = null; // Hinweis „Titel ohne Datum“: unter der Kartenreihe im Body (wird beim Neuzeichnen umgehängt)
+const noteBox = () => (noteEl ||= $("insights-note"));
+/** Frische Daten für die Story (recap:play): Besetzung und Ladezustand können sich seit dem Zeichnen geändert haben. */
+const snapshot = () => ({ s: compute(), year: ui.year, busy: busyState()?.mark });
 /** Laufzeit kompakt für schmale Listen: 162 → "2:42 Std.", 45 → "45 Min." */
 const clock = (min) => (min < 60 ? `${min} Min.` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} Std.`);
 
@@ -214,13 +218,9 @@ function keepFocus(fn) {
     || (group && (byFid(`${group}-toggle`) || $("insights-heading"))))?.focus({ preventScroll: true });
 }
 
-function replaceBox(next) {
-  body().querySelector(`[data-box="${next.dataset.box}"]`)?.replaceWith(next);
-}
+const replaceBox = (next) => body().querySelector(`[data-box="${next.dataset.box}"]`)?.replaceWith(next);
 
-function announce(text) {
-  $("insights-live").textContent = text;
-}
+const announce = (text) => { $("insights-live").textContent = text; };
 
 function renderProgress() {
   const box = $("insights-progress");
@@ -359,7 +359,7 @@ function draw(resetScroll) {
   const scrollLeft = resetScroll || !oldTrack ? 0 : oldTrack.scrollLeft;
   clearBody();
   const target = body();
-  const note = $("insights-note");
+  const note = noteBox();
   note.hidden = true;
   renderProgress();
 
@@ -385,8 +385,8 @@ function draw(resetScroll) {
   const busyLine = $("insights-busy");
   busyLine.hidden = !busy;
   if (busy && busyLine.textContent !== busy.line) busyLine.textContent = busy.line; // nur bei Änderung setzen
-  target.replaceChildren(...[startTile({ s, year: ui.year, busy: busy?.mark }), // Zeitraum steht im Titel der Kachel
-    recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), sections(s, ui.year)].filter(Boolean));
+  target.replaceChildren(...[startTile({ s, year: ui.year, busy: busy?.mark }, snapshot), // Zeitraum steht im Titel der Kachel
+    recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), note, sections(s, ui.year)].filter(Boolean));
 }
 
 export function bindInsights() {

@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "241011f9c6ce";
+  const VERSION = "778385e439c9";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -20,6 +20,7 @@
     "./index.html",
     "./manifest.webmanifest",
     "./css/style.css",
+    "./css/story.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -76,6 +77,7 @@
     "./js/views/selection.js",
     "./js/views/share.js",
     "./js/views/sort.js",
+    "./js/views/story.js",
     "./js/views/suggest.js",
     "./js/views/tonight.js",
   ];

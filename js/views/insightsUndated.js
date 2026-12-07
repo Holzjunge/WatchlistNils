@@ -60,8 +60,13 @@ export function renderUndated(box, entries, ui) {
       if (now) ui.expanded.add(OPEN); else ui.expanded.delete(OPEN);
       toggle.setAttribute("aria-expanded", String(now));
       panel.hidden = !now;
+      label(now);
     },
-  }, el("span", { text: `${num(n)} Titel ohne Datum anzeigen` }), el("span", { class: "undated-arrow", "aria-hidden": "true", text: "▾" }));
+  });
+  /** Beschriftung je Zustand: „… anzeigen ▾“ bzw. aufgeklappt „… ausblenden ▴“. */
+  const label = (isOpen) => toggle.replaceChildren(el("span", { text: `${num(n)} Titel ohne Datum ${isOpen ? "ausblenden" : "anzeigen"}` }),
+    el("span", { class: "undated-arrow", "aria-hidden": "true", text: isOpen ? "▴" : "▾" }));
+  label(open);
   const why = ui.year != null
     ? `${n === 1 ? "Er zählt" : "Sie zählen"} hier nicht mit, nur unter „Alle Zeiten“.`
     : `In den einzelnen Jahren ${n === 1 ? "fehlt er" : "fehlen sie"}.`;

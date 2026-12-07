@@ -9,6 +9,7 @@ import { execSync } from "node:child_process";
 import { runFriendsE2E } from "./e2e-friends.mjs";
 import { runImportE2E } from "./e2e-import.mjs";
 import { runInsightsE2E } from "./e2e-insights.mjs";
+import { runStoryE2E } from "./e2e-story.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
@@ -472,7 +473,7 @@ try {
   check("Import-Screenshots gespeichert (390 und 1280 px)", shotOk("import"));
 
   // 13. Statistik-Seite: Jahr-Wähler, Besetzung nachladen, Genre-Umschalter (eigener Kontext und Mock)
-  await runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  await runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, story: runStoryE2E });
   check("Statistik-Screenshots gespeichert (390 und 1280 px)", shotOk("statistik"));
 
   // 14. Löschen auf den Karten: ✕, Rückgängig, Auswahl-Modus mit Teilfehler (eigener Kontext und Mock)

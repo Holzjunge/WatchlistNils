@@ -26,27 +26,33 @@ export function recapHelpers(page) {
   return { tile, duo };
 }
 
-/** „Rückblick ansehen“: sichtbarer Tastatur-Fokus, Ereignis recap:play, Platzhalter-Verhalten ohne Story (Task C2). */
-export async function playStubChecks(page, check, year) {
-  await page.focus(".undated-toggle");
+/** „Rückblick ansehen“: sichtbarer Tastatur-Fokus direkt nach den Jahr-Chips, Ereignis recap:play, Story übernimmt (Task C2). */
+export async function playChecks(page, check, year) {
+  // Karte mit Detail-Button, aber ohne TMDB-Poster: Button bleibt (leere Ebene), Beschriftung und data-fid wie mit Poster
+  const bare = await page.evaluate(async () => {
+    const { show } = await import("./js/views/recapScenes.js");
+    const c = show({ s: { topShows: [{ key: "tv:200", title: "Ohne Poster", minutes: 90, poster: null }] } }, { size: "card", onOpen: () => {} });
+    const b = c.querySelector(".recap-poster");
+    return { cls: c.className, label: b?.getAttribute("aria-label"), fid: b?.dataset.fid, img: !!c.querySelector("img") };
+  });
+  check("Karte ohne Poster behält den Detail-Button", /no-media/.test(bare.cls) && bare.label === "Details zu Ohne Poster" && bare.fid === "card-show-tv:200" && !bare.img, JSON.stringify(bare));
+  check("Statistik: Hinweis „Titel ohne Datum“ steht unter der Kartenreihe", await page.evaluate(() =>
+    document.querySelector("#insights-body > .recap")?.nextElementSibling?.id === "insights-note"));
+  await page.focus("#insights-years .chip:last-child");
   await page.keyboard.press("Tab");
   const focus = await page.evaluate(() => ({ fid: document.activeElement?.dataset.fid, outline: getComputedStyle(document.activeElement).outlineStyle }));
-  check("Start-Kachel: Tab erreicht „Rückblick ansehen“, Fokus sichtbar", focus.fid === "recap-play" && focus.outline !== "none", JSON.stringify(focus));
-  // ohne Story: Ereignis kommt an, Kartenreihe wird fokussiert
+  check("Start-Kachel: Tab von den Jahr-Chips erreicht „Rückblick ansehen“, Fokus sichtbar", focus.fid === "recap-play" && focus.outline !== "none", JSON.stringify(focus));
   await page.evaluate(() => {
     window.__plays = [];
-    document.addEventListener("recap:play", (e) => window.__plays.push({ year: e.detail.data.year, trigger: e.detail.trigger?.dataset.fid, hours: e.detail.data.s.minutes > 0 }));
+    document.addEventListener("recap:play", (e) => window.__plays.push({ year: e.detail.data.year, trigger: e.detail.trigger?.dataset.fid,
+      hours: e.detail.data.s.minutes > 0, taken: e.defaultPrevented }), { once: true });
   });
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(400);
-  let r = await page.evaluate(() => ({ plays: window.__plays, focus: document.activeElement?.classList.contains("recap") }));
-  check("Start-Kachel: „Rückblick ansehen“ löst recap:play aus (Jahr, Auslöser, Daten)", r.plays.length === 1 && r.plays[0].year === year
-    && r.plays[0].trigger === "recap-play" && r.plays[0].hours, JSON.stringify(r));
-  check("Start-Kachel: ohne Story fokussiert der Platzhalter die Kartenreihe", r.focus, JSON.stringify(r));
-  // mit Story (preventDefault): kein Platzhalter-Verhalten
-  await page.evaluate(() => document.addEventListener("recap:play", (e) => e.preventDefault(), { once: true }));
-  await page.click(".recap-play");
-  await page.waitForTimeout(100);
-  r = await page.evaluate(() => ({ n: window.__plays.length, fid: document.activeElement?.dataset.fid }));
-  check("Start-Kachel: preventDefault() übernimmt (Fokus bleibt am Button)", r.n === 2 && r.fid === "recap-play", JSON.stringify(r));
+  await page.waitForSelector("dialog.story[open]");
+  const r = await page.evaluate(() => window.__plays);
+  check("Start-Kachel: „Rückblick ansehen“ löst recap:play aus (Jahr, Auslöser, Daten), die Story übernimmt", r.length === 1 && r[0].year === year
+    && r[0].trigger === "recap-play" && r[0].hours && r[0].taken, JSON.stringify(r));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog.story", { state: "detached" });
+  check("Start-Kachel: nach Esc Fokus wieder auf „Rückblick ansehen“", await page.evaluate(() => document.activeElement?.dataset.fid === "recap-play"));
 }
