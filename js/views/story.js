@@ -54,6 +54,9 @@ export function bindStory() {
     e.preventDefault();
     openStory(e.detail.data, e.detail.trigger);
   });
+  // Zurück-Geste (iOS: vom Rand wischen) oder anderer Hash: Story schließen
+  window.addEventListener("popstate", closeStory);
+  window.addEventListener("hashchange", closeStory);
 }
 
 /**
@@ -98,6 +101,7 @@ export function openStory(data, trigger = null) {
     dlg.classList.toggle("is-holding", holding);
     pauseBtn.setAttribute("aria-label", paused ? "Fortsetzen" : "Pausieren");
     pauseBtn.replaceChildren(icon(paused ? "play" : "pause"));
+    if (!stop && items[idx]?.name === "hours") countUp(items[idx].node); // erst zählen, wenn es auch zu sehen ist
   }
   const togglePause = () => { paused = !paused; sync(); };
   const announce = (i) => { live.textContent = `Szene ${i + 1} von ${n}: ${SAY[items[i].name](data)}`; };
@@ -128,12 +132,11 @@ export function openStory(data, trigger = null) {
     }
     load(i); load(i + 1); load(i + 2);
     nextBtn.setAttribute("aria-disabled", String(i === n - 1));
-    if (items[i].name === "hours") countUp(node);
     if (!leader) announce(i);
     sync();
   }
   function next() {
-    if (leader) endLeader();
+    if (leader) { endLeader(); return; } // erst den Vorspann zeigen, nicht überspringen
     if (idx < n - 1) show(idx + 1);
   }
   function prev() {
@@ -166,6 +169,7 @@ export function openStory(data, trigger = null) {
     leader = true;
     leaderEl = el("div", { class: "story-leader", "aria-hidden": "true" },
       el("div", { class: "leader-dial" }, ...["3", "2", "1"].map((d) => el("span", { class: "leader-num", text: d }))));
+    leaderEl.addEventListener("pointerup", endLeader); // Tippen beendet den Countdown
     stage.append(leaderEl);
     later(endLeader, t.leader);
   }
@@ -191,7 +195,7 @@ export function openStory(data, trigger = null) {
   scenes.addEventListener("pointerdown", (e) => {
     if (e.button > 0 || e.target.closest("button, a")) return;
     endPress();
-    press = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, held: false };
+    press = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, held: false, idx };
     press.timer = setTimeout(() => { if (press) { press.held = true; holding = true; sync(); } }, HOLD_MS);
     scenes.setPointerCapture?.(e.pointerId);
   });
@@ -204,11 +208,12 @@ export function openStory(data, trigger = null) {
   });
   scenes.addEventListener("pointerup", (e) => {
     if (!press) return;
-    const { dx, dy, held } = press;
+    const { dx, dy, held, idx: at } = press;
     endPress();
+    if (dy > SWIPE_PX && dy > Math.abs(dx)) { close(); return; } // auch nach dem Halten
     if (held) { holding = false; sync(); return; } // Halten ist kein Tippen
-    if (dy > SWIPE_PX && dy > Math.abs(dx)) { close(); return; }
     if (Math.abs(dx) > TAP_PX || Math.abs(dy) > TAP_PX) return;
+    if (at !== idx) return; // inzwischen automatisch weiter: nicht noch eine Szene springen
     const r = scenes.getBoundingClientRect();
     if (e.clientX - r.left < r.width / 3) prev(); else next();
   });

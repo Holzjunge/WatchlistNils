@@ -21,6 +21,7 @@ const posterUrl = (url, size) => tmdbImage(url, size === "story" ? "w780" : "w34
 const profileUrl = (path) => (typeof path === "string" && PROFILE.test(path) ? `https://image.tmdb.org/t/p/h632${path}` : null);
 
 export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+const inTitles = (n) => (n === 1 ? "in einem deiner Titel" : `in ${num(n)} deiner Titel`);
 const pct = (share) => `${Math.round(share * 100).toLocaleString("de-DE")} %`;
 const p = (cls, text) => el("p", { class: cls, text });
 const figure = (text, cls = "") => p(`recap-figure ${cls}`.trim(), text);
@@ -167,7 +168,7 @@ export function actor({ s }, { size = "card" } = {}) {
   return frame("actor", "rust", size, {
     media: photo,
     extra: [el("span", { class: "scene-initials", "aria-hidden": "true", text: initials || "?" })],
-    body: [label("Lieblingsschauspieler"), name(a.name), sub(`in ${plural(a.titles, "deiner Titel", "deiner Titel")} · ${fmtTime(a.minutes)}`)],
+    body: [label("Lieblingsschauspieler"), name(a.name), sub(`${inTitles(a.titles)} · ${fmtTime(a.minutes)}`)],
   });
 }
 
@@ -234,7 +235,7 @@ export const SAY = {
   genre: ({ s }) => `Lieblingsgenre ${s.genres.all.hours[0].name}, ${pct(s.genres.all.hours[0].share)} deiner Stunden`,
   show: ({ s }) => `Meistgeschaute Serie: ${s.topShows[0].title}, ${fmtTime(s.topShows[0].minutes)}`,
   month: ({ s }) => `Stärkster Monat: ${s.topMonth.label}, ${fmtTime(s.topMonth.minutes)}`,
-  actor: ({ s }) => `Lieblingsschauspieler: ${s.actors[0].name}, in ${plural(s.actors[0].titles, "deiner Titel", "deiner Titel")}`,
+  actor: ({ s }) => `Lieblingsschauspieler: ${s.actors[0].name}, ${inTitles(s.actors[0].titles)}`,
   decade: ({ s }) => `Lieblingsjahrzehnt: ${topDecade(s).label}, ${fmtTime(topDecade(s).minutes)}`,
   country: ({ s }) => `Top-Land: ${s.countries[0].name}, ${fmtTime(s.countries[0].minutes)}`,
   rewatch: ({ s }) => `Rewatch-Champion: ${s.rewatchChamps[0].title}, ${num(s.rewatchChamps[0].count)}-mal gesehen`,

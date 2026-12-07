@@ -109,6 +109,16 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   check("Story: nach dem Loslassen läuft sie weiter", true);
   await page.evaluate(() => document.querySelector("dialog.story").style.setProperty("--story-ms", "60000ms"));
 
+  // ---------- 4b. Weiterschalten während eines kurzen Tippens: kein doppelter Sprung ----------
+  for (let i = 0; i < 12 && (await scene()) !== "intro"; i++) await page.keyboard.press("ArrowLeft");
+  await go("genre");
+  const r2 = await stage();
+  await page.mouse.move(r2.x + r2.w * 0.85, r2.y + r2.h * 0.55);
+  await page.mouse.down();
+  await page.keyboard.press("ArrowRight"); // steht für das automatische Weiter mitten im Tippen
+  await page.mouse.up();
+  check("Story: Auto-Weiter während des Tippens → Loslassen springt nicht noch eine Szene (Genre → Serie, nicht Monat)", (await scene()) === "show", await scene());
+
   // ---------- 5. 360 px: kein horizontales Scrollen, kein Text über den Rand ----------
   await page.setViewportSize({ width: 360, height: 740 });
   for (let i = 0; i < 12 && (await scene()) !== "intro"; i++) await page.keyboard.press("ArrowLeft"); // alle Szenen prüfen
@@ -167,17 +177,56 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.mouse.up();
   await page.waitForSelector("dialog.story", { state: "detached", timeout: 2000 });
   check("Story: nach unten wischen schließt", true);
+  await open();
+  const st2 = await stage();
+  await page.mouse.move(st2.x + st2.w / 2, st2.y + 300);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  check("Story: gedrückt gehalten (vor dem Wischen)", (await state()).holding);
+  await page.mouse.move(st2.x + st2.w / 2, st2.y + 420, { steps: 4 });
+  await page.mouse.move(st2.x + st2.w / 2, st2.y + 520, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForSelector("dialog.story", { state: "detached", timeout: 2000 });
+  check("Story: erst halten, dann nach unten wischen schließt auch", true);
+
+  // ---------- 8b. Hochzählen erst, wenn die Story läuft ----------
+  await open();
+  await page.keyboard.press(" ");
+  await page.keyboard.press("ArrowRight");
+  s = await state();
+  check("Story: pausiert auf die Stunden → Zahl steht (kein unsichtbares Hochzählen)", s.scene === "hours" && s.paused && s.figure === "53", JSON.stringify(s));
+  await page.keyboard.press(" ");
+  check("Story: Fortsetzen startet das Hochzählen", Number((await state()).figure) < 53, (await state()).figure);
+  await page.waitForTimeout(1400);
+  check("Story: danach 53", (await state()).figure === "53", (await state()).figure);
+  await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  await page.waitForSelector("dialog.story", { state: "detached", timeout: 2000 });
+  check("Story: Zurück-Geste (popstate) schließt die Story", true);
 
   // ---------- 9. Vorfilm (Standardzeiten) ----------
   await open({});
   s = await state();
   check("Story: Vorfilm-Countdown 3-2-1 läuft zuerst, Segment pausiert", s.leader && s.paused && s.scene === "intro"
     && (await page.$$eval(".leader-num", (n) => n.map((x) => x.textContent).join())) === "3,2,1", JSON.stringify(s));
+  check("Story: Vorfilm verdeckt Pause und Schließen nicht", await page.evaluate(() => [".story-pause", ".story-close"].every((q) => {
+    const b = document.querySelector(q); const r = b.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button") === b;
+  })));
   await page.waitForTimeout(700);
   await review("story-leader-390.png");
   await page.waitForSelector(".story-leader", { state: "detached", timeout: 2000 });
   s = await state();
   check("Story: nach ca. 1,5 s „Dein Jahr 2026“, Segment läuft, angesagt", !s.paused && s.live === "Szene 1 von 10: Dein Jahr 2026", JSON.stringify(s));
+  await closeEsc();
+  await open({});
+  await page.keyboard.press("ArrowRight");
+  s = await state();
+  check("Story: → im Vorfilm beendet nur den Countdown (Vorspann wird nicht übersprungen)", !s.leader && !s.paused && s.scene === "intro", JSON.stringify(s));
+  await closeEsc();
+  await open({});
+  await tap(0.85);
+  s = await state();
+  check("Story: Tippen auf den Vorfilm beendet ihn, Vorspann bleibt", !s.leader && s.scene === "intro", JSON.stringify(s));
   await closeEsc();
 
   // ---------- 10. Desktop: 9:16-Bühne, Zurück/Weiter daneben ----------
@@ -202,6 +251,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await open({ scene: 300 });
   s = await state();
   check("Story reduced-motion: kein Vorfilm, Vorspann sofort", !s.leader && s.scene === "intro", JSON.stringify(s));
+  check("Story reduced-motion: kein Pause-Button (kein Auto-Weiter)", await page.evaluate(() => getComputedStyle(document.querySelector(".story-pause")).display === "none"));
   await page.keyboard.press("ArrowRight");
   check("Story reduced-motion: Stundenzahl sofort 53 (kein Hochzählen)", (await state()).figure === "53", (await state()).figure);
   await page.waitForTimeout(900);
