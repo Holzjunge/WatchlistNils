@@ -67,7 +67,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.screenshot({ path: path.join(SHOTS, "story-390.png") });
   await tap(0.85);
   check("Story: Tippen rechts → weiter (Genre)", (await scene()) === "genre", await scene());
-  check("Story: Live-Region Genre", /^Szene 3 von 10: Lieblingsgenre \S+, \d+ % deiner Stunden$/.test((await state()).live), (await state()).live);
+  check("Story: Live-Region Genre mit Platz 2", /^Szene 3 von 10: Lieblingsgenre \S+, \d+ % deiner Stunden; danach \S+, \d+ %$/.test((await state()).live), (await state()).live);
   await tap(0.15);
   check("Story: Tippen links → zurück (Stunden), kein erneutes Hochzählen", (await scene()) === "hours" && (await state()).figure === "53", await scene());
   await page.keyboard.press("ArrowLeft");
@@ -263,8 +263,31 @@ export async function runStoryE2E({ page, check, SHOTS }) {
   await page.keyboard.press("ArrowRight");
   check("Story reduced-motion: kein Überblenden (vorige Szene sofort weg)", await page.evaluate(() =>
     document.querySelectorAll(".story-scenes > .scene:not([hidden])").length === 1));
+  await go("country");
+  check("Story reduced-motion: Stempel ohne Animation", await page.evaluate(() =>
+    [...document.querySelectorAll(".story .is-current .stamp")].every((x) => getComputedStyle(x).animationName === "none")));
   await closeEsc();
   await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // ---------- 11b. Genre, Jahrzehnt, Land (v9): Vorladen, Stempel nacheinander, Screenshots ----------
+  await open();
+  check("Story: Bilder der Genre-Szene (3. Szene) schon beim Vorspann auf eager", await page.evaluate(() => {
+    const imgs = [...document.querySelectorAll('.story [data-scene="genre"] .mosaic img')];
+    return imgs.length === 6 && imgs.every((i) => i.loading === "eager" && /^https:\/\/image\.tmdb\.org\/t\/p\/w500\//.test(i.src));
+  }));
+  for (const name of ["genre", "decade", "country"]) {
+    await go(name);
+    await imgsReady();
+    await page.waitForTimeout(name === "country" ? 1600 : 400); // Stempel und Überblenden abwarten
+    await page.screenshot({ path: path.join(SHOTS, `story-${name}-390.png`) });
+  }
+  const stamps = await page.evaluate(() => [...document.querySelectorAll(".story .is-current .stamp")].map((x) => ({
+    anim: getComputedStyle(x).animationName, delay: parseFloat(getComputedStyle(x).animationDelay), text: x.textContent })));
+  check("Story: drei Pass-Stempel drücken sich nacheinander auf (stamp-in, steigende Verzögerung)", stamps.length === 3 && stamps.every((x) => x.anim === "stamp-in")
+    && stamps[0].delay < stamps[1].delay && stamps[1].delay < stamps[2].delay, JSON.stringify(stamps));
+  check("Story: Land-Szene „+ 2 weitere Länder“ auf dem Boden", (await page.textContent(".story .is-current .recap-sub")) === "+ 2 weitere Länder",
+    await page.textContent(".story .is-current .recap-sub"));
+  await closeEsc();
 
   // ---------- 12. 2025: Szenen ohne Daten entfallen ----------
   await page.click('#insights-years .chip:has-text("2025")');

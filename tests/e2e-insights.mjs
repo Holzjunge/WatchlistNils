@@ -104,7 +104,8 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     const u = new URL(route.request().url());
     if (u.origin === ORIGIN) return route.continue();
     if (/fonts\.(googleapis|gstatic)\.com/.test(u.hostname)) return route.abort();
-    if (u.hostname === "image.tmdb.org") return route.fulfill({ status: 200, contentType: "image/svg+xml", body: img(u.pathname) });
+    if (u.hostname === "image.tmdb.org") return /kaputt/.test(u.pathname) ? route.fulfill({ status: 404, body: "" }) // Ausfall (Raster neu verteilen)
+      : route.fulfill({ status: 200, contentType: "image/svg+xml", body: img(u.pathname) });
     if (u.hostname !== "api.themoviedb.org") { problems.push("Unerwartete Anfrage: " + u.href); return route.abort(); }
     const p = u.pathname;
     let m;
@@ -234,7 +235,8 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     d = await duo("Lieblingsschauspieler");
     check("2026: Schauspieler-Karte mit Foto im Duoton", d && /has-media/.test(d.cls) && tmdbOnly([d.src]) && d.src.endsWith("/louis.jpg"), JSON.stringify(d));
     d = await duo("Lieblingsgenre");
-    check("2026: Karte ohne Bild = Gel-Fläche (kein img)", d && /no-media/.test(d.cls) && d.src === null, JSON.stringify(d));
+    check("2026: Genre-Karte = Wand aus 6 Drama-Postern (TMDB, nach Stunden), Text auf dem Boden", d && /has-media/.test(d.cls) && d.wall.length === 6 && tmdbOnly(d.wall)
+      && ["/tv10.jpg", "/tv11.jpg", "/tv13.jpg", "/movie1.jpg", "/movie4.jpg", "/movie2.jpg"].every((f, i) => d.wall[i].endsWith(f)) && d.floor, JSON.stringify(d));
     check("2026: 53 Stunden", (await hours()) === "53", await hours());
     check("2026: 5 Filme, 3 Serien, 42 Folgen", (await facts()) === "5 Filme, 3 Serien, 42 Folgen", await facts());
     check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"

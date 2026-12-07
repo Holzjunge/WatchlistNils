@@ -190,6 +190,29 @@ html.story-lock, html.story-lock body { overflow: hidden; }
 @keyframes share-busy { to { background: #f7c56e; } }
 .story-toasts { z-index: 7; } /* Hinweise (z. B. „Bild gespeichert“) im modalen Dialog, über der Bühne */
 
+/* Genre, Jahrzehnt, Land (recapScenesMore.js); Stempel skalieren über ihren eigenen Container (cqw in recap.css) */
+.story .genre-wall { inset: -3cqh -16cqi auto; gap: 2.4cqi; }
+.story .genre-head .recap-name { font-size: clamp(3rem, 17cqi, 7rem); }
+.story .genre-pct { font-size: clamp(1.8rem, 9cqi, 3.6rem); }
+.story .share-bar { height: 14px; border-radius: 7px; }
+.story .share-legend { font-size: 1.05rem; gap: 4px 18px; }
+.story .share-legend li::before { width: 11px; height: 11px; }
+.story .decade-film { gap: 10px; padding: 22px 0; }
+.story .decade-film .mosaic-tile { width: 28%; }
+.story .scene-story.scene-decade.has-media .scene-body { padding-top: 16px !important; background: none; }
+.story .decade-cols { height: 17cqh; gap: 6px; }
+.story .decade-axis { font-size: 1rem; gap: 6px; }
+.story .scene-country .stamps { margin-top: calc(84px + env(safe-area-inset-top)); }
+.story .scene-story.scene-country .scene-body { padding-top: 12px; }
+.story .stamp-1 { top: 27%; left: 4%; width: 62cqw; }
+.story .stamp-2 { top: 6%; right: 3%; width: 38cqw; }
+.story .stamp-3 { top: 60%; bottom: auto; right: 7%; width: 42cqw; }
+.story .stamps[data-n="2"] .stamp-1 { top: 36%; }
+.story .stamps[data-n="2"] .stamp-2 { top: 14%; }
+/* Stempel drücken sich nacheinander auf (nicht bei reduced-motion) */
+.story:not(.is-still) .scene-country.is-current .stamp { animation: stamp-in 0.42s cubic-bezier(0.3, 1.5, 0.6, 1) both; animation-delay: calc(0.25s + var(--k) * 0.38s); }
+@keyframes stamp-in { from { scale: 1.3; opacity: 0; } 45% { opacity: 1; } }
+
 @media (min-width: 700px) {
   .story-stage {
     width: min(calc(100vw - 160px), calc(100dvh * 9 / 16));
@@ -207,5 +230,5 @@ html.story-lock, html.story-lock body { overflow: hidden; }
   .story-scenes > .is-entering, .story-bar.now i, .story-leader, .leader-dial, .leader-num { animation: none; }
   .story-bar.now i { transform: none; }
   .story-head { transition: none; }
-  .story .ticket-share[aria-busy="true"] { animation: none; }
+  .story .ticket-share[aria-busy="true"], .story .stamp { animation: none !important; }
 }
