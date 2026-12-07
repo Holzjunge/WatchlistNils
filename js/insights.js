@@ -136,9 +136,25 @@ function item(r) {
   };
 }
 
-/** Genres eines Typs: {hours, titles}, je Top 8 + „Sonstige“; Minuten werden auf die Genres eines Titels geteilt. */
-function genreLists(rows, info) {
-  const map = new Map(); // name → {id, name, minutes, keys}
+const MAX_POSTERS = 6;
+const byMinutes = (a, b) => b.minutes - a.minutes || String(a.e.title).localeCompare(String(b.e.title), "de");
+/** Bis zu 6 Poster-URLs (ohne Doppelte) der Zeilen, nach Minuten absteigend. Gefiltert auf TMDB wird beim Rendern. */
+function postersOf(rows) {
+  const out = [];
+  for (const r of [...rows].sort(byMinutes)) {
+    const u = r.e.poster;
+    if (typeof u === "string" && u && !out.includes(u)) out.push(u);
+    if (out.length === MAX_POSTERS) break;
+  }
+  return out;
+}
+
+/**
+ * Genres eines Typs: {hours, titles}, je Top 8 + „Sonstige“; Minuten werden auf die Genres eines Titels geteilt.
+ * withPosters: Einträge von hours bekommen posters (bis zu 6, nach Minuten; Rückblick-Mosaik).
+ */
+function genreLists(rows, info, withPosters = false) {
+  const map = new Map(); // name → {id, name, minutes, keys, rows}
   let knownMinutes = 0;
   let knownTitles = 0;
   for (const r of rows) {
@@ -150,38 +166,54 @@ function genreLists(rows, info) {
     knownTitles++;
     for (const g of genres) {
       const name = g.name.trim();
-      if (!map.has(name)) map.set(name, { id: g.id ?? null, name, minutes: 0, keys: new Set() });
+      if (!map.has(name)) map.set(name, { id: g.id ?? null, name, minutes: 0, keys: new Set(), rows: [] });
       const x = map.get(name);
       x.minutes += r.minutes / genres.length;
       x.keys.add(r.e.key);
+      x.rows.push(r);
     }
   }
   const all = [...map.values()];
-  const list = (value, total) => {
+  const list = (value, total, posters) => {
     const sorted = [...all].sort((a, b) => value(b) - value(a) || byName(a, b));
-    const top = sorted.slice(0, TOP_GENRES).map((g) => ({ id: g.id, name: g.name, value: value(g) }));
+    const extra = (g) => (posters ? { posters: postersOf(g.rows) } : {});
+    const top = sorted.slice(0, TOP_GENRES).map((g) => ({ id: g.id, name: g.name, value: value(g), ...extra(g) }));
     const rest = sorted.slice(TOP_GENRES);
     if (rest.length) {
       const keys = new Set(rest.flatMap((g) => [...g.keys]));
-      top.push({ id: null, name: OTHER_GENRES, value: value({ minutes: rest.reduce((s, g) => s + g.minutes, 0), keys }) });
+      const restRows = [...new Set(rest.flatMap((g) => g.rows))];
+      const other = { minutes: rest.reduce((s, g) => s + g.minutes, 0), keys, rows: restRows };
+      top.push({ id: null, name: OTHER_GENRES, value: value(other), ...extra(other) });
     }
     return top.map((g) => ({ ...g, share: total > 0 ? g.value / total : 0 }));
   };
-  return { hours: list((g) => g.minutes, knownMinutes), titles: list((g) => g.keys.size, knownTitles) };
+  return { hours: list((g) => g.minutes, knownMinutes, withPosters), titles: list((g) => g.keys.size, knownTitles, false) };
 }
 
+const yearOf = (r) => Number.parseInt(r.e.year, 10);
+
+/** Jahrzehnte mit Daten (aufsteigend) mit minutes, titles und posters (bis zu 6, nach Minuten). */
 function decades(rows) {
   const map = new Map();
   for (const r of rows) {
-    const y = Number.parseInt(r.e.year, 10);
+    const y = yearOf(r);
     if (!Number.isFinite(y)) continue;
     const d = Math.floor(y / 10) * 10;
-    if (!map.has(d)) map.set(d, { decade: d, label: `${d}er`, minutes: 0, titles: 0 });
+    if (!map.has(d)) map.set(d, { decade: d, label: `${d}er`, minutes: 0, titles: 0, rows: [] });
     const x = map.get(d);
     x.minutes += r.minutes;
     x.titles++;
+    x.rows.push(r);
   }
-  return [...map.values()].sort((a, b) => a.decade - b.decade);
+  return [...map.values()].sort((a, b) => a.decade - b.decade)
+    .map(({ rows: list, ...d }) => ({ ...d, posters: postersOf(list) }));
+}
+
+/** Titel mit dem kleinsten Erscheinungsjahr (bei Gleichstand: mehr Minuten, dann Titel) oder null. */
+function oldest(rows) {
+  const best = rows.filter((r) => Number.isFinite(yearOf(r)))
+    .sort((a, b) => yearOf(a) - yearOf(b) || byMinutes(a, b))[0];
+  return best ? { title: best.e.title, year: yearOf(best), poster: best.e.poster ?? null } : null;
 }
 
 function countries(rows, info) {
@@ -298,8 +330,9 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
     undated,
     topMonth,
     monthly,
-    genres: { movie: genreLists(movieRows, info), tv: genreLists(tvRows, info), all: genreLists(rows, info) },
+    genres: { movie: genreLists(movieRows, info), tv: genreLists(tvRows, info), all: genreLists(rows, info, true) },
     decades: decades(rows),
+    oldest: oldest(rows),
     countries: countries(rows, info),
     topShows: tvRows.filter((r) => r.minutes > 0).sort((a, b) => b.minutes - a.minutes || String(a.e.title).localeCompare(String(b.e.title), "de"))
       .slice(0, TOP_LIST).map(item),

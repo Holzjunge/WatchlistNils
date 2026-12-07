@@ -180,7 +180,7 @@ test("Genres: Top 8 + Sonstige; Titel ohne Infos fallen heraus", () => {
   const g = summarize({ entries, minutesByKey: minutes, info, year: 2026 }).genres.all;
   assert.equal(g.hours.length, 9);
   assert.deepEqual(g.hours.slice(0, 8).map((x) => x.name), ["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7"]);
-  assert.deepEqual(g.hours[8], { id: null, name: OTHER_GENRES, value: 92 + 91, share: 183 / 955 });
+  assert.deepEqual(g.hours[8], { id: null, name: OTHER_GENRES, value: 92 + 91, share: 183 / 955, posters: [] });
   assert.equal(g.titles[8].name, OTHER_GENRES);
   assert.equal(g.titles[8].value, 2);
   assert.equal(g.titles[8].share, 2 / 10);
@@ -190,10 +190,10 @@ test("Genres: Top 8 + Sonstige; Titel ohne Infos fallen heraus", () => {
 
 test("Jahrzehnte nach Erscheinungsjahr", () => {
   assert.deepEqual(run(null).decades, [
-    { decade: 1990, label: "1990er", minutes: 240, titles: 1 },
-    { decade: 2000, label: "2000er", minutes: 90, titles: 1 },
-    { decade: 2010, label: "2010er", minutes: 500, titles: 2 },
-    { decade: 2020, label: "2020er", minutes: 600, titles: 1 },
+    { decade: 1990, label: "1990er", minutes: 240, titles: 1, posters: [] },
+    { decade: 2000, label: "2000er", minutes: 90, titles: 1, posters: [] },
+    { decade: 2010, label: "2010er", minutes: 500, titles: 2, posters: [] },
+    { decade: 2020, label: "2020er", minutes: 600, titles: 1, posters: [] },
   ]);
   assert.deepEqual(run(2025).decades.map((d) => [d.label, d.minutes]), [["2010er", 300]]);
 });
@@ -317,7 +317,7 @@ test("Genres ohne Namen werden übersprungen", () => {
   const entries = [E({ key: "movie:1", mediaType: "movie", from: "2026-01-01", year: 2000 })];
   const info = new Map([["movie:1", { genres: [{ id: 28, name: "Action" }, { id: 99, name: "" }, { id: 7 }], countries: [] }]]);
   const g = summarize({ entries, minutesByKey: new Map([["movie:1", { minutes: 100 }]]), info, year: null }).genres.all;
-  assert.deepEqual(g.hours, [{ id: 28, name: "Action", value: 100, share: 1 }]);
+  assert.deepEqual(g.hours, [{ id: 28, name: "Action", value: 100, share: 1, posters: [] }]);
   assert.deepEqual(g.titles, [{ id: 28, name: "Action", value: 1, share: 1 }]);
   // nur namenlose Genres → Titel ohne Genre-Info
   const none = summarize({ entries, minutesByKey: new Map([["movie:1", { minutes: 100 }]]),
@@ -344,4 +344,67 @@ test("undatedEntries: genau die Titel ohne gültiges Datum, nach Titel (de) sort
     assert.equal(summarize({ entries, year, today: "2026-12-07" }).undated, list.length);
   }
   assert.deepEqual(undatedEntries(undefined), []);
+});
+
+// ---------- Rückblick: Poster je Genre und Jahrzehnt, ältester Titel ----------
+
+const PO = (n) => `https://image.tmdb.org/t/p/w342/p${n}.jpg`;
+const withPosters = () => ENTRIES.map((e, i) => ({ ...e, poster: i === 3 ? null : PO(i + 1) }));
+
+test("Genres (alle): posters nach Minuten, ohne fehlende; titles und movie/tv ohne posters", () => {
+  const g = summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: null }).genres;
+  // Drama: Severance 600, Dark 400, Inception 100
+  assert.deepEqual(g.all.hours.map((x) => [x.name, x.posters]), [
+    ["Drama", [PO(5), PO(3), PO(2)]],
+    ["Action", [PO(1)]], // „Ohne Datum“ hat kein Poster
+    ["Mystery", [PO(3)]],
+    ["Science-Fiction", [PO(1)]],
+  ]);
+  assert.ok(g.all.titles.every((x) => !("posters" in x)));
+  assert.ok(g.movie.hours.every((x) => !("posters" in x)));
+  // Jahr: Minuten im Jahr zählen für die Reihenfolge
+  const y = summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: 2026 }).genres.all.hours;
+  assert.deepEqual(y[0].posters, [PO(5), PO(3)]);
+});
+
+test("Genres: höchstens 6 Poster, doppelte URLs nur einmal, Sonstige mit Postern der Rest-Genres", () => {
+  const entries = [];
+  const info = new Map();
+  const minutes = new Map();
+  for (let i = 0; i < 10; i++) {
+    const key = `movie:${i}`;
+    entries.push(E({ key, mediaType: "movie", from: "2026-01-01", year: 2000, title: `T${i}`, poster: i === 9 ? PO(8) : PO(i) }));
+    info.set(key, { genres: i < 8 ? [{ id: 1, name: "Drama" }] : [{ id: 2, name: "Western" }, { id: 3, name: "Krimi" }], countries: [] });
+    minutes.set(key, { minutes: 100 + i, episodes: 0 });
+  }
+  const h = summarize({ entries, minutesByKey: minutes, info, year: null }).genres.all.hours;
+  assert.deepEqual(h[0].posters, [PO(7), PO(6), PO(5), PO(4), PO(3), PO(2)]);
+  assert.deepEqual(h.find((x) => x.name === "Krimi").posters, [PO(8)]); // T9 und T8 teilen sich ein Poster
+});
+
+test("Jahrzehnte: posters nach Minuten (bis 6), ohne Poster leer", () => {
+  const d = summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: null }).decades;
+  assert.deepEqual(d.map((x) => [x.label, x.posters]), [
+    ["1990er", [PO(1)]], ["2000er", []], ["2010er", [PO(3), PO(2)]], ["2020er", [PO(5)]],
+  ]);
+  const entries = Array.from({ length: 8 }, (_, i) => E({ key: `movie:${i}`, mediaType: "movie", title: `T${i}`, year: 1980 + i, poster: PO(i) }));
+  const mins = new Map(entries.map((e, i) => [e.key, { minutes: 10 * (i + 1) }]));
+  const d80 = summarize({ entries, minutesByKey: mins, year: null }).decades;
+  assert.deepEqual(d80[0].posters, [PO(7), PO(6), PO(5), PO(4), PO(3), PO(2)]);
+});
+
+test("oldest: kleinstes Jahr im Zeitraum, Gleichstand nach Minuten, sonst null", () => {
+  assert.deepEqual(summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: null }).oldest,
+    { title: "Matrix", year: 1999, poster: PO(1) });
+  // 2025: nur Inception (2010) und Dark (2017)
+  assert.deepEqual(run(2025).oldest, { title: "Inception", year: 2010, poster: null });
+  assert.equal(run(2020).oldest, null);
+  const entries = [
+    E({ key: "movie:1", mediaType: "movie", title: "B", year: 1979 }),
+    E({ key: "movie:2", mediaType: "movie", title: "A", year: "1979" }),
+    E({ key: "movie:3", mediaType: "movie", title: "Ohne Jahr", year: null }),
+  ];
+  const mins = new Map([["movie:1", { minutes: 120 }], ["movie:2", { minutes: 90 }], ["movie:3", { minutes: 500 }]]);
+  assert.deepEqual(summarize({ entries, minutesByKey: mins, year: null }).oldest, { title: "B", year: 1979, poster: null });
+  assert.equal(summarize({ entries: [entries[2]], minutesByKey: mins, year: null }).oldest, null);
 });
