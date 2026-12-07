@@ -100,5 +100,5 @@ export function recap(s, { year, busy, onOpen, scrollLeft = 0 }) {
   touching = false;
   dotsFor(track, dots, false); // sofort, damit der Fokus auf einem Punkt wiederhergestellt werden kann
   requestAnimationFrame(() => { track.scrollLeft = scrollLeft; syncDots(track, dots); });
-  return el("section", { class: "recap", "aria-label": "Rückblick-Karten", tabindex: "-1" }, track, dots);
+  return el("section", { class: "recap", "aria-label": "Rückblick-Karten" }, track, dots);
 }

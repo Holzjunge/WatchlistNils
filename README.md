@@ -60,6 +60,7 @@ Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“
 
 **Was du siehst:**
 
+- **Start-Kachel** „Dein Jahr 2026“ (bzw. „Deine Watchlist-Geschichte“) mit einer Collage deiner meistgeschauten Titel und dem Knopf **„Rückblick ansehen“** (siehe unten).
 - **Rückblick-Karten** zum Wischen (am Computer als Raster): Stunden (mit Filmen, Serien, Folgen), Lieblingsgenre, meistgeschaute Serie, stärkster Monat, Lieblingsschauspieler, Lieblingsjahrzehnt, Top-Land und Rewatch-Champion. Karten ohne Daten fallen weg.
 - **Stunden pro Monat** als Säulen (bei „Alle Zeiten“ Stunden pro Jahr), auf Wunsch auch als Tabelle.
 - **Genres** nach Stunden, mit Umschalter **„Titel“** (Anteil der Titel) und **Alle / Filme / Serien**.
@@ -77,8 +78,25 @@ Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“
 **Grenzen:**
 
 - Rewatches haben kein eigenes Datum. Sie zählen im selben Zeitraum wie die erste Sichtung.
-- Titel **ohne Datum** zählen nur bei **„Alle Zeiten“**. Ein Hinweis oben nennt, wie viele es sind.
+- Titel **ohne Datum** zählen nur bei **„Alle Zeiten“**. Unter den Rückblick-Karten steht, wie viele es sind; **„… Titel ohne Datum anzeigen“** klappt die Liste auf. Ein Tipp auf einen Titel („Datum +“) öffnet das Gesehen-Fenster direkt im Datumsfeld, so trägst du das Datum gleich nach. Danach zählt der Titel im passenden Jahr mit.
 - Die **Besetzung** (Schauspieler, Regie) wird beim ersten Öffnen einmal für alle gesehenen Titel geladen („Lade Besetzung …“). Bei vielen Titeln dauert das einen Moment; danach ist sie im Browser gespeichert und kommt sofort.
+
+Screenshots: `tests/screenshots/statistik-390.png` (Statistik mit Start-Kachel).
+
+#### Jahresrückblick als Story
+
+**„Rückblick ansehen“** auf der Start-Kachel spielt deinen Rückblick für den gewählten Zeitraum **im Vollbild** ab, wie eine Story: nach einem kurzen Vorfilm (Countdown 3-2-1) der Vorspann „Dein Jahr …“, dann je eine Szene für Stunden, Lieblingsgenre, Serie, Monat, Schauspieler, Jahrzehnt, Land und Rewatch-Champion (Szenen ohne Daten fallen weg) und am Ende die **Eintrittskarte** mit allen Zahlen. Jede Szene steht etwa 6 Sekunden; die Balken oben zeigen den Fortschritt.
+
+- **Tippen:** rechts oder in der Mitte weiter, im linken Drittel zurück (Tippen während des Countdowns beendet ihn).
+- **Gedrückt halten** pausiert, solange der Finger liegt.
+- **Nach unten wischen** schließt die Story, ebenso **✕** oben rechts.
+- **Tastatur:** **→** weiter, **←** zurück, **Leertaste** Pause/Weiter, **Esc** schließen.
+- **Pause-Knopf** oben neben dem ✕; im Hintergrund (anderer Tab, Bildschirm aus) pausiert die Story von selbst.
+- **Weniger Bewegung** (Systemeinstellung „Bewegung reduzieren“): kein Countdown, kein Hochzählen, kein Überblenden und **kein automatisches Weiterschalten**, du blätterst selbst.
+
+**Als Bild teilen:** Auf der Eintrittskarte erstellt **„Als Bild teilen“** ein Bild (PNG, 1080 × 1920) im Look der Karte, oben mit den Postern deiner meistgeschauten Titel. Auf dem Handy öffnet sich das **Teilen-Menü** (z. B. für Nachrichten), sonst wird das Bild als `watchlist-rueckblick-2026.png` **heruntergeladen**. Das Bild enthält **nur Statistik** (Zeitraum, Stunden, Anzahl Filme/Serien/Folgen, Lieblingsgenre, Top-Serie, Lieblingsschauspieler) – keinen Kontonamen, keine E-Mail und keinen Schlüssel.
+
+Screenshots: `tests/screenshots/story-intro-390.png` (Vorspann), `tests/screenshots/story-390.png` (Szene der Story), `tests/screenshots/share-ticket.png` (geteiltes Bild).
 
 ### Seh-Verlauf importieren
 
@@ -203,7 +221,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients (läuft au
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“; je 390 und 1280 px breit, dazu „Meine Dienste“ als `dienste-390.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“; je 390 und 1280 px breit, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
 
 ## Technik
 
