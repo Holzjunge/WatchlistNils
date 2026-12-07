@@ -6,6 +6,7 @@ import { normalizeResult } from "../logic.js";
 import { state, hooks, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
 import { $, el, toast } from "../ui.js";
 import { handleError, pooled } from "../actions.js";
+import { offlineOr, isOfflineError } from "../pwa.js";
 import { loadFriends, saveFriends } from "./share.js";
 import { renderCompare, formatDate } from "./compareView.js";
 import { showView } from "./nav.js";
@@ -72,7 +73,7 @@ export function fetchFriend(id, { force = false } = {}) {
       else {
         console.warn("Freund laden", err);
         rec.status = rec.profile ? "ok" : "error"; // ältere Daten bleiben sichtbar
-        if (current === id) toast("Das Profil konnte nicht geladen werden.", "error");
+        if (current === id) toast(offlineOr(err, "Das Profil konnte nicht geladen werden."), "error");
       }
       return rec;
     })
@@ -115,7 +116,7 @@ export async function removeFriend(id) {
   } catch (err) {
     if (err?.status === 401) { handleError(err, "Freund entfernen"); return; }
     console.warn("Freund entfernen", err);
-    toast("Der Freund konnte nicht entfernt werden.", "error");
+    toast(offlineOr(err, "Der Freund konnte nicht entfernt werden."), "error");
     return;
   } finally {
     removing.delete(id);
@@ -158,7 +159,7 @@ async function addFromInput() {
     adding = false;
     if (err?.status === 401) { handleError(err, "Freund speichern"); return; }
     console.warn("Freund speichern", err);
-    setHint("Der Freund konnte nicht gespeichert werden. Versuche es noch einmal.");
+    setHint(isOfflineError(err) ? offlineOr(err, "Der Freund konnte nicht gespeichert werden.") : "Der Freund konnte nicht gespeichert werden. Versuche es noch einmal.");
     return;
   }
   adding = false;
@@ -189,7 +190,7 @@ export async function handleFriendLink(id) {
   } catch (err) {
     if (err?.status === 401) { handleError(err, "Freund speichern"); return false; }
     console.warn("Freund speichern", err);
-    toast("Der Freund konnte nicht gespeichert werden.", "error");
+    toast(offlineOr(err, "Der Freund konnte nicht gespeichert werden."), "error");
     return false;
   }
   toast(`${friendName(rec)} ist jetzt dein Freund.`);

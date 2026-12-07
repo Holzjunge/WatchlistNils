@@ -3,7 +3,7 @@ import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, keyOf, onList } from "./state.js";
 import { $, toast } from "./ui.js";
 import { reinsertAt, createKeyChain } from "./logic.js";
-import { isOfflineError } from "./pwa.js";
+import { isOfflineError, OFFLINE_ERROR } from "./pwa.js";
 
 export function handleError(err, context) {
   console.warn(context, err);
@@ -14,7 +14,7 @@ export function handleError(err, context) {
     return;
   }
   if (isOfflineError(err)) {
-    toast(`${context}: Du bist offline. Versuch es noch einmal, sobald du wieder online bist.`, "error");
+    toast(`${context}: ${OFFLINE_ERROR}`, "error");
     return;
   }
   const detail = err?.status ? err.message : "Keine Verbindung zu TMDB.";

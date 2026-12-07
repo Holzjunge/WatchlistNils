@@ -9,6 +9,7 @@ import { state, hooks, keyOf, onSeenChanged, onWatchlistChanged, onStatsChanged 
 import { loadSettings, saveSettings } from "../store.js";
 import { $, toast } from "../ui.js";
 import { handleError, today, withDetailsList, updateDetailsDescription } from "../actions.js";
+import { offlineOr } from "../pwa.js";
 import { currentTotals } from "./seen.js";
 
 export const PROFILE_LIST_NAME = "Watchlist-App: Profil";
@@ -143,7 +144,7 @@ export function runSync({ manual = false } = {}) {
         return;
       }
       console.warn(SYNC_ERROR, err);
-      toast(SYNC_ERROR, "error");
+      toast(offlineOr(err, SYNC_ERROR), "error");
     } finally {
       running = null;
       setShare({ syncing: false });
@@ -176,7 +177,7 @@ async function shareProfile() {
     busy = false;
     renderProfile();
     if (err?.status === 401) handleError(err, "Profil freigeben");
-    else { console.warn("Profil freigeben", err); toast("Profil konnte nicht freigegeben werden.", "error"); }
+    else { console.warn("Profil freigeben", err); toast(offlineOr(err, "Profil konnte nicht freigegeben werden."), "error"); }
     return;
   }
   toast("Dein Profil ist freigegeben.");
@@ -219,7 +220,7 @@ async function stopSharing() {
       busy = false;
       renderProfile();
       if (err?.status === 401) handleError(err, "Freigabe beenden");
-      else { console.warn("Freigabe beenden", err); toast("Die Freigabe konnte nicht beendet werden.", "error"); }
+      else { console.warn("Freigabe beenden", err); toast(offlineOr(err, "Die Freigabe konnte nicht beendet werden."), "error"); }
       return;
     }
   }

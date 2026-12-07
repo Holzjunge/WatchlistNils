@@ -1,6 +1,6 @@
 // End-to-End-Checks für die App fürs Handy (PWA): Manifest und Icons, Service Worker aktiv und steuernd,
 // Offline-Neuladen zeigt die Watchlist aus dem Cache samt Banner, Schreibfehler offline mit klarer Meldung,
-// POST und Auth nie im Cache, Abmelden leert die Daten-Caches, Update-Hinweis „Neu laden“ ohne Schleife.
+// POST und Auth nie im Cache, Abmelden leert die Daten-Caches. Updates: tests/e2e-pwaUpdate.mjs. Dazu die Login-Rückkehr (iPhone-App).
 // Wird von tests/e2e.mjs aufgerufen. Einziger Kontext MIT Service Worker (alle anderen: serviceWorkers "block").
 //
 // Playwright und SW: Chromium meldet Anfragen, die der SW selbst per fetch() stellt, an context.route (nicht an
@@ -8,8 +8,7 @@
 // am Kontext, und „offline“ wird doppelt simuliert: context.setOffline(true) (navigator.onLine, Ereignisse) und
 // zusätzlich bricht der Mock jede Anfrage mit „internetdisconnected“ ab, falls die Emulation den SW nicht erfasst.
 
-import fs from "node:fs";
-import path from "node:path";
+import { runPwaUpdateE2E } from "./e2e-pwaUpdate.mjs";
 
 const SETTINGS = { readToken: "READ_PWA", accessToken: "acc_pwa", sessionId: "sess_pwa", accountId: 42, accountObjectId: "obj_pwa", detailsListId: 81 };
 const mv = (id, title) => ({ id, title, release_date: "2020-01-01", poster_path: `/m${id}.jpg`, vote_average: 7.5, overview: "" });
@@ -113,11 +112,17 @@ export async function runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, R
     const apiBefore = hits.api;
     await page.waitForFunction(async () => (await (await caches.open("wl-data")).keys()).some((r) => r.url.includes("/account/42/watchlist/movies")));
     check("PWA: SW-Anfragen laufen über den Kontext-Mock (kein echtes Netz)", apiBefore > 0 && problems.length === 0, problems.join(" | "));
-    const shellKeys = await cacheKeys("wl-shell-v1");
+    const shellName = (await page.evaluate(() => caches.keys())).find((n) => n.startsWith("wl-shell-"));
+    const shellKeys = await cacheKeys(shellName);
     check("PWA: App-Shell vorab im Cache (index.html, app.js, pwa.js, Icons)", ["index.html", "js/app.js", "js/pwa.js", "js/views/list.js", "img/icons/icon-192.png"]
       .every((f) => shellKeys?.includes(PAGE_URL + f)), String(shellKeys?.length));
     await page.waitForFunction(async () => (await caches.has("wl-img")) && (await (await caches.open("wl-img")).keys()).length > 0);
     check("PWA: Poster im Bild-Cache", (await cacheKeys("wl-img")).every((u) => u.startsWith("https://image.tmdb.org/")));
+    check("PWA: Poster mit Zeitstempel gespeichert (für „zuletzt benutzt“)", await page.evaluate(async () => {
+      const c = await caches.open("wl-img");
+      const rs = await Promise.all((await c.keys()).map((k) => c.match(k)));
+      return rs.every((r) => Number(r.headers.get("x-wl-cached-at")) > 0 && r.headers.get("content-type") === "image/svg+xml");
+    }));
 
     // ---------- POST und Auth werden nie gecacht ----------
     const writeRes = await page.evaluate(async () => {
@@ -167,33 +172,69 @@ export async function runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, R
     await page.waitForFunction(() => document.getElementById("offline-banner").textContent === "");
     check("PWA: wieder online → Banner weg", true);
 
-    // ---------- Update: neue Version wartet → Hinweis „Neu laden“ → genau ein Neuladen ----------
-    const core = fs.readFileSync(path.join(ROOT, "sw-core.js"), "utf8");
-    overrides.set("sw-core.js", core.replace(/const VERSION = \d+;/, "const VERSION = 2;"));
-    const loads = [];
-    page.on("load", () => loads.push(Date.now()));
-    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    const upd = page.locator("#toasts .toast", { hasText: "Neue Version verfügbar" });
-    await upd.waitFor({ timeout: 10000 });
-    check("PWA: neue Version → Hinweis „Neue Version verfügbar“ mit „Neu laden“", (await upd.locator("button").textContent()) === "Neu laden");
-    await upd.locator("button").click();
-    await page.waitForFunction(async () => (await caches.has("wl-shell-v2")) && !(await caches.has("wl-shell-v1")), null, { timeout: 10000 });
-    await page.waitForSelector("#list-grid .card-title");
-    await page.waitForTimeout(800);
-    check("PWA: „Neu laden“ lädt genau einmal neu, alter Shell-Cache aufgeräumt", loads.length === 1, String(loads.length));
-    check("PWA: kein weiterer Update-Hinweis nach dem Neuladen", (await page.locator("#toasts .toast", { hasText: "Neue Version" }).count()) === 0);
+    // ---------- Updates (Deploy mit Fehler, Start mit wartender Version, „Neu laden“) ----------
+    const updatedShell = await runPwaUpdateE2E({ page, check, overrides, ROOT, problems });
 
     // ---------- Abmelden leert die Daten-Caches ----------
     await page.waitForFunction(async () => (await caches.has("wl-data")) && (await caches.has("wl-img")));
     await page.click("#logout-btn");
     await page.waitForSelector("#setup:not([hidden])");
     await page.waitForTimeout(300); // späte Antworten des alten Kontos dürfen nicht zurückkommen
-    const left = await page.evaluate(async () => ({ data: await caches.has("wl-data"), img: await caches.has("wl-img"), shell: await caches.has("wl-shell-v2") }));
+    const left = await page.evaluate(async (n) => ({ data: await caches.has("wl-data"), img: await caches.has("wl-img"), shell: await caches.has(n) }), updatedShell);
     check("PWA: Abmelden löscht wl-data und wl-img, App-Shell bleibt", !left.data && !left.img && left.shell, JSON.stringify(left));
 
     check("PWA: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {
     overrides.clear();
+    await context.close();
+  }
+}
+
+// iPhone-App vom Home-Bildschirm: die Weiterleitung zu TMDB kommt nicht auf diese Seite zurück (hier: Antwort 204,
+// die Seite bleibt bei „Weiterleitung zu TMDB …“). Kommt die App wieder nach vorn, geht die Anmeldung weiter.
+export async function runLoginResumeE2E({ browser, ORIGIN, check }) {
+  const PAGE_URL = `${ORIGIN}/WatchlistNils/`;
+  let approved = false;
+  const errors = [];
+  const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => {});
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  await context.route("**/*", (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (u.origin === ORIGIN) return route.continue();
+    if (u.hostname === "www.themoviedb.org") return route.fulfill({ status: 204 });
+    if (u.hostname !== "api.themoviedb.org") return route.abort();
+    const p = u.pathname;
+    if (p === "/4/auth/request_token") return json(route, 200, { success: true, request_token: "tok_resume" });
+    if (p === "/4/auth/access_token") {
+      return approved ? json(route, 200, { success: true, access_token: "acc_r", account_id: "obj_r" }) : json(route, 401, { status_message: "not approved" });
+    }
+    if (p === "/3/authentication/session/convert/4") return json(route, 200, { success: true, session_id: "sess_r" });
+    if (p === "/3/account") return json(route, 200, { id: 42, username: "nils" });
+    return json(route, 200, { page: 1, total_pages: 1, results: [] });
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  const visible = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  try {
+    await page.goto(PAGE_URL);
+    await page.fill("#read-token", "READ_R");
+    await page.click("#login-btn");
+    await page.waitForFunction(() => !!localStorage.getItem("watchlist.pendingLogin"));
+    await page.waitForTimeout(300);
+    check("Login-Rückkehr: Seite hängt bei „Weiterleitung zu TMDB …“", (await page.textContent("#login-btn")) === "Weiterleitung zu TMDB …" && await page.isDisabled("#login-btn"));
+    await visible(); // noch nicht bei TMDB bestätigt
+    await page.waitForFunction(() => !document.getElementById("login-btn").disabled);
+    check("Login-Rückkehr: noch nicht bestätigt → Hinweis, Button wieder frei, Token bleibt gemerkt",
+      (await page.textContent("#setup-message")).includes("nicht freigegeben") && await page.evaluate(() => !!localStorage.getItem("watchlist.pendingLogin")));
+    approved = true;
+    await visible();
+    await page.waitForSelector("#app:not([hidden])");
+    const s = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
+    check("Login-Rückkehr: bestätigt → zurück in der App angemeldet, gemerkter Token gelöscht",
+      s.accessToken === "acc_r" && s.sessionId === "sess_r" && s.accountId === 42 && await page.evaluate(() => !localStorage.getItem("watchlist.pendingLogin")));
+    check("Login-Rückkehr: keine Seitenfehler", errors.length === 0, errors.join(" | "));
+  } finally {
     await context.close();
   }
 }

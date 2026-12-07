@@ -14,7 +14,7 @@ import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runNewE2E } from "./e2e-new.mjs";
-import { runPwaE2E } from "./e2e-pwa.mjs";
+import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -43,7 +43,12 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   if (!url.pathname.startsWith(BASE_PATH)) { res.writeHead(404).end(); return; }
   let rel = decodeURIComponent(url.pathname.slice(BASE_PATH.length)) || "index.html";
-  if (overrides.has(rel)) { res.writeHead(200, { "content-type": TYPES[path.extname(rel)] }).end(overrides.get(rel)); return; }
+  if (overrides.has(rel)) { // Inhalt oder {status} (z. B. 503 beim Deploy-Test)
+    const o = overrides.get(rel);
+    if (typeof o === "object") res.writeHead(o.status).end();
+    else res.writeHead(200, { "content-type": TYPES[path.extname(rel)] }).end(o);
+    return;
+  }
   const file = path.resolve(ROOT, rel);
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
@@ -474,8 +479,9 @@ try {
   await runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Löschen-Screenshots gespeichert (390 und 1280 px)", shotOk("loeschen"));
 
-  // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock). Screenshot nur mit SHOT_DIR=… (Ordner außerhalb des Repos).
-  await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
+  // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock), Screenshot des Dialogs in tests/screenshots
+  await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: SHOTS });
+  check("Dienste-Screenshot gespeichert (390 px)", fs.statSync(path.join(SHOTS, "dienste-390.png")).size > 2000);
 
   // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
   await runSortE2E({ browser, ORIGIN, PAGE_URL, check });
@@ -489,6 +495,7 @@ try {
 
   // 19. App fürs Handy: Manifest, Service Worker, Offline-Neuladen, Abmelden leert Caches (einziger Kontext mit SW)
   await runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, ROOT });
+  await runLoginResumeE2E({ browser, ORIGIN, check });
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

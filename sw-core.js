@@ -1,16 +1,19 @@
 // Gemeinsamer Kern des Service Workers: Cache-Namen, App-Shell-Liste und die Entscheidung, wie eine Anfrage
 // behandelt wird. Klassisches Skript (kein Modul): sw.js lädt es per importScripts, die Unit-Tests per node:vm.
 // Neue Datei unter js/, css/ oder img/? → in SHELL eintragen (tests/sw.test.js prüft das).
-// Neue Version ausliefern: VERSION erhöhen, dann installiert der Browser den neuen SW und zeigt „Neue Version“.
+// VERSION ist ein Inhalts-Hash der Shell: nach jeder Änderung `node tools/sw-version.mjs` (npm test prüft es).
+// Nur ein neuer Hash bringt eine neue Version: der neue SW lädt die komplette Shell in einen neuen Cache.
 (function (root) {
   "use strict";
 
-  const VERSION = 1;
-  const SHELL_CACHE = `wl-shell-v${VERSION}`;
+  const VERSION = "012cdab6cc96";
+  const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
   const DATA_MAX = 1000; // TMDB-Antworten (FIFO, ein erneutes Speichern rückt nach hinten)
-  const IMG_MAX = 400; // Poster und Logos
+  const IMG_MAX = 1000; // Poster und Logos (zuletzt benutzte bleiben, siehe sw.js)
+  const IMG_TRIM_EVERY = 25; // erst nach so vielen neuen Bildern kürzen
+  const IMG_REFRESH_MS = 24 * 60 * 60 * 1000; // ein Treffer rückt höchstens einmal am Tag nach hinten
 
   // Pfade relativ zum Scope (…/WatchlistNils/).
   const SHELL = [
@@ -86,7 +89,7 @@
 
   /**
    * Wie behandelt der SW diese Anfrage? → "pass" (nicht anfassen), "navigate" (Netz zuerst, sonst index.html),
-   * "shell" (App-Datei: Cache, im Hintergrund aktualisieren), "data" (TMDB-API: Netz zuerst, sonst Cache),
+   * "shell" (App-Datei: nur aus dem versionierten Cache), "data" (TMDB-API: Netz zuerst, sonst Cache),
    * "image" (TMDB-Bilder: Cache zuerst, begrenzt).
    * opts: {mode: request.mode, scope: registration.scope}
    */
@@ -106,5 +109,5 @@
     return SHELL_SET.has(rel) && rel !== "index.html" ? "shell" : "pass";
   }
 
-  root.WLSW = { VERSION, SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, SHELL, isAuthPath, strategyFor };
+  root.WLSW = { VERSION, SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, IMG_TRIM_EVERY, IMG_REFRESH_MS, SHELL, isAuthPath, strategyFor };
 })(typeof self !== "undefined" ? self : globalThis);

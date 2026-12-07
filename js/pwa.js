@@ -18,48 +18,84 @@ export function reloadedRecently(lastAt, now = Date.now()) {
   return Number.isFinite(t) && t > 0 && now - t >= 0 && now - t < RELOAD_GUARD_MS;
 }
 
+export const UPDATE_CHECK_MS = 60 * 60 * 1000;
+
+/** Beim Zurückkehren zur App höchstens einmal pro Stunde nach einer neuen Version fragen. */
+export function updateCheckDue(lastAt, now = Date.now()) {
+  return !(lastAt > 0) || now - lastAt >= UPDATE_CHECK_MS || now < lastAt;
+}
+
 let updateToast = null;
-let userAskedReload = false;
+let reloadReason = null; // "user" (Klick auf „Neu laden“) oder "startup" (wartende Version beim Start)
+
+function activate(worker, reason) {
+  reloadReason = reason;
+  if (worker.state === "redundant") { reloadNow(); return; }
+  worker.postMessage({ type: "skip-waiting" });
+  // Wird die Version beim Start nicht aktiv (Browser hält den alten SW noch), bleibt der Hinweis „Neu laden“.
+  if (reason === "startup") {
+    setTimeout(() => { if (reloadReason === "startup") { reloadReason = null; offerUpdate(worker); } }, 3000);
+  }
+}
+
+function reloadNow() {
+  const reason = reloadReason;
+  reloadReason = null;
+  if (reason === "startup") {
+    // Automatisch höchstens einmal in 10 s (Schutz vor Neulade-Schleifen); ein Klick des Nutzers lädt immer.
+    let last = null;
+    try { last = sessionStorage.getItem(RELOAD_KEY); } catch { /* egal */ }
+    if (reloadedRecently(last)) return;
+    try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch { /* egal */ }
+  }
+  location.reload();
+}
+
+/** Nach dem Laden der Seite und einer kurzen Pause (laufende Update-Prüfung des Browsers abwarten). */
+function whenSettled(fn) {
+  const later = () => setTimeout(fn, 300);
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later, { once: true });
+}
 
 function offerUpdate(worker) {
   if (updateToast) return;
   updateToast = toast("Neue Version verfügbar", "info", {
     ms: 10 * 60 * 1000,
-    action: {
-      label: "Neu laden",
-      onClick: () => {
-        updateToast = null;
-        userAskedReload = true;
-        if (worker.state === "redundant") { location.reload(); return; }
-        worker.postMessage({ type: "skip-waiting" });
-      },
-    },
+    action: { label: "Neu laden", onClick: () => { updateToast = null; activate(worker, "user"); } },
   });
 }
 
-/** Meldet ./sw.js an (Scope = Ordner der Seite). Neue Version wartend → Hinweis „Neu laden“. */
-export function registerServiceWorker() {
+/**
+ * Meldet ./sw.js an (Scope = Ordner der Seite). Wartet beim Start schon eine neue Version, wird sie sofort aktiv
+ * (ein Neuladen), außer applyWaiting ist false (z. B. mitten in der Anmeldung) – dann wie während der Sitzung:
+ * Hinweis „Neue Version verfügbar“ mit „Neu laden“.
+ */
+export function registerServiceWorker({ applyWaiting = true } = {}) {
   if (!canUseServiceWorker()) return;
   const sw = navigator.serviceWorker;
   sw.addEventListener("controllerchange", () => {
-    // Nur nach „Neu laden“ – nicht beim ersten Installieren (clients.claim) und höchstens einmal.
-    if (!userAskedReload) return;
-    userAskedReload = false;
-    let last = null;
-    try { last = sessionStorage.getItem(RELOAD_KEY); } catch { /* egal */ }
-    if (reloadedRecently(last)) return;
-    try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch { /* egal */ }
-    location.reload();
+    // Nur nach „Neu laden“ bzw. beim Start – nicht beim ersten Installieren (clients.claim).
+    if (reloadReason) reloadNow();
   });
   // updateViaCache "none": auch sw-core.js an GitHub Pages' HTTP-Cache (10 Min.) vorbei auf Updates prüfen.
   sw.register("./sw.js", { scope: "./", updateViaCache: "none" }).then((reg) => {
-    if (reg.waiting && sw.controller) offerUpdate(reg.waiting);
+    if (reg.waiting && sw.controller) {
+      if (applyWaiting) whenSettled(() => reg.waiting && activate(reg.waiting, "startup"));
+      else offerUpdate(reg.waiting);
+    }
     reg.addEventListener("updatefound", () => {
       const worker = reg.installing;
       if (!worker) return;
       worker.addEventListener("statechange", () => {
         if (worker.state === "installed" && sw.controller) offerUpdate(worker);
       });
+    });
+    let lastCheck = Date.now(); // register() prüft gerade selbst
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || !updateCheckDue(lastCheck)) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => { /* offline o. Ä. – beim nächsten Mal */ });
     });
   }).catch((err) => console.warn("Service Worker", err));
 }
@@ -78,6 +114,14 @@ export function isOffline() {
 /** Fehler ohne HTTP-Status (fetch-TypeError) bei getrenntem Gerät → eigene Offline-Meldung statt „Keine Verbindung“. */
 export function isOfflineError(err, online = globalThis.navigator?.onLine) {
   return !err?.status && online === false;
+}
+
+export const OFFLINE_ERROR = "Du bist offline. Versuch es noch einmal, sobald du wieder online bist.";
+
+/** Fehlertext für eine Aktion: offline (ohne HTTP-Status) die klare Offline-Meldung, sonst text. */
+export function offlineOr(err, text, online = globalThis.navigator?.onLine) {
+  if (!isOfflineError(err, online)) return text;
+  return `${text}${/[.!?]$/.test(text) ? "" : "."} ${OFFLINE_ERROR}`;
 }
 
 /** Banner unter der Kopfzeile, solange das Gerät offline ist (Live-Region, Text nur wenn offline). */

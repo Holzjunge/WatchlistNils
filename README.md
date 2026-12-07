@@ -19,7 +19,7 @@ Auf jedem weiteren Gerät (Handy, Tablet, Laptop) wiederholst du diese vier Schr
 
 **Zum Token:** Er wird nur im Browser des jeweiligen Geräts gespeichert (lokaler Speicher). Er steht nie im Repository und wird nirgendwohin hochgeladen außer an TMDB selbst.
 
-**Wichtig:** Die Seite legt in deinem TMDB-Konto automatisch eine **private Liste „Watchlist-App: Gesehen-Details“** an. Dort merkt sie sich, bis zu welcher Staffel und wie oft du etwas gesehen hast. Bitte lösche diese Liste nicht, sonst gehen diese Angaben verloren (Sternebewertungen bleiben erhalten).
+**Wichtig:** Die Seite legt in deinem TMDB-Konto automatisch eine **private Liste „Watchlist-App: Gesehen-Details“** an. Dort merkt sie sich, bis zu welcher Staffel und wie oft du etwas gesehen hast, außerdem deine Freundesliste und deine Auswahl unter „Meine Dienste“. Bitte lösche diese Liste nicht, sonst gehen diese Angaben verloren (Sternebewertungen bleiben erhalten).
 
 ## Benutzung
 
@@ -132,7 +132,7 @@ Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutze
 
 **Gegenseitig:** Freundschaften sind nicht automatisch beidseitig. Jeder gibt sein eigenes Profil frei und schickt dem anderen seinen Link. Nur wer freigegeben hat, kann von anderen verglichen werden.
 
-**Freund hinzufügen:** Einfach den Link eines Freundes öffnen und die Rückfrage bestätigen. Oder unter „Freunde“ den Link oder nur die Nummer einfügen und auf „Hinzufügen“ tippen. Deine Freundesliste wird in deiner privaten TMDB-Liste „Watchlist-App: Gesehen-Details“ gespeichert. Sie ist deshalb auf allen deinen Geräten gleich.
+**Freund hinzufügen:** Einfach den Link eines Freundes öffnen und die Rückfrage bestätigen. Oder unter „Freunde“ den Link oder nur die Nummer einfügen und auf „Hinzufügen“ tippen. Deine Freundesliste wird in deiner privaten TMDB-Liste „Watchlist-App: Gesehen-Details“ gespeichert (zusammen mit „Meine Dienste“). Sie ist deshalb auf allen deinen Geräten gleich.
 
 **Der Vergleich** („Du vs. Name“) zeigt:
 
@@ -145,6 +145,36 @@ Ist das Profil eines Freundes nicht mehr freigegeben, zeigt die App „Dieses Pr
 **Freigabe beenden:** **„Freigabe beenden“** löscht deine Profil-Liste bei TMDB, nachdem du bestätigt hast. Freunde sehen dein Profil danach nicht mehr. Du kannst später jederzeit neu freigeben.
 
 Bitte die Liste „Watchlist-App: Profil“ **nicht von Hand bei TMDB ändern**. Die App überschreibt sie beim nächsten Abgleich, und fehlerhafte Einträge stören den Vergleich.
+
+### Meine Dienste und Links zu den Diensten
+
+Mit **„Meine Dienste“** (über der Liste, neben den Anbieter-Filtern) wählst du einmal deine Abos aus, z. B. Netflix und Disney+. Die Auswahl steht in deiner privaten Liste „Watchlist-App: Gesehen-Details“ und gilt damit auf allen Geräten. Ohne Auswahl gelten alle Streaming-Dienste. Die Auswahl nutzen „Was schaue ich heute?“ („nur bei meinen Diensten“) und „Neu verfügbar“.
+
+**Antippen eines Dienst-Logos** (auf der Karte oder in den Details) öffnet die **Suche dieses Dienstes** mit dem Titel, z. B. die Netflix-Suche nach „Dune“. Das klappt bei Netflix, Prime Video, Disney+, Apple TV+, WOW, RTL+, Joyn, Paramount+, MagentaTV, ARD und ZDF. Bei Diensten ohne bekannte Suche (z. B. Sky Go) öffnet sich stattdessen die Angebotsseite von TMDB/JustWatch zum Titel. Das Logo öffnet nie die Details, ein Tipp aufs Poster schon.
+
+### Sortieren
+
+Über „Meine Liste“ und „Gesehen“ steht ein Auswahlfeld zum **Sortieren**: Zuletzt hinzugefügt (Standard), TMDB-Bewertung, Laufzeit, Jahr (neu → alt) und A–Z, bei Gesehen zusätzlich **Meine Bewertung**. Titel ohne Wert (z. B. ohne Laufzeit) stehen am Ende. Die Wahl merkt sich das Gerät pro Reiter.
+
+### „Was schaue ich heute?“
+
+Der Knopf **🎲 Was schaue ich heute?** auf „Meine Liste“ zieht einen zufälligen Titel aus deiner Watchlist und zeigt ihn als große Karte. Filter:
+
+- **Zeit:** egal, „bis 1,5 Std.“, „bis 2 Std.“, „bis 2,5 Std.“. Bei Serien zählt die Länge einer Folge.
+- **Art:** Alle, Film oder Serie.
+- **„nur bei meinen Diensten“:** nur Titel, die bei einem deiner Dienste im Abo oder kostenlos laufen (ohne Leihen/Kaufen).
+
+**„Noch einer“** zieht den nächsten. Kein Titel kommt doppelt, bis alle passenden einmal dran waren. Gut bewertete Titel kommen etwas öfter. **„Anschauen“** öffnet den Titel direkt beim Dienst, **„Details“** das Detailfenster.
+
+### Neu verfügbar
+
+Die App merkt sich auf dem Gerät (getrennt pro Konto), bei welchen Diensten deine Watchlist-Titel laufen.
+
+- **Beim ersten Mal** speichert sie nur diesen Stand (Grundlinie), es gibt noch keine Marken.
+- Ist ein Titel später **neu bei einem deiner Dienste** (Meine Dienste, ohne Auswahl alle Streaming-Dienste), bekommt er auf dem Poster die Marke **„Neu bei …“**. Neu bei einem fremden Dienst zählt nicht.
+- Die Marke bleibt **7 Tage**.
+- War ein Dienst nur kurz weg (bis zu 30 Tage) und kommt zurück, zählt das nicht als neu. Titel, deren Anbieter gerade nicht geladen werden konnten, verlieren nichts.
+- Mit dem Filter-Chip **„Neu verfügbar (N)“** siehst du nur diese Titel. Beim Öffnen erscheint einmal pro Sitzung ein Hinweis „N Titel neu bei deinen Diensten“ mit **„Zeigen“**.
 
 ## App fürs Handy
 
@@ -162,7 +192,7 @@ Auf iPhone/iPad hat die App vom Home-Bildschirm einen eigenen Speicher. Dort mel
 - Suche, Vorschläge und Titel, die du noch nie geöffnet hast, brauchen Internet.
 - Anmelden geht nur online.
 
-**Neue Version:** Gibt es ein Update, erscheint unten „Neue Version verfügbar“ mit **„Neu laden“**. Spätestens beim nächsten Öffnen ist die neue Version da, Strg+Shift+R ist nicht mehr nötig.
+**Neue Version:** Die App lädt eine neue Version im Hintergrund komplett herunter. Wird sie gefunden, während die App offen ist, erscheint unten „Neue Version verfügbar“ mit **„Neu laden“**. Sonst wird sie beim nächsten Öffnen aktiv: Die Seite lädt dann einmal kurz neu. Strg+Shift+R ist nicht mehr nötig.
 
 **Abmelden** löscht die offline gespeicherten TMDB-Daten und Poster auf dem Gerät, damit beim nächsten Konto nichts davon liegen bleibt.
 
@@ -173,7 +203,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus; je 390 und 1280 px breit) in `tests/screenshots/` ab.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“; je 390 und 1280 px breit, dazu „Meine Dienste“ als `dienste-390.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
 
 ## Technik
 
@@ -182,7 +212,7 @@ Reine statische Seite (HTML, CSS, JavaScript-Module) ohne Build-Schritt, ausgeli
 App fürs Handy: `manifest.webmanifest` und der Service Worker `sw.js` (mit `sw-core.js`) liegen im Root, damit der Scope `/WatchlistNils/` passt.
 
 - **Neue Datei** unter `js/`, `css/` oder `img/`: in `SHELL` in `sw-core.js` eintragen. `npm test` meldet vergessene Dateien.
-- **Bei jedem Release** `VERSION` in `sw-core.js` erhöhen. Dann installiert der Browser den neuen Service Worker und zeigt „Neue Version verfügbar“. Auch ohne Erhöhung kommen geänderte Dateien beim übernächsten Öffnen an (Cache, im Hintergrund aktualisiert).
+- **Nach jeder Änderung** an der App `node tools/sw-version.mjs` ausführen. Das setzt `VERSION` in `sw-core.js` auf einen Hash über alle Shell-Dateien; `npm test` schlägt fehl, wenn er nicht stimmt („Shell changed → run node tools/sw-version.mjs“). Die ganze App kommt immer aus einem Cache pro Version. Nur ein neuer Hash bringt die neue Version zu den Nutzern: Der neue Service Worker lädt alles neu herunter (klappt eine Datei nicht, bleibt die alte Version komplett), zeigt „Neue Version verfügbar“ oder wird beim nächsten Start aktiv. Kommt die App wieder in den Vordergrund, fragt sie höchstens einmal pro Stunde nach einer neuen Version.
 - **Icons** neu erzeugen: `node tools/make-icons.mjs` (Playwright, wie die e2e-Tests).
 
 ## Quellen

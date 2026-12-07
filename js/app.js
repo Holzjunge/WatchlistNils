@@ -122,6 +122,9 @@ hooks.showSetup = showSetup;
 
 // ---------- Anmeldung ----------
 
+let redirecting = false; // zu TMDB weitergeleitet, die Seite blieb aber stehen (iOS-App, Zurück-Cache)
+let resuming = false;
+
 async function startLogin(readToken) {
   saveSettings({ readToken, apiKey: null });
   state.settings = loadSettings();
@@ -131,6 +134,7 @@ async function startLogin(readToken) {
     const token = await client.createRequestTokenV4(location.origin + location.pathname);
     try { sessionStorage.setItem(PENDING_KEY, token); } catch { /* egal */ }
     try { localStorage.setItem(PENDING_LOGIN_KEY, JSON.stringify({ token, at: Date.now() })); } catch { /* egal */ }
+    redirecting = true;
     location.href = client.authUrlV4(token);
   } catch (err) {
     const msg = err?.status === 401
@@ -249,13 +253,16 @@ function bindEvents() {
 
 // ---------- Start ----------
 
-/** Gemerkten Login-Token holen (sessionStorage zuerst, sonst nicht abgelaufener localStorage-Eintrag) und löschen. */
-function takePendingToken() {
+/**
+ * Gemerkten Login-Token holen (sessionStorage zuerst, sonst nicht abgelaufener localStorage-Eintrag) und löschen
+ * (remove false: nur nachsehen).
+ */
+function takePendingToken(remove = true) {
   let token = null;
-  try { token = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
+  try { token = sessionStorage.getItem(PENDING_KEY); if (remove) sessionStorage.removeItem(PENDING_KEY); } catch { /* egal */ }
   try {
     const raw = localStorage.getItem(PENDING_LOGIN_KEY);
-    localStorage.removeItem(PENDING_LOGIN_KEY);
+    if (remove) localStorage.removeItem(PENDING_LOGIN_KEY);
     if (!token && raw) {
       const p = JSON.parse(raw);
       if (p && typeof p.token === "string" && p.token && Date.now() - p.at < PENDING_TTL) token = p.token;
@@ -264,10 +271,44 @@ function takePendingToken() {
   return token;
 }
 
+/**
+ * App vom iPhone-Home-Bildschirm: TMDB öffnet sich in einem eigenen Browser-Fenster, die Rückleitung landet nicht
+ * hier, und die Seite hinge bei „Weiterleitung zu TMDB …“. Kommt sie wieder nach vorn, mit dem gemerkten Token
+ * weitermachen. Noch nicht bestätigt → Hinweis von finishLogin, der Token bleibt für den nächsten Versuch.
+ */
+async function resumeLogin() {
+  if (!redirecting || resuming || document.visibilityState !== "visible") return;
+  const token = takePendingToken(false);
+  if (!token) {
+    redirecting = false;
+    showSetup("Die Anmeldung wurde nicht abgeschlossen. Bitte tippe noch einmal auf „Mit TMDB anmelden“.", "info");
+    return;
+  }
+  resuming = true;
+  try {
+    if (!(await finishLogin(token))) return;
+    redirecting = false;
+    takePendingToken();
+    startSession();
+  } finally {
+    resuming = false;
+  }
+}
+
+/** Mit gespeicherter Anmeldung die App zeigen, sonst die Einrichtung. */
+function startSession() {
+  const { readToken, accessToken, sessionId, accountId, accountObjectId } = state.settings;
+  if (state.settings.legacy) { showSetup("Einmal neu anmelden – TMDB braucht jetzt den Lesezugriffstoken."); return; }
+  if (!readToken || !accessToken || !sessionId || accountId == null || !accountObjectId) { showSetup(); return; }
+  state.client = createClient({ readToken, accessToken, sessionId });
+  showApp();
+}
+
 async function init() {
   bindEvents();
   bindOfflineBanner();
-  registerServiceWorker();
+  window.addEventListener("pageshow", resumeLogin);
+  document.addEventListener("visibilitychange", resumeLogin);
   rememberFriendHash();
   // Link bei geöffneter App eingefügt: nur der Hash ändert sich.
   window.addEventListener("hashchange", () => {
@@ -280,6 +321,8 @@ async function init() {
   const hadQuery = q.has("request_token") || q.has("approved") || q.has("denied");
   if (location.search) history.replaceState(null, "", location.pathname);
   const pending = takePendingToken();
+  // Eine schon wartende neue Version sofort aktivieren (ein Neuladen) – nicht mitten in der Anmeldung.
+  registerServiceWorker({ applyWaiting: !pending && !hadQuery });
   const loggedIn = !!(state.settings.accessToken && state.settings.sessionId);
 
   if (!pending && hadQuery && !state.settings.legacy && !loggedIn) {
@@ -290,12 +333,7 @@ async function init() {
     if (!state.settings.readToken) { showSetup("Bitte gib zuerst deinen API-Lesezugriffstoken ein."); return; }
     if (!(await finishLogin(pending))) return;
   }
-
-  const { readToken, accessToken, sessionId, accountId, accountObjectId } = state.settings;
-  if (state.settings.legacy) { showSetup("Einmal neu anmelden – TMDB braucht jetzt den Lesezugriffstoken."); return; }
-  if (!readToken || !accessToken || !sessionId || accountId == null || !accountObjectId) { showSetup(); return; }
-  state.client = createClient({ readToken, accessToken, sessionId });
-  showApp();
+  startSession();
 }
 
 init();

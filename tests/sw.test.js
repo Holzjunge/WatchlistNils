@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { DATA_CACHES, OFFLINE_TEXT, canUseServiceWorker, reloadedRecently, isOfflineError } from "../js/pwa.js";
+import { DATA_CACHES, OFFLINE_TEXT, OFFLINE_ERROR, canUseServiceWorker, reloadedRecently, isOfflineError, offlineOr, updateCheckDue, UPDATE_CHECK_MS } from "../js/pwa.js";
+import { computeVersion } from "../tools/sw-version.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ctx = { URL }; // wie im Service Worker: URL ist global
@@ -74,10 +75,15 @@ test("App-Shell: jede Datei unter js/, css/, img/ ist vorab gecacht, und alle Ei
 });
 
 test("Cache-Namen: versionierte Shell, Daten-Caches wie in js/pwa.js", () => {
-  assert.match(SW.SHELL_CACHE, /^wl-shell-v\d+$/);
-  assert.equal(SW.SHELL_CACHE, `wl-shell-v${SW.VERSION}`);
+  assert.match(SW.SHELL_CACHE, /^wl-shell-[0-9a-f]{12}$/);
+  assert.equal(SW.SHELL_CACHE, `wl-shell-${SW.VERSION}`);
   assert.deepEqual([SW.DATA_CACHE, SW.IMG_CACHE], DATA_CACHES);
-  assert.ok(SW.IMG_MAX > 0 && SW.IMG_MAX <= 1000 && SW.DATA_MAX > 0);
+  assert.ok(SW.IMG_MAX >= 400 && SW.IMG_MAX <= 2000 && SW.DATA_MAX > 0);
+  assert.ok(SW.IMG_TRIM_EVERY > 1 && SW.IMG_REFRESH_MS >= 60 * 60 * 1000);
+});
+
+test("VERSION = Inhalts-Hash der Shell (sonst kommt die neue Version nicht an)", () => {
+  assert.equal(SW.VERSION, computeVersion(ROOT), "Shell changed → run node tools/sw-version.mjs");
 });
 
 function pngSize(file) {
@@ -128,6 +134,14 @@ test("pwa.js: Registrierung nur sicher und mit SW, Neulade-Schutz, Offline-Fehle
   assert.equal(isOfflineError(new TypeError("Failed to fetch"), false), true);
   assert.equal(isOfflineError(new TypeError("Failed to fetch"), true), false);
   assert.equal(isOfflineError({ status: 500, message: "x" }, false), false);
+  assert.equal(offlineOr(new TypeError("x"), "Profil konnte nicht aktualisiert werden", false), `Profil konnte nicht aktualisiert werden. ${OFFLINE_ERROR}`);
+  assert.equal(offlineOr(new TypeError("x"), "Nicht gespeichert.", false), `Nicht gespeichert. ${OFFLINE_ERROR}`);
+  assert.equal(offlineOr(new TypeError("x"), "Nicht gespeichert.", true), "Nicht gespeichert.");
+  assert.equal(offlineOr({ status: 500 }, "Nicht gespeichert.", false), "Nicht gespeichert.");
+  assert.equal(updateCheckDue(0, 1000), true);
+  assert.equal(updateCheckDue(1000, 1000 + UPDATE_CHECK_MS - 1), false);
+  assert.equal(updateCheckDue(1000, 1000 + UPDATE_CHECK_MS), true);
+  assert.equal(updateCheckDue(5000, 1000), true); // Uhr zurückgestellt
   assert.match(OFFLINE_TEXT, /^Offline – du siehst den letzten Stand\. Änderungen gehen gerade nicht\.$/);
 });
 

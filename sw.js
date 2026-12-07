@@ -1,10 +1,10 @@
 // Service Worker der Watchlist (liegt im Root, damit der Scope …/WatchlistNils/ umfasst).
-// App-Shell vorab im Cache, TMDB-Daten Netz zuerst, Poster Cache zuerst. Nie gecacht: alles außer GET
+// App-Shell nur aus dem versionierten Cache, TMDB-Daten Netz zuerst, Poster Cache zuerst. Nie gecacht: alles außer GET
 // sowie Login/Auth-Endpunkte (siehe strategyFor in sw-core.js).
 /* global WLSW */
 importScripts("./sw-core.js");
 
-const { SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, SHELL, strategyFor } = self.WLSW;
+const { SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, IMG_TRIM_EVERY, IMG_REFRESH_MS, SHELL, strategyFor } = self.WLSW;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 
 // Zählt jedes „clear-data“ hoch: Antworten, die vorher losgeschickt wurden, landen danach nicht mehr im Cache
@@ -50,48 +50,41 @@ async function trim(name, max) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((k) => cache.delete(k)));
 }
 
-/** Speichert nur, wenn seitdem nicht abgemeldet wurde; danach auf max kürzen. */
+// Kürzen kostet ein cache.keys() über alles: nur nach jeweils IMG_TRIM_EVERY neuen Einträgen pro Cache.
+const putsSinceTrim = {};
+function maybeTrim(name, max) {
+  putsSinceTrim[name] = (putsSinceTrim[name] || 0) + 1;
+  if (putsSinceTrim[name] < IMG_TRIM_EVERY) return Promise.resolve();
+  putsSinceTrim[name] = 0;
+  return trim(name, max);
+}
+
+/** Speichert nur, wenn seitdem nicht abgemeldet wurde; danach gelegentlich auf max kürzen. */
 async function store(name, key, res, gen, max) {
   if (gen !== generation) return;
   const cache = await caches.open(name);
   if (gen !== generation) return;
   await cache.put(key, res);
-  if (max) await trim(name, max);
+  await maybeTrim(name, max);
 }
 
-// Seitenaufruf: Netz zuerst (neue index.html sofort), offline die zuletzt gespeicherte index.html.
+// Die ganze App kommt aus EINEM versionierten Cache (index.html und alle Dateien passen immer zusammen).
+// Neue Versionen kommen nur über einen neuen SW: dessen install lädt die komplette Shell (schlägt eine Datei fehl,
+// bleibt der alte SW samt altem Cache). Kein Nachschreiben im Hintergrund, also keine gemischten Stände.
+async function fromShell(url) {
+  const cache = await caches.open(SHELL_CACHE);
+  return cache.match(url);
+}
+
+// Seitenaufruf: index.html aus dem Shell-Cache, nur ohne Cache-Eintrag aus dem Netz.
 async function navigate(event) {
-  const req = event.request;
-  try {
-    const res = await fetch(req);
-    const path = new URL(req.url).pathname;
-    const scopePath = new URL(self.registration.scope).pathname;
-    if (res.ok && !res.redirected && (path === scopePath || path === `${scopePath}index.html`)) {
-      event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.put(INDEX_URL, res.clone())));
-    }
-    return res;
-  } catch (err) {
-    const cached = await caches.match(INDEX_URL, { cacheName: SHELL_CACHE }) || await caches.match(INDEX_URL);
-    if (cached) return cached;
-    throw err;
-  }
+  return (await fromShell(INDEX_URL)) || fetch(event.request);
 }
 
-// App-Dateien: sofort aus dem Cache, im Hintergrund neu holen (nächster Start hat die neue Datei).
+// App-Dateien: aus dem Shell-Cache, sonst Netz (ohne zu speichern).
 async function shell(event) {
   const req = event.request;
-  const key = req.url.split("?")[0];
-  const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(key);
-  const fresh = fetch(key, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
-    if (res.ok && !res.redirected) return cache.put(key, res.clone()).then(() => res);
-    return res;
-  });
-  if (cached) {
-    event.waitUntil(fresh.catch(() => {}));
-    return cached;
-  }
-  return fresh;
+  return (await fromShell(req.url.split("?")[0])) || fetch(req);
 }
 
 // TMDB-API (nur GET, ohne Auth): Netz zuerst, offline die letzte Antwort. Fehler-Antworten werden nicht gespeichert.
@@ -109,20 +102,36 @@ async function data(event) {
   }
 }
 
-// Poster: Cache zuerst. Geladen wird per CORS (keine undurchsichtigen Antworten, die den Speicher aufblähen);
-// klappt CORS nicht, lädt der Browser das Bild normal und es wird nicht gespeichert.
+const STAMP = "x-wl-cached-at";
+
+/** Kopie der Antwort mit Zeitstempel (für „höchstens einmal am Tag nach hinten rücken“). */
+async function stamped(res) {
+  const headers = new Headers(res.headers);
+  headers.set(STAMP, String(Date.now()));
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers });
+}
+
+// Poster: Cache zuerst, ungefähr „zuletzt benutzt“: ein Treffer wird höchstens einmal am Tag neu gespeichert und
+// rückt damit ans Ende der Kürzungs-Reihenfolge. Geladen wird per CORS (keine undurchsichtigen Antworten, die den
+// Speicher aufblähen); klappt CORS nicht, lädt der Browser das Bild normal und es wird nicht gespeichert.
 async function image(event) {
   const req = event.request;
   const key = req.url;
-  const cached = await caches.match(key, { cacheName: IMG_CACHE });
-  if (cached) return cached;
   const gen = generation;
+  const cached = await caches.match(key, { cacheName: IMG_CACHE });
+  if (cached) {
+    const at = Number(cached.headers.get(STAMP)) || 0;
+    if (Date.now() - at > IMG_REFRESH_MS) {
+      event.waitUntil(stamped(cached.clone()).then((r) => store(IMG_CACHE, key, r, gen, IMG_MAX)).catch(() => {}));
+    }
+    return cached;
+  }
   let res;
   try {
     res = await fetch(key, { mode: "cors", credentials: "omit" });
   } catch {
     return fetch(req);
   }
-  if (res.status === 200) event.waitUntil(store(IMG_CACHE, key, res.clone(), gen, IMG_MAX).catch(() => {}));
+  if (res.status === 200) event.waitUntil(stamped(res.clone()).then((r) => store(IMG_CACHE, key, r, gen, IMG_MAX)).catch(() => {}));
   return res;
 }
