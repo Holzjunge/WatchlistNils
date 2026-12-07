@@ -48,7 +48,8 @@ export async function runStoryE2E({ page, check, SHOTS }) {
     const b = document.querySelector(q); const r = b.getBoundingClientRect();
     return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-label") && b.querySelector("svg path");
   })));
-  check("Story: Teilen-Button bis C3 ausgeblendet", await page.evaluate(() => !document.querySelector(".story .ticket-share")));
+  check("Story: Eintrittskarte hat den Button „Als Bild teilen“ (Details: tests/e2e-storyShare.mjs)", await page.evaluate(() =>
+    document.querySelectorAll(".story .ticket-share").length === 1 && document.querySelector(".story .scene-ticket .ticket-share")?.textContent === "Als Bild teilen"));
   await page.waitForFunction(() => /^Szene 1 von 10/.test(document.querySelector(".story [aria-live]")?.textContent || ""));
   check("Story: Live-Region „Szene 1 von 10: Dein Jahr 2026“", (await state()).live === "Szene 1 von 10: Dein Jahr 2026", (await state()).live);
   await imgsReady();
@@ -143,9 +144,7 @@ export async function runStoryE2E({ page, check, SHOTS }) {
 
   // ---------- 7. Tastatur: Zurück/Weiter-Buttons erscheinen beim Fokus ----------
   await page.focus("dialog.story");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab"); // „Als Bild teilen“, Pause, Schließen, Zurück
   const prevBtn = await page.evaluate(() => ({ fid: document.activeElement?.dataset.fid, op: getComputedStyle(document.activeElement).opacity }));
   check("Story: Tab erreicht „Zurück“, auf dem Handy erst mit Fokus sichtbar", prevBtn.fid === "story-prev" && prevBtn.op === "1"
     && (await page.evaluate(() => getComputedStyle(document.querySelector(".story-next")).opacity)) === "0", JSON.stringify(prevBtn));

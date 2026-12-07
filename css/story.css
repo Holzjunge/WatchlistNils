@@ -182,6 +182,10 @@ html.story-lock, html.story-lock body { overflow: hidden; }
 }
 .story .ticket { max-width: min(400px, 100%); }
 .story .ticket-year { font-size: clamp(2.6rem, 14cqi, 3.6rem); }
+.story .ticket-share { min-height: 48px; padding: 0 24px; }
+.story .ticket-share[aria-busy="true"] { opacity: 1; animation: share-busy 1.1s ease-in-out infinite alternate; }
+@keyframes share-busy { to { background: #f7c56e; } }
+.story-toasts { z-index: 5; } /* Hinweise (z. B. „Bild gespeichert“) im modalen Dialog, über der Bühne */
 
 @media (min-width: 700px) {
   .story-stage {
@@ -200,4 +204,5 @@ html.story-lock, html.story-lock body { overflow: hidden; }
   .story-scenes > .is-entering, .story-bar.now i, .story-leader, .leader-dial, .leader-num { animation: none; }
   .story-bar.now i { transform: none; }
   .story-head { transition: none; }
+  .story .ticket-share[aria-busy="true"] { animation: none; }
 }

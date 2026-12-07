@@ -157,6 +157,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     if (msg.type() !== "error") return;
     const url = msg.location()?.url || "";
     if (/fonts\.(googleapis|gstatic)\.com/.test(url)) return;
+    if (page.expectPosterCorsErrors && /image\.tmdb\.org/.test(`${msg.text()} ${url}`)) return; // gewollt (tests/e2e-storyShare.mjs)
     problems.push(`Konsolenfehler: ${msg.text()} (${url})`);
   });
 

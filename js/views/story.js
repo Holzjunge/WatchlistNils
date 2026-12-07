@@ -8,6 +8,7 @@
 import { el } from "../ui.js";
 import { num } from "./insightsCharts.js";
 import { ALL_SCENES, STORY_ORDER, SAY } from "./recapScenes.js";
+import { shareStory } from "./storyShare.js";
 
 const SCENE_MS = 6000;
 const LEADER_MS = 1500; // muss zur CSS-Animation .story-leader passen
@@ -61,9 +62,8 @@ export function bindStory() {
  */
 export function openStory(data, trigger = null) {
   if (active) return;
-  // Teilen-Button der Eintrittskarte: bis Task C3 ausgeblendet (onShare fehlt). C3 setzt hier
-  // onShare: () => shareStory(data) aus js/views/storyShare.js ein.
-  const opts = { size: "story" };
+  // Teilen-Button der Eintrittskarte („Als Bild teilen“, storyShare.js); während das Bild entsteht, pausiert die Story.
+  const opts = { size: "story", onShare: (e) => shareStory(data, { button: e.currentTarget, onBusy: (b) => { sharing = b; sync(); } }) };
   const items = STORY_ORDER.map((name) => ({ name, node: ALL_SCENES[name](data, opts) })).filter((it) => it.node);
   if (!items.length) return;
   const n = items.length;
@@ -73,6 +73,7 @@ export function openStory(data, trigger = null) {
   let paused = false; // vom Nutzer (Button, Leertaste)
   let holding = false; // gedrückt halten
   let leader = false; // Vorfilm läuft
+  let sharing = false; // Bild wird erstellt/geteilt
   let press = null;
   const timers = new Set();
   const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
@@ -92,7 +93,7 @@ export function openStory(data, trigger = null) {
 
   // ---------- Zustand ----------
   function sync() {
-    const stop = paused || holding || leader || document.hidden;
+    const stop = paused || holding || leader || sharing || document.hidden;
     dlg.classList.toggle("is-paused", stop);
     dlg.classList.toggle("is-holding", holding);
     pauseBtn.setAttribute("aria-label", paused ? "Fortsetzen" : "Pausieren");

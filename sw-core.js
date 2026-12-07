@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "778385e439c9";
+  const VERSION = "fa8757f2d6cf";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -78,6 +78,7 @@
     "./js/views/share.js",
     "./js/views/sort.js",
     "./js/views/story.js",
+    "./js/views/storyShare.js",
     "./js/views/suggest.js",
     "./js/views/tonight.js",
   ];
