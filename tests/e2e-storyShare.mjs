@@ -45,7 +45,7 @@ export async function runStoryShareE2E({ page, check, SHOTS }) {
     const c = new OffscreenCanvas(bmp.width, bmp.height);
     const x = c.getContext("2d");
     x.drawImage(bmp, 0, 0);
-    const px = x.getImageData(380, 110, 320, 160).data;
+    const px = x.getImageData(380, 110, 320, 140).data; // über der Karte (ohne Poster steht sie mittig, ab ca. y 260)
     let sum = 0, sq = 0, n = 0;
     for (let i = 0; i < px.length; i += 16) { const l = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += l; sq += l * l; n++; }
     const mean = sum / n;

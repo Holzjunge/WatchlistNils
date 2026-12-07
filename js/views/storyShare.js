@@ -4,9 +4,10 @@
 // ausgestanzte Halbkreise an der Perforation. Nur Statistikwerte und Titelnamen, kein Kontoname.
 // Poster nur von image.tmdb.org (w342, per CORS, je ca. 4 s); scheitert das oder ist das Canvas „tainted“,
 // entsteht das Bild ohne Poster. Weitergabe: navigator.share mit Datei, sonst Download.
+// Reine Layout-Helfer (Umbruch, Größen, Fächer, Favoriten-Zeilen) stehen in storyShareLayout.js.
 import { el, toast } from "../ui.js";
-import { num } from "./insightsCharts.js";
-import { facts, topPosters, tmdbImage } from "./recapScenes.js";
+import { topPosters, tmdbImage } from "./recapScenes.js";
+import { yearLabel, shareFilename, footerText, fitSize, coverCrop, fanSlots, shareRows, favLayout, FAV } from "./storyShareLayout.js";
 
 const W = 1080;
 const H = 1920;
@@ -19,85 +20,6 @@ const C = {
 const DISPLAY = '"Bricolage Grotesque", system-ui, sans-serif';
 const BODY = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const BUSY_TEXT = "Bild wird erstellt …";
-const FAV_ROW = (lines) => 58 + lines * 56 + 18; // Label, Wert-Zeilen, Abstand
-
-// ---------- reine Helfer (tests/storyShare.test.js) ----------
-
-export const yearLabel = (year) => (year != null ? String(year) : "Alle Zeiten");
-/** Dateiname des Bildes: watchlist-rueckblick-2026.png bzw. watchlist-rueckblick-alle-zeiten.png */
-export const shareFilename = (year) => `watchlist-rueckblick-${year != null ? year : "alle-zeiten"}.png`;
-export const footerText = (year) => `Watchlist · Rückblick ${yearLabel(year)}`;
-
-/** „5 Filme“ → { n: "5", word: "Filme" } (Zahl und Wort aus facts() getrennt setzen). */
-export function splitCount(text) {
-  const i = String(text).indexOf(" ");
-  return i < 0 ? { n: String(text), word: "" } : { n: text.slice(0, i), word: text.slice(i + 1) };
-}
-
-/** Kürzt text mit „…“, bis measure(text) ≤ maxWidth. */
-export function ellipsize(text, maxWidth, measure) {
-  if (measure(text) <= maxWidth) return text;
-  const chars = [...text];
-  while (chars.length && measure(`${chars.join("").trimEnd()}…`) > maxWidth) chars.pop();
-  return `${chars.join("").trimEnd()}…`;
-}
-
-/** Zeilenumbruch an Leerzeichen, höchstens maxLines Zeilen; was nicht passt, endet mit „…“. */
-export function wrapText(text, maxWidth, measure, maxLines = 2) {
-  const words = String(text ?? "").trim().split(/\s+/).filter(Boolean);
-  const lines = [];
-  let cur = "";
-  for (let i = 0; i < words.length; i++) {
-    const next = cur ? `${cur} ${words[i]}` : words[i];
-    if (!cur || measure(next) <= maxWidth) { cur = next; continue; }
-    if (lines.length === maxLines - 1) { cur = [cur, ...words.slice(i)].join(" "); break; }
-    lines.push(cur);
-    cur = words[i];
-  }
-  if (cur) lines.push(cur);
-  return lines.map((l) => ellipsize(l, maxWidth, measure));
-}
-
-/** Größte Schriftgröße zwischen max und min (Schritt 2), bei der measureAt(size) ≤ maxWidth. */
-export function fitSize(measureAt, maxWidth, max, min) {
-  for (let s = max; s > min; s -= 2) if (measureAt(s) <= maxWidth) return s;
-  return min;
-}
-
-/** Ausschnitt (object-fit: cover) eines Bildes iw×ih für eine Fläche w×h. */
-export function coverCrop(iw, ih, w, h) {
-  const k = Math.max(w / iw, h / ih);
-  const sw = w / k, sh = h / k;
-  return { sx: (iw - sw) / 2, sy: (ih - sh) / 2, sw, sh };
-}
-
-/**
- * Plätze im Poster-Fächer für n Poster (höchstens 5), in Zeichenreihenfolge (außen zuerst, Mitte oben drauf).
- * Jeder Platz: { i (Rang), cx, cy (Mitte), w, h, rot (Grad) }.
- */
-export function fanSlots(n, { width = W, w = 340, h = 510, top = 96, step = 172 } = {}) {
-  const k = Math.min(Math.max(0, n), 5);
-  const mid = (k - 1) / 2;
-  const slots = Array.from({ length: k }, (_, j) => {
-    const d = j - mid;
-    return { cx: width / 2 + d * step, cy: top + h / 2 + Math.abs(d) * 46, w, h, rot: d * 5, depth: Math.abs(d) };
-  });
-  // Rang: Platz 1 in der Mitte, dann abwechselnd links/rechts
-  const order = [...slots.keys()].sort((a, b) => slots[a].depth - slots[b].depth || a - b);
-  order.forEach((s, r) => { slots[s].i = r; });
-  return slots.sort((a, b) => b.depth - a.depth || a.cx - b.cx);
-}
-
-/** Zeilen der Karte aus facts(s): Zahlenblock (Filme/Serien/Folgen) und Favoriten (fehlende entfallen). */
-export function shareRows(s) {
-  const f = facts(s);
-  return {
-    time: f.time,
-    counts: [f.movies, f.shows, f.episodes].map(splitCount),
-    favs: [["Lieblingsgenre", f.genre], ["Top-Serie", f.show], ["Lieblingsschauspieler", f.actor]]
-      .filter(([, v]) => v).map(([label, value]) => ({ label, value: String(value) })),
-  };
-}
 
 // ---------- Laden ----------
 
@@ -203,12 +125,11 @@ export function drawShare({ s, year }, imgs = []) {
 
   const X = 96, TW = W - 2 * X, PAD = 64, IW = TW - 2 * PAD;
   const measureWith = (spec) => (t) => { ctx.font = spec; return ctx.measureText(t).width; };
-  // Favoriten vorab umbrechen (Höhe der Karte hängt davon ab)
-  const favFont = `700 48px ${BODY}`;
-  const favs = rows.favs.map((f) => ({ ...f, lines: wrapText(f.value, IW, measureWith(favFont), 2) }));
-  const STUB = 520, COUNTS = 214;
-  const favH = favs.reduce((h, f) => h + FAV_ROW(f.lines.length), 0);
-  const TH = STUB + COUNTS + (favs.length ? 36 + favH : 0) + 34;
+  // Favoriten vorab setzen (Höhe der Karte hängt davon ab): bis zu 5 Werte in 4 Zeilen, Schrift und Umbruch passen sich
+  // an, damit die Karte mit Postern nicht über MIN_Y hinaus nach oben wächst (der Fächer bleibt sichtbar).
+  const STUB = 520, COUNTS = 214, MIN_Y = imgs.length ? 380 : 90;
+  const fav = favLayout(rows.favs, (sz) => measureWith(`700 ${sz}px ${BODY}`), IW, H - 150 - MIN_Y - STUB - COUNTS - 70);
+  const TH = STUB + COUNTS + (fav.rows.length ? 36 + fav.height : 0) + 34;
   const Y = imgs.length ? Math.min(680, H - 150 - TH) : Math.round((H - 60 - TH) / 2);
   const cut = Y + STUB;
 
@@ -280,19 +201,21 @@ export function drawShare({ s, year }, imgs = []) {
 
   // Favoriten
   let y = cut + COUNTS;
-  if (favs.length) {
+  if (fav.rows.length) {
     ctx.fillStyle = C.line;
     ctx.fillRect(L, y, IW, 3);
     y += 36;
   }
-  for (const f of favs) {
-    ctx.fillStyle = C.soft;
-    font(ctx, 600, 32, BODY);
-    ctx.fillText(f.label, L, y + 34);
-    ctx.fillStyle = C.ink;
-    ctx.font = favFont;
-    f.lines.forEach((line, k) => ctx.fillText(line, L, y + 90 + k * 56));
-    y += FAV_ROW(f.lines.length);
+  for (const row of fav.rows) {
+    for (const c of row.cells) {
+      ctx.fillStyle = C.soft;
+      font(ctx, 600, 32, BODY);
+      ctx.fillText(c.label, L + c.x, y + 34);
+      ctx.fillStyle = C.ink;
+      font(ctx, 700, fav.size, BODY);
+      c.lines.forEach((line, k) => ctx.fillText(line, L + c.x, y + FAV.label + Math.round(fav.size * 0.67) + k * fav.lineH));
+    }
+    y += row.h;
   }
 
   // Fußzeile

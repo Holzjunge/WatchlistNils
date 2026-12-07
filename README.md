@@ -61,7 +61,7 @@ Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“
 **Was du siehst:**
 
 - **Start-Kachel** „Dein Jahr 2026“ (bzw. „Deine Watchlist-Geschichte“) mit einer Collage deiner meistgeschauten Titel und dem Knopf **„Rückblick ansehen“** (siehe unten).
-- **Rückblick-Karten** zum Wischen (am Computer als Raster): Stunden (mit Filmen, Serien, Folgen), Lieblingsgenre, meistgeschaute Serie, stärkster Monat, Lieblingsschauspieler, Lieblingsjahrzehnt, Top-Land und Rewatch-Champion. Karten ohne Daten fallen weg.
+- **Rückblick-Karten** zum Wischen (am Computer als Raster): Stunden (mit Filmen, Serien, Folgen), Lieblingsgenre bei Filmen und bei Serien, Lieblingsfilm, meistgeschaute Serie, stärkster Monat, Lieblingsschauspieler, Lieblingsjahrzehnt, Top-Land und Rewatch-Champion. Karten ohne Daten fallen weg.
 - **Stunden pro Monat** als Säulen (bei „Alle Zeiten“ Stunden pro Jahr), auf Wunsch auch als Tabelle.
 - **Genres** nach Stunden, mit Umschalter **„Titel“** (Anteil der Titel) und **Alle / Filme / Serien**.
 - **Jahrzehnte** (nach Erscheinungsjahr) und **Produktionsländer**.
@@ -85,9 +85,11 @@ Screenshots: `tests/screenshots/statistik-390.png` (Statistik mit Start-Kachel).
 
 #### Jahresrückblick als Story
 
-**„Rückblick ansehen“** auf der Start-Kachel spielt deinen Rückblick für den gewählten Zeitraum **im Vollbild** ab, wie eine Story: nach einem kurzen Vorfilm (Countdown 3-2-1) der Vorspann „Dein Jahr …“, dann je eine Szene für Stunden, Lieblingsgenre, Serie, Monat, Schauspieler, Jahrzehnt, Land und Rewatch-Champion (Szenen ohne Daten fallen weg) und am Ende die **Eintrittskarte** mit allen Zahlen. Jede Szene steht etwa 6 Sekunden; die Balken oben zeigen den Fortschritt.
+**„Rückblick ansehen“** auf der Start-Kachel spielt deinen Rückblick für den gewählten Zeitraum **im Vollbild** ab, wie eine Story: nach einem kurzen Vorfilm (Countdown 3-2-1) der Vorspann „Dein Jahr …“, dann je eine Szene für Stunden, Lieblingsgenre (Filme und Serien), Lieblingsfilm, Serie, Monat, Schauspieler, Jahrzehnt, Land und Rewatch-Champion (Szenen ohne Daten fallen weg) und am Ende die **Eintrittskarte** mit allen Zahlen. Jede Szene steht etwa 6 Sekunden; die Balken oben zeigen den Fortschritt.
 
 Das **Lieblingsgenre** erscheint als Wand aus Postern dieses Genres mit einem Anteilsbalken der Top-Genres, das **Lieblingsjahrzehnt** als Filmstreifen mit Zeitstrahl über alle Jahrzehnte und deinem ältesten Titel. Das **Top-Land** zeigt bis zu drei Länder als Stempel auf einer Reisepass-Seite; dieselben Motive stehen auch in der Kartenreihe der Statistik.
+
+**Filme und Serien getrennt:** Der Rückblick unterscheidet zwischen Filmen und Serien. Statt eines Lieblingsgenres gibt es zwei Szenen, **„Lieblingsgenre bei Filmen“** und **„… bei Serien“**; eine Art braucht dafür mindestens 2 Titel mit Genre (hat keine Art genug, bleibt das gemeinsame Lieblingsgenre). Unter den Stunden zeigt ein **geteilter Balken**, wie viel davon Filme und wie viel Serien waren. Neu ist die Szene **„Lieblingsfilm“**: der Film mit deiner höchsten eigenen Bewertung im Zeitraum (bei Gleichstand der öfter gesehene, dann der zuletzt gesehene), mit Poster und Sternen; ohne bewertete Filme fällt sie weg. Die Säulen des Jahrzehnt-Zeitstrahls sind zweifarbig (Filme hell, Serien als Kontur), und Jahrzehnt und Länder-Stempel nennen „4 Filme · 2 Serien“. Eintrittskarte und Teilen-Bild führen Genre Filme, Genre Serien, Lieblingsfilm, Top-Serie und Lieblingsschauspieler.
 
 - **Tippen:** rechts oder in der Mitte weiter, im linken Drittel zurück (Tippen während des Countdowns beendet ihn).
 - **Gedrückt halten** pausiert, solange der Finger liegt.
@@ -96,7 +98,7 @@ Das **Lieblingsgenre** erscheint als Wand aus Postern dieses Genres mit einem An
 - **Pause-Knopf** oben neben dem ✕; im Hintergrund (anderer Tab, Bildschirm aus) pausiert die Story von selbst.
 - **Weniger Bewegung** (Systemeinstellung „Bewegung reduzieren“): kein Countdown, kein Hochzählen, kein Überblenden und **kein automatisches Weiterschalten**, du blätterst selbst.
 
-**Als Bild teilen:** Auf der Eintrittskarte erstellt **„Als Bild teilen“** ein Bild (PNG, 1080 × 1920) im Look der Karte, oben mit den Postern deiner meistgeschauten Titel. Auf dem Handy öffnet sich das **Teilen-Menü** (z. B. für Nachrichten), sonst wird das Bild als `watchlist-rueckblick-2026.png` **heruntergeladen**. Das Bild enthält **nur Statistik** (Zeitraum, Stunden, Anzahl Filme/Serien/Folgen, Lieblingsgenre, Top-Serie, Lieblingsschauspieler) – keinen Kontonamen, keine E-Mail und keinen Schlüssel.
+**Als Bild teilen:** Auf der Eintrittskarte erstellt **„Als Bild teilen“** ein Bild (PNG, 1080 × 1920) im Look der Karte, oben mit den Postern deiner meistgeschauten Titel. Auf dem Handy öffnet sich das **Teilen-Menü** (z. B. für Nachrichten), sonst wird das Bild als `watchlist-rueckblick-2026.png` **heruntergeladen**. Das Bild enthält **nur Statistik** (Zeitraum, Stunden, Anzahl Filme/Serien/Folgen, Lieblingsgenre je Art, Lieblingsfilm, Top-Serie, Lieblingsschauspieler) – keinen Kontonamen, keine E-Mail und keinen Schlüssel.
 
 Screenshots: `tests/screenshots/story-intro-390.png` (Vorspann), `tests/screenshots/story-390.png` (Szene der Story), `tests/screenshots/share-ticket.png` (geteiltes Bild).
 

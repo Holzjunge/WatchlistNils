@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  shareFilename, footerText, yearLabel, splitCount, ellipsize, wrapText, fitSize, coverCrop, fanSlots, shareRows,
-} from "../js/views/storyShare.js";
+  shareFilename, footerText, yearLabel, splitCount, ellipsize, wrapText, fitSize, coverCrop, fanSlots, shareRows, favLayout, FAV,
+} from "../js/views/storyShareLayout.js";
 
 // Messfunktion für Tests: jedes Zeichen 10 px breit
 const m = (t) => [...t].length * 10;
@@ -86,18 +86,59 @@ test("fanSlots: höchstens 5, Mitte zuletzt (oben) und mit Rang 0, symmetrisch",
 
 const S = (o = {}) => ({
   minutes: 3180, movies: 5, shows: 3, episodes: 42,
-  genres: { all: { hours: [{ name: "Drama", value: 900, share: 0.4 }] } },
+  genres: { all: { hours: [{ name: "Drama", value: 900, share: 0.4 }] }, movie: { hours: [{ name: "Historie", value: 300, share: 0.3 }] },
+    tv: { hours: [{ name: "Sci-Fi & Fantasy", value: 600, share: 0.3 }] } },
+  genreKnown: { movie: 5, tv: 3 }, favoriteMovie: { title: "Oppenheimer" },
   topShows: [{ title: "Dark" }], actors: [{ name: "Louis Hofmann" }], ...o,
 });
+const cells = (r) => r.favs.map((row) => row.map((c) => `${c.label}: ${c.value}`).join(" | "));
 
-test("shareRows: Zeit, Zahlen und Favoriten aus facts(s), ohne Konto-Daten", () => {
+test("shareRows: Zeit, Zahlen und bis zu 5 Favoriten aus facts(s), Genres je Art in einer Zeile, ohne Konto-Daten", () => {
   const r = shareRows(S());
   assert.deepEqual(r.time, { n: 53, value: "53", unit: "Stunden" });
   assert.deepEqual(r.counts, [{ n: "5", word: "Filme" }, { n: "3", word: "Serien" }, { n: "42", word: "Folgen" }]);
-  assert.deepEqual(r.favs, [
-    { label: "Lieblingsgenre", value: "Drama" }, { label: "Top-Serie", value: "Dark" }, { label: "Lieblingsschauspieler", value: "Louis Hofmann" },
+  assert.deepEqual(cells(r), [
+    "Lieblingsgenre Filme: Historie | Lieblingsgenre Serien: Sci-Fi & Fantasy",
+    "Lieblingsfilm: Oppenheimer", "Top-Serie: Dark", "Lieblingsschauspieler: Louis Hofmann",
   ]);
-  const thin = shareRows(S({ movies: 1, shows: 0, episodes: 0, topShows: [], actors: [], genres: { all: { hours: [] } } }));
+  // nur Filme mit genug Genres: Zeile mit einer Zelle
+  assert.deepEqual(cells(shareRows(S({ genreKnown: { movie: 2, tv: 1 } })))[0], "Lieblingsgenre Filme: Historie");
+  // keine Art mit 2 Titeln: Gesamt-Genre wie bisher
+  assert.deepEqual(cells(shareRows(S({ genreKnown: { movie: 1, tv: 1 } })))[0], "Lieblingsgenre: Drama");
+  const thin = shareRows(S({ movies: 1, shows: 0, episodes: 0, topShows: [], actors: [], favoriteMovie: null, genreKnown: undefined, genres: { all: { hours: [] } } }));
   assert.deepEqual(thin.counts.map((c) => c.word), ["Film", "Serien", "Folgen"]);
   assert.deepEqual(thin.favs, []);
+});
+
+// Messung je Schriftgröße: jedes Zeichen size/2 px breit
+const at = (size) => (t) => [...t].length * (size / 2);
+const LONG = [[{ label: "Lieblingsgenre Filme", value: "Science Fiction" }, { label: "Lieblingsgenre Serien", value: "Sci-Fi & Fantasy" }],
+  [{ label: "Lieblingsfilm", value: "Der seltsame Fall des Benjamin Button und andere Geschichten" }],
+  [{ label: "Top-Serie", value: "How to Sell Drugs Online (Fast) – Die ganze Geschichte" }],
+  [{ label: "Lieblingsschauspieler", value: "Michael Bully Herbig" }]];
+
+test("favLayout: großzügig 48 px mit Umbruch, wenn es passt", () => {
+  const l = favLayout(LONG, at, 760, 2000);
+  assert.equal(l.size, 48);
+  assert.equal(l.rows.length, 4);
+  assert.deepEqual(l.rows[1].cells[0].lines.length, 2);
+  assert.equal(l.height, l.rows.reduce((h, r) => h + r.h, 0));
+  // zwei Zellen: je halbe Breite, x der zweiten nach Abstand
+  assert.deepEqual(l.rows[0].cells.map((c) => c.x), [0, (760 - FAV.col) / 2 + FAV.col]);
+  for (const row of l.rows) for (const c of row.cells) for (const line of c.lines) {
+    assert.ok(at(48)(line) <= (row.cells.length > 1 ? (760 - FAV.col) / 2 : 760), line);
+  }
+});
+
+test("favLayout: knappes Budget → kleinere Schrift bzw. eine Zeile mit „…“, Höhe im Budget", () => {
+  const l = favLayout(LONG, at, 760, 560);
+  assert.ok(l.height <= 560, String(l.height));
+  assert.ok(l.size < 48);
+  // 4 einzeilige Zeilen bei 44 px: 4 × (58 + 51 + 18) = 508
+  assert.equal(l.size, 44);
+  assert.ok(l.rows.every((r) => r.cells.every((c) => c.lines.length === 1)));
+  assert.ok(l.rows[1].cells[0].lines[0].endsWith("…"));
+  // unmöglich: kleinster Versuch, keine Ausnahme
+  assert.equal(favLayout(LONG, at, 760, 10).size, 36);
+  assert.deepEqual(favLayout([], at, 760, 0).rows, []);
 });
