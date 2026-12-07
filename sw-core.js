@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "012cdab6cc96";
+  const VERSION = "2d1923e4fe78";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -104,8 +104,9 @@
     let s;
     try { s = new URL(scope); } catch (e) { return "pass"; }
     if (u.origin !== s.origin || !u.pathname.startsWith(s.pathname)) return "pass";
-    if (mode === "navigate") return "navigate";
     const rel = u.pathname.slice(s.pathname.length);
+    // Nur die App selbst (Ordner oder index.html) kommt aus dem Cache; andere Seiten im Scope normal laden.
+    if (mode === "navigate") return rel === "" || rel === "index.html" ? "navigate" : "pass";
     return SHELL_SET.has(rel) && rel !== "index.html" ? "shell" : "pass";
   }
 

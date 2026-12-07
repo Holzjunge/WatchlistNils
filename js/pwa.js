@@ -28,9 +28,14 @@ export function updateCheckDue(lastAt, now = Date.now()) {
 let updateToast = null;
 let reloadReason = null; // "user" (Klick auf „Neu laden“) oder "startup" (wartende Version beim Start)
 
+/** Ist dieser SW schon aktiv (z. B. über einen anderen Tab)? Dann bringt skip-waiting nichts mehr: gleich neu laden. */
+export function alreadyActive(state, isController) {
+  return isController || state === "activating" || state === "activated" || state === "redundant";
+}
+
 function activate(worker, reason) {
   reloadReason = reason;
-  if (worker.state === "redundant") { reloadNow(); return; }
+  if (alreadyActive(worker.state, navigator.serviceWorker.controller === worker)) { reloadNow(); return; }
   worker.postMessage({ type: "skip-waiting" });
   // Wird die Version beim Start nicht aktiv (Browser hält den alten SW noch), bleibt der Hinweis „Neu laden“.
   if (reason === "startup") {
@@ -59,7 +64,7 @@ function whenSettled(fn) {
 }
 
 function offerUpdate(worker) {
-  if (updateToast) return;
+  if (updateToast && updateToast.el.isConnected) return; // abgelaufene/geschlossene Hinweise kommen wieder
   updateToast = toast("Neue Version verfügbar", "info", {
     ms: 10 * 60 * 1000,
     action: { label: "Neu laden", onClick: () => { updateToast = null; activate(worker, "user"); } },
@@ -74,9 +79,17 @@ function offerUpdate(worker) {
 export function registerServiceWorker({ applyWaiting = true } = {}) {
   if (!canUseServiceWorker()) return;
   const sw = navigator.serviceWorker;
+  let hadController = !!sw.controller;
   sw.addEventListener("controllerchange", () => {
-    // Nur nach „Neu laden“ bzw. beim Start – nicht beim ersten Installieren (clients.claim).
-    if (reloadReason) reloadNow();
+    // Nach „Neu laden“ bzw. beim Start: neu laden. Erstes Installieren (clients.claim): nichts tun.
+    if (reloadReason) { reloadNow(); return; }
+    if (!hadController) { hadController = true; return; }
+    // Ein anderer Tab hat die neue Version aktiviert: diese Seite läuft noch alt → Hinweis zum Neuladen.
+    if (updateToast && updateToast.el.isConnected) return;
+    updateToast = toast("Neue Version verfügbar", "info", {
+      ms: 10 * 60 * 1000,
+      action: { label: "Neu laden", onClick: () => { updateToast = null; location.reload(); } },
+    });
   });
   // updateViaCache "none": auch sw-core.js an GitHub Pages' HTTP-Cache (10 Min.) vorbei auf Updates prüfen.
   sw.register("./sw.js", { scope: "./", updateViaCache: "none" }).then((reg) => {

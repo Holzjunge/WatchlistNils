@@ -66,5 +66,29 @@ export async function runPwaUpdateE2E({ page, check, overrides, ROOT, problems }
   await page.waitForTimeout(800);
   check("PWA-Update: „Neu laden“ lädt genau einmal neu (auch kurz nach einem automatischen Neuladen)", loads.length === 1, String(loads.length));
   check("PWA-Update: kein weiterer Hinweis nach dem Neuladen", (await page.locator("#toasts .toast", { hasText: "Neue Version" }).count()) === 0);
-  return "wl-shell-e2e00000000b";
+
+  // ---------- 4. Zwei Tabs: der andere aktiviert die neue Version, „Neu laden“ hier lädt trotzdem sofort ----------
+  const tab = await page.context().newPage();
+  tab.on("pageerror", (e) => problems.push(`Seitenfehler (zweiter Tab): ${e.message}`));
+  await tab.goto(page.url());
+  await tab.waitForSelector("#list-grid .card-title");
+  overrides.set("sw-core.js", withVersion("e2e00000000c"));
+  await update();
+  const tabToast = tab.locator("#toasts .toast", { hasText: "Neue Version verfügbar" });
+  await toast.waitFor({ timeout: 10000 });
+  await tabToast.waitFor({ timeout: 10000 });
+  loads.length = 0;
+  await tabToast.locator("button").click();
+  await page.waitForFunction(async () => JSON.stringify((await caches.keys()).filter((n) => n.startsWith("wl-shell-"))) === '["wl-shell-e2e00000000c"]', null, { timeout: 10000 });
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).active?.scriptURL && !!navigator.serviceWorker.controller);
+  check("PWA-Update: anderer Tab hat aktiviert – hier nur ein Hinweis, kein ungefragtes Neuladen",
+    loads.length === 0 && (await toast.count()) === 1, `${loads.length} ${await toast.count()}`);
+  loads.length = 0;
+  await toast.locator("button").click(); // SW ist schon aktiv: skip-waiting wäre wirkungslos
+  for (let i = 0; i < 50 && loads.length < 1; i++) await page.waitForTimeout(100);
+  await page.waitForSelector("#list-grid .card-title");
+  await page.waitForTimeout(500);
+  check("PWA-Update: „Neu laden“ bei schon aktiver Version lädt sofort genau einmal neu", loads.length === 1, String(loads.length));
+  await tab.close();
+  return "wl-shell-e2e00000000c";
 }

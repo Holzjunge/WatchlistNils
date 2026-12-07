@@ -281,6 +281,8 @@ async function resumeLogin() {
   const token = takePendingToken(false);
   if (!token) {
     redirecting = false;
+    state.settings = loadSettings(); // anderer Tab hat die Anmeldung schon abgeschlossen?
+    if (state.settings.accessToken && state.settings.sessionId) { startSession(); return; }
     showSetup("Die Anmeldung wurde nicht abgeschlossen. Bitte tippe noch einmal auf „Mit TMDB anmelden“.", "info");
     return;
   }

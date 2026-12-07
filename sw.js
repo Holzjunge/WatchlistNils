@@ -4,7 +4,7 @@
 /* global WLSW */
 importScripts("./sw-core.js");
 
-const { SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, IMG_TRIM_EVERY, IMG_REFRESH_MS, SHELL, strategyFor } = self.WLSW;
+const { VERSION, SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, IMG_TRIM_EVERY, IMG_REFRESH_MS, SHELL, strategyFor } = self.WLSW;
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 
 // Zählt jedes „clear-data“ hoch: Antworten, die vorher losgeschickt wurden, landen danach nicht mehr im Cache
@@ -12,8 +12,18 @@ const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 let generation = 0;
 
 self.addEventListener("install", (event) => {
-  // cache: "reload" umgeht den HTTP-Cache (GitHub Pages: max-age 600), damit die neue Version wirklich neu ist.
-  event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL.map((p) => new Request(p, { cache: "reload" })))));
+  // Erst alles laden, dann speichern (schlägt eine Datei fehl, scheitert die Installation, der alte SW bleibt).
+  // ?v=VERSION und cache: "reload" umgehen HTTP-Cache und CDN (GitHub Pages: max-age 600); gespeichert wird
+  // unter der normalen URL.
+  event.waitUntil((async () => {
+    const files = await Promise.all(SHELL.map(async (p) => {
+      const res = await fetch(new Request(`${p}?v=${VERSION}`, { cache: "reload" }));
+      if (!res.ok) throw new Error(`${p}: ${res.status}`);
+      return [new URL(p, self.location).href, res];
+    }));
+    const cache = await caches.open(SHELL_CACHE);
+    await Promise.all(files.map(([url, res]) => cache.put(url, res)));
+  })());
 });
 
 self.addEventListener("activate", (event) => {

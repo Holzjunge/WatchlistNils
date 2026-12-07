@@ -144,7 +144,7 @@ async function addFromInput() {
   const setHint = (text) => { addHint = text; rerender(); };
   if (!id) { setHint(INVALID); return; }
   if (isOwn(id)) { setHint(OWN); return; }
-  if (!(await ensureFriends())) { if (friendsError) setHint("Deine Freundesliste konnte nicht geladen werden."); return; }
+  if (!(await ensureFriends())) { if (friendsError) setHint(offlineOr(null, "Deine Freundesliste konnte nicht geladen werden.")); return; }
   if (state.friends.includes(id)) { input.value = ""; setHint(""); openCompare(id); return; }
   adding = true;
   setHint("Profil wird geprüft …");
@@ -178,12 +178,12 @@ export async function handleFriendLink(id) {
   id = String(id);
   showView("friends");
   if (isOwn(id)) { toast(OWN); return true; }
-  if (!(await ensureFriends())) { if (friendsError) toast("Deine Freundesliste konnte nicht geladen werden.", "error"); return false; }
+  if (!(await ensureFriends())) { if (friendsError) toast(offlineOr(null, "Deine Freundesliste konnte nicht geladen werden."), "error"); return false; }
   if (state.friends.includes(id)) { openCompare(id); return true; }
   const rec = await fetchFriend(id, { force: true });
   if (rec.status === "gone") { toast("Dieses Profil gibt es nicht oder es ist nicht freigegeben.", "error"); return true; }
   if (rec.status === "invalid") { toast(NOT_PROFILE, "error"); return true; }
-  if (rec.status !== "ok") { toast("Das Profil konnte nicht geladen werden.", "error"); return false; }
+  if (rec.status !== "ok") { toast(offlineOr(null, "Das Profil konnte nicht geladen werden."), "error"); return false; }
   if (!confirm(`${friendName(rec)} als Freund hinzufügen?`)) return true;
   try {
     await addFriendId(id);
@@ -247,7 +247,7 @@ function renderList(area) {
     box.append(el("p", { class: "hint friends-mutual", text: "Damit Freunde sich auch mit dir vergleichen können, gib oben dein Profil frei und schick ihnen deinen Link." }));
   }
   if (friendsError) {
-    box.append(el("div", { class: "notice" }, "Deine Freundesliste konnte nicht geladen werden. ",
+    box.append(el("div", { class: "notice" }, `${offlineOr(null, "Deine Freundesliste konnte nicht geladen werden.")} `,
       el("button", { type: "button", class: "btn btn-ghost", text: "Erneut laden", onclick: () => { friendsError = false; rerender(); } })));
   } else if (!state.friendsLoaded) {
     box.append(el("p", { class: "hint", text: "Freunde werden geladen …" }));

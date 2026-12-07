@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { DATA_CACHES, OFFLINE_TEXT, OFFLINE_ERROR, canUseServiceWorker, reloadedRecently, isOfflineError, offlineOr, updateCheckDue, UPDATE_CHECK_MS } from "../js/pwa.js";
+import { DATA_CACHES, OFFLINE_TEXT, OFFLINE_ERROR, canUseServiceWorker, reloadedRecently, isOfflineError, alreadyActive, offlineOr, updateCheckDue, UPDATE_CHECK_MS } from "../js/pwa.js";
 import { computeVersion } from "../tools/sw-version.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -46,6 +46,12 @@ test("strategyFor: Bilder, Shell, Navigation, Fremdes", () => {
   assert.equal(s(`${SCOPE}css/style.css`), "shell");
   assert.equal(s(SCOPE, "GET", "navigate"), "navigate");
   assert.equal(s(`${SCOPE}?request_token=x`, "GET", "navigate"), "navigate");
+  assert.equal(s(`${SCOPE}index.html`, "GET", "navigate"), "navigate");
+  assert.equal(s(`${SCOPE}index.html#freund=12`, "GET", "navigate"), "navigate");
+  // andere Seiten im Scope kommen nicht als App aus dem Cache
+  assert.equal(s(`${SCOPE}docs/superpowers/plan.html`, "GET", "navigate"), "pass");
+  assert.equal(s(`${SCOPE}tests/screenshots/liste-390.png`, "GET", "navigate"), "pass");
+  assert.equal(s(`${SCOPE}manifest.webmanifest`, "GET", "navigate"), "pass");
   assert.equal(s(`${SCOPE}docs/README.md`), "pass"); // nicht in der Shell
   assert.equal(s(`${SCOPE}sw.js`), "pass");
   assert.equal(s("https://holzjunge.github.io/Anderes/js/app.js"), "pass"); // anderer Pfad, nicht im Scope
@@ -125,6 +131,9 @@ test("pwa.js: Registrierung nur sicher und mit SW, Neulade-Schutz, Offline-Fehle
   assert.equal(canUseServiceWorker({ isSecureContext: false, navigator: { serviceWorker: {} } }), false);
   assert.equal(canUseServiceWorker({ isSecureContext: true, navigator: {} }), false);
   assert.equal(canUseServiceWorker({}), false);
+  for (const st of ["activating", "activated", "redundant"]) assert.equal(alreadyActive(st, false), true, st);
+  assert.equal(alreadyActive("installed", false), false);
+  assert.equal(alreadyActive("installed", true), true);
   const now = 1_000_000;
   assert.equal(reloadedRecently(String(now - 2000), now), true);
   assert.equal(reloadedRecently(String(now - 20000), now), false);
@@ -150,5 +159,7 @@ test("sw.js: lädt sw-core.js relativ und cacht nur über strategyFor", () => {
   assert.match(src, /importScripts\("\.\/sw-core\.js"\)/);
   assert.match(src, /strategyFor\(req\.url, req\.method/);
   assert.match(src, /"clear-data"/);
+  assert.match(src, /\?v=\$\{VERSION\}/); // Installation am HTTP-Cache vorbei
+  assert.match(src, /cache: "reload"/);
   assert.ok(!/Authorization|Bearer|eyJ/.test(src + fs.readFileSync(path.join(ROOT, "sw-core.js"), "utf8")), "kein Token");
 });

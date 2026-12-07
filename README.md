@@ -199,7 +199,7 @@ Auf iPhone/iPad hat die App vom Home-Bildschirm einen eigenen Speicher. Dort mel
 ## Tests ausführen (optional)
 
 ```
-npm test              # schnelle Tests der Logik und des TMDB-Clients
+npm test              # schnelle Tests der Logik und des TMDB-Clients (läuft auch als GitHub Action bei Push/PR auf main)
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
@@ -212,7 +212,8 @@ Reine statische Seite (HTML, CSS, JavaScript-Module) ohne Build-Schritt, ausgeli
 App fürs Handy: `manifest.webmanifest` und der Service Worker `sw.js` (mit `sw-core.js`) liegen im Root, damit der Scope `/WatchlistNils/` passt.
 
 - **Neue Datei** unter `js/`, `css/` oder `img/`: in `SHELL` in `sw-core.js` eintragen. `npm test` meldet vergessene Dateien.
-- **Nach jeder Änderung** an der App `node tools/sw-version.mjs` ausführen. Das setzt `VERSION` in `sw-core.js` auf einen Hash über alle Shell-Dateien; `npm test` schlägt fehl, wenn er nicht stimmt („Shell changed → run node tools/sw-version.mjs“). Die ganze App kommt immer aus einem Cache pro Version. Nur ein neuer Hash bringt die neue Version zu den Nutzern: Der neue Service Worker lädt alles neu herunter (klappt eine Datei nicht, bleibt die alte Version komplett), zeigt „Neue Version verfügbar“ oder wird beim nächsten Start aktiv. Kommt die App wieder in den Vordergrund, fragt sie höchstens einmal pro Stunde nach einer neuen Version.
+- **Wichtig: Nach jeder Änderung an der App (`js/`, `css/`, `img/`, `index.html`, Manifest, `sw*.js`) `node tools/sw-version.mjs` ausführen und die geänderte `sw-core.js` mit committen.** Sonst schlägt `npm test` fehl (auch in der GitHub Action), und die Nutzer bekommen die neue Version nicht.
+- Hintergrund: Das setzt `VERSION` in `sw-core.js` auf einen Hash über alle Shell-Dateien; `npm test` schlägt fehl, wenn er nicht stimmt („Shell changed → run node tools/sw-version.mjs“). Die ganze App kommt immer aus einem Cache pro Version. Nur ein neuer Hash bringt die neue Version zu den Nutzern: Der neue Service Worker lädt alles neu herunter (klappt eine Datei nicht, bleibt die alte Version komplett), zeigt „Neue Version verfügbar“ oder wird beim nächsten Start aktiv. Kommt die App wieder in den Vordergrund, fragt sie höchstens einmal pro Stunde nach einer neuen Version.
 - **Icons** neu erzeugen: `node tools/make-icons.mjs` (Playwright, wie die e2e-Tests).
 
 ## Quellen
