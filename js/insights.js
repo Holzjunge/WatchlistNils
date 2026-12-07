@@ -153,14 +153,18 @@ function postersOf(rows) {
  * Genres eines Typs: {hours, titles}, je Top 8 + „Sonstige“; Minuten werden auf die Genres eines Titels geteilt.
  * withPosters: Einträge von hours bekommen posters (bis zu 6, nach Minuten; Rückblick-Mosaik).
  */
+/** Genres eines Titels mit Namen (Genres ohne Namen werden übersprungen, statt die ID zu zeigen). */
+function genresOf(r, info) {
+  const raw = lookup(info, r.e.key)?.genres;
+  return (Array.isArray(raw) ? raw : []).filter((g) => typeof g?.name === "string" && g.name.trim());
+}
+
 function genreLists(rows, info, withPosters = false) {
   const map = new Map(); // name → {id, name, minutes, keys, rows}
   let knownMinutes = 0;
   let knownTitles = 0;
   for (const r of rows) {
-    const raw = lookup(info, r.e.key)?.genres;
-    // Genres ohne Namen überspringen (statt die ID zu zeigen)
-    const genres = (Array.isArray(raw) ? raw : []).filter((g) => typeof g?.name === "string" && g.name.trim());
+    const genres = genresOf(r, info);
     if (!genres.length) continue;
     knownMinutes += r.minutes;
     knownTitles++;
@@ -192,17 +196,23 @@ function genreLists(rows, info, withPosters = false) {
 
 const yearOf = (r) => Number.parseInt(r.e.year, 10);
 
-/** Jahrzehnte mit Daten (aufsteigend) mit minutes, titles und posters (bis zu 6, nach Minuten). */
+const isMovie = (r) => r.e.mediaType === "movie";
+
+/**
+ * Jahrzehnte mit Daten (aufsteigend) mit minutes, titles, posters (bis zu 6, nach Minuten) und je Art
+ * movieMinutes/tvMinutes sowie movies/shows (Titelanzahl).
+ */
 function decades(rows) {
   const map = new Map();
   for (const r of rows) {
     const y = yearOf(r);
     if (!Number.isFinite(y)) continue;
     const d = Math.floor(y / 10) * 10;
-    if (!map.has(d)) map.set(d, { decade: d, label: `${d}er`, minutes: 0, titles: 0, rows: [] });
+    if (!map.has(d)) map.set(d, { decade: d, label: `${d}er`, minutes: 0, titles: 0, movieMinutes: 0, tvMinutes: 0, movies: 0, shows: 0, rows: [] });
     const x = map.get(d);
     x.minutes += r.minutes;
     x.titles++;
+    if (isMovie(r)) { x.movieMinutes += r.minutes; x.movies++; } else { x.tvMinutes += r.minutes; x.shows++; }
     x.rows.push(r);
   }
   return [...map.values()].sort((a, b) => a.decade - b.decade)
@@ -221,13 +231,27 @@ function countries(rows, info) {
   for (const r of rows) {
     const list = [...new Set(lookup(info, r.e.key)?.countries || [])];
     for (const iso of list) {
-      if (!map.has(iso)) map.set(iso, { iso, name: countryName(iso), flag: flagEmoji(iso), minutes: 0, titles: 0 });
+      if (!map.has(iso)) map.set(iso, { iso, name: countryName(iso), flag: flagEmoji(iso), minutes: 0, titles: 0, movies: 0, shows: 0 });
       const x = map.get(iso);
       x.minutes += r.minutes / list.length;
       x.titles++;
+      if (isMovie(r)) x.movies++; else x.shows++;
     }
   }
   return [...map.values()].sort((a, b) => b.minutes - a.minutes || b.titles - a.titles || a.iso.localeCompare(b.iso));
+}
+
+/**
+ * Lieblingsfilm: Film im Zeitraum mit der höchsten eigenen Bewertung (userRating > 0); bei Gleichstand mehr Sichtungen,
+ * dann das jüngere Ende-Datum (ohne Datum zuletzt), dann Titel. item() mit rating oder null.
+ */
+function favoriteMovie(rows) {
+  const rating = (r) => Number(r.e.userRating) || 0;
+  const end = (r) => period(r.e)?.to ?? "";
+  const best = rows.filter((r) => isMovie(r) && rating(r) > 0)
+    .sort((a, b) => rating(b) - rating(a) || b.count - a.count || end(b).localeCompare(end(a))
+      || String(a.e.title).localeCompare(String(b.e.title), "de"))[0];
+  return best ? { ...item(best), rating: rating(best) } : null;
 }
 
 /** Personen ab 2 Titeln, sortiert nach Titelanzahl, dann Minuten. people(row) liefert [{id, name, profile_path}]. */
@@ -292,8 +316,8 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
 
   const sum = (list, f) => list.reduce((s, r) => s + f(r), 0);
   const minutes = sum(rows, (r) => r.minutes);
-  const movieRows = rows.filter((r) => r.e.mediaType === "movie");
-  const tvRows = rows.filter((r) => r.e.mediaType !== "movie");
+  const movieRows = rows.filter(isMovie);
+  const tvRows = rows.filter((r) => !isMovie(r));
 
   let monthly;
   if (year != null) {
@@ -330,7 +354,12 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
     undated,
     topMonth,
     monthly,
-    genres: { movie: genreLists(movieRows, info), tv: genreLists(tvRows, info), all: genreLists(rows, info, true) },
+    // Rückblick: Poster je Genre auch je Art (Szenen „Lieblingsgenre bei Filmen/Serien“); die Diagramme nutzen sie nicht
+    genres: { movie: genreLists(movieRows, info, true), tv: genreLists(tvRows, info, true), all: genreLists(rows, info, true) },
+    // Titel mit Genre je Art: Schwelle (≥ 2) der Genre-Szenen je Art
+    genreKnown: { movie: movieRows.filter((r) => genresOf(r, info).length).length, tv: tvRows.filter((r) => genresOf(r, info).length).length },
+    minutesByType: { movie: sum(movieRows, (r) => r.minutes), tv: sum(tvRows, (r) => r.minutes) },
+    favoriteMovie: favoriteMovie(rows),
     decades: decades(rows),
     oldest: oldest(rows),
     countries: countries(rows, info),

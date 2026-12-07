@@ -190,10 +190,10 @@ test("Genres: Top 8 + Sonstige; Titel ohne Infos fallen heraus", () => {
 
 test("Jahrzehnte nach Erscheinungsjahr", () => {
   assert.deepEqual(run(null).decades, [
-    { decade: 1990, label: "1990er", minutes: 240, titles: 1, posters: [] },
-    { decade: 2000, label: "2000er", minutes: 90, titles: 1, posters: [] },
-    { decade: 2010, label: "2010er", minutes: 500, titles: 2, posters: [] },
-    { decade: 2020, label: "2020er", minutes: 600, titles: 1, posters: [] },
+    { decade: 1990, label: "1990er", minutes: 240, titles: 1, movieMinutes: 240, tvMinutes: 0, movies: 1, shows: 0, posters: [] },
+    { decade: 2000, label: "2000er", minutes: 90, titles: 1, movieMinutes: 90, tvMinutes: 0, movies: 1, shows: 0, posters: [] },
+    { decade: 2010, label: "2010er", minutes: 500, titles: 2, movieMinutes: 100, tvMinutes: 400, movies: 1, shows: 1, posters: [] },
+    { decade: 2020, label: "2020er", minutes: 600, titles: 1, movieMinutes: 0, tvMinutes: 600, movies: 0, shows: 1, posters: [] },
   ]);
   assert.deepEqual(run(2025).decades.map((d) => [d.label, d.minutes]), [["2010er", 300]]);
 });
@@ -273,7 +273,7 @@ test("countryName/flagEmoji: historische Codes", () => {
   }
   const c = summarize({ entries: [E({ key: "movie:1", mediaType: "movie", year: 1980 })], minutesByKey: new Map([["movie:1", { minutes: 90 }]]),
     info: new Map([["movie:1", { genres: [], countries: ["SU"] }]]), year: null }).countries;
-  assert.deepEqual(c, [{ iso: "SU", name: "Sowjetunion", flag: "", minutes: 90, titles: 1 }]);
+  assert.deepEqual(c, [{ iso: "SU", name: "Sowjetunion", flag: "", minutes: 90, titles: 1, movies: 1, shows: 0 }]);
 });
 
 test("Jahre: Monatsschlüssel vierstellig, Daten vor 1900 zählen als ohne Datum", () => {
@@ -351,7 +351,7 @@ test("undatedEntries: genau die Titel ohne gültiges Datum, nach Titel (de) sort
 const PO = (n) => `https://image.tmdb.org/t/p/w342/p${n}.jpg`;
 const withPosters = () => ENTRIES.map((e, i) => ({ ...e, poster: i === 3 ? null : PO(i + 1) }));
 
-test("Genres (alle): posters nach Minuten, ohne fehlende; titles und movie/tv ohne posters", () => {
+test("Genres (alle): posters nach Minuten, ohne fehlende; titles ohne posters (movie/tv: tests/insightsSplit.test.js)", () => {
   const g = summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: null }).genres;
   // Drama: Severance 600, Dark 400, Inception 100
   assert.deepEqual(g.all.hours.map((x) => [x.name, x.posters]), [
@@ -361,7 +361,6 @@ test("Genres (alle): posters nach Minuten, ohne fehlende; titles und movie/tv oh
     ["Science-Fiction", [PO(1)]],
   ]);
   assert.ok(g.all.titles.every((x) => !("posters" in x)));
-  assert.ok(g.movie.hours.every((x) => !("posters" in x)));
   // Jahr: Minuten im Jahr zählen für die Reihenfolge
   const y = summarize({ entries: withPosters(), minutesByKey: MINUTES, info: INFO, year: 2026 }).genres.all.hours;
   assert.deepEqual(y[0].posters, [PO(5), PO(3)]);
