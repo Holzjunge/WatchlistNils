@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sortItems, SORT_KEYS, validSortKey, runtimeFromDetails } from "../js/logic.js";
+import { sortItems, SORT_KEYS, SORT_LABELS, validSortKey, runtimeFromDetails, normalizeResult, releaseLabel } from "../js/logic.js";
 
 // Grundreihenfolge: a (zuletzt hinzugefügt) … f
 const items = [
@@ -36,8 +36,62 @@ test("sortItems: runtime ascending via ctx, missing/0 at the end; without ctx al
   assert.equal(keys(sortItems(items, "runtime")), "abcdef");
 });
 
-test("sortItems: year newest first, ties stable, missing at the end", () => {
-  assert.equal(keys(sortItems(items, "year")), "fbdaec");
+test("sortItems: newest/oldest by year when there is no exact date, missing at the end", () => {
+  assert.equal(keys(sortItems(items, "newest")), "fbdaec");
+  assert.equal(keys(sortItems(items, "oldest")), "eabdfc");
+});
+
+// Genaues Datum: gleiche Jahre werden nach Tag geordnet, Titel nur mit Jahr stehen hinter den datierten desselben
+// Jahres (bei „Neueste“), Zukunftsdaten zuerst, ohne Datum und Jahr am Ende.
+const dated = [
+  { key: "a", date: "2019-03-01", year: "2019" },
+  { key: "b", date: "2019-11-20", year: "2019" },
+  { key: "c", date: null, year: "2019" },
+  { key: "d", date: "2027-03-14", year: "2027" }, // noch nicht erschienen
+  { key: "e", date: null, year: null },
+  { key: "f", date: "2024-01-05", year: "2024" },
+  { key: "g", date: "2019-11-20", year: "2019" }, // gleiches Datum wie b → stabil
+  { key: "h", date: "kaputt", year: "2001" }, // ungültiges Datum → Jahr
+];
+
+test("sortItems: newest by exact release date, upcoming titles on top, ties stable, undated at the end", () => {
+  assert.equal(keys(sortItems(dated, "newest")), "dfbgache");
+});
+
+test("sortItems: oldest by exact release date, undated at the end", () => {
+  assert.equal(keys(sortItems(dated, "oldest")), "hcabgfde");
+});
+
+test("SORT_KEYS: „year“ replaced by „newest“ and „oldest“, all keys labelled without arrows", () => {
+  assert.deepEqual(SORT_KEYS.list, ["added", "tmdb", "runtime", "newest", "oldest", "az"]);
+  assert.deepEqual(SORT_KEYS.seen, ["added", "tmdb", "mine", "runtime", "newest", "oldest", "az"]);
+  for (const k of SORT_KEYS.seen) assert.ok(SORT_LABELS[k] && !/[→←]/.test(SORT_LABELS[k]), k);
+  assert.equal(SORT_LABELS.newest, "Neueste zuerst");
+  assert.equal(SORT_LABELS.oldest, "Älteste zuerst");
+});
+
+test("validSortKey: a stored „year“ becomes „newest“", () => {
+  assert.equal(validSortKey("list", "year"), "newest");
+  assert.equal(validSortKey("seen", "year"), "newest");
+  assert.equal(validSortKey("list", "oldest"), "oldest");
+});
+
+test("normalizeResult: keeps the exact date (YYYY-MM-DD) or null", () => {
+  assert.equal(normalizeResult({ id: 1, media_type: "movie", title: "A", release_date: "2027-03-14" }).date, "2027-03-14");
+  assert.equal(normalizeResult({ id: 2, media_type: "tv", name: "B", first_air_date: "2019-01-02" }).date, "2019-01-02");
+  assert.equal(normalizeResult({ id: 3, media_type: "movie", title: "C", release_date: "" }).date, null);
+  assert.equal(normalizeResult({ id: 4, media_type: "movie", title: "D", release_date: "2020" }).date, null);
+  assert.equal(normalizeResult({ id: 5, media_type: "movie", title: "E" }).date, null);
+});
+
+test("releaseLabel: upcoming titles „ab TT.MM.JJJJ“, otherwise the year", () => {
+  assert.equal(releaseLabel({ date: "2027-03-14", year: "2027" }, "2026-12-07"), "ab 14.03.2027");
+  assert.equal(releaseLabel({ date: "2026-12-08", year: "2026" }, "2026-12-07"), "ab 08.12.2026");
+  assert.equal(releaseLabel({ date: "2026-12-07", year: "2026" }, "2026-12-07"), "2026"); // heute erschienen
+  assert.equal(releaseLabel({ date: "2019-11-20", year: "2019" }, "2026-12-07"), "2019");
+  assert.equal(releaseLabel({ date: null, year: "2030" }, "2026-12-07"), "2030");
+  assert.equal(releaseLabel({ date: null, year: null }, "2026-12-07"), null);
+  assert.equal(releaseLabel({}, "2026-12-07"), null);
 });
 
 test("sortItems: az with German collation (umlauts, case-insensitive), empty title at the end", () => {

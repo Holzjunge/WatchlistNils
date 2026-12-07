@@ -174,7 +174,7 @@ async function save() {
   }
 
   const base = prev || {
-    id: item.id, mediaType: item.mediaType, title: item.title, year: item.year,
+    id: item.id, mediaType: item.mediaType, title: item.title, year: item.year, date: item.date ?? null,
     poster: item.poster, rating: item.rating, overview: item.overview, key,
   };
   const tv = item.mediaType === "tv";

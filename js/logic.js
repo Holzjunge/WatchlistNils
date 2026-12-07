@@ -37,12 +37,14 @@ export function groupProviders(watchProviders, region = "DE") {
 export function normalizeResult(r) {
   const date = r.release_date || r.first_air_date || "";
   const year = /^\d{4}/.test(date) ? date.slice(0, 4) : null;
+  const exact = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
   const rating = r.vote_average ? Math.round(r.vote_average * 10) / 10 : null;
   return {
     id: r.id,
     mediaType: r.media_type,
     title: r.title || r.name || "",
     year,
+    date: exact,
     poster: r.poster_path ? POSTER_BASE + r.poster_path : null,
     rating,
     overview: r.overview || "",
@@ -112,12 +114,40 @@ export function createKeyChain() {
 
 /** Sortierschlüssel je Reiter; der erste ist der Standard (Grundreihenfolge = „Zuletzt hinzugefügt“). */
 export const SORT_KEYS = {
-  list: ["added", "tmdb", "runtime", "year", "az"],
-  seen: ["added", "tmdb", "mine", "runtime", "year", "az"],
+  list: ["added", "tmdb", "runtime", "newest", "oldest", "az"],
+  seen: ["added", "tmdb", "mine", "runtime", "newest", "oldest", "az"],
 };
 
-/** Gespeicherten Wert prüfen: unbekannt/fremd → Standard „added“. */
-export const validSortKey = (tab, key) => (SORT_KEYS[tab]?.includes(key) ? key : "added");
+/** Beschriftung je Schlüssel (Sortier-Menü). */
+export const SORT_LABELS = {
+  added: "Zuletzt hinzugefügt", tmdb: "TMDB-Bewertung", mine: "Meine Bewertung", runtime: "Laufzeit",
+  newest: "Neueste zuerst", oldest: "Älteste zuerst", az: "A–Z",
+};
+
+/** Gespeicherten Wert prüfen: früheres „year“ → „newest“, unbekannt/fremd → Standard „added“. */
+export const validSortKey = (tab, key) => {
+  const k = key === "year" ? "newest" : key;
+  return SORT_KEYS[tab]?.includes(k) ? k : "added";
+};
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Erscheinen als Zahl JJJJMMTT; ohne genaues Datum das Jahr als JJJJ0000 (steht bei „Neueste“ hinter den datierten
+ * Titeln desselben Jahres), sonst null.
+ */
+function releaseValue(it) {
+  const m = ISO_DATE.exec(it.date ?? "");
+  if (m) return Number(m[1] + m[2] + m[3]);
+  return /^\d{4}$/.test(it.year ?? "") ? Number(it.year) * 10000 : null;
+}
+
+/** Erscheinen für die Karte: noch nicht erschienen → „ab 14.03.2027“, sonst das Jahr (oder null). today: JJJJ-MM-TT. */
+export function releaseLabel(it, today) {
+  const m = ISO_DATE.exec(it?.date ?? "");
+  if (m && it.date > today) return `ab ${m[3]}.${m[2]}.${m[1]}`;
+  return it?.year ?? null;
+}
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const positive = (v) => (num(v) != null && v > 0 ? v : null);
@@ -138,7 +168,8 @@ const SORTERS = {
   tmdb: { dir: -1, value: (it) => positive(it.rating) },
   mine: { dir: -1, value: (it) => num(it.userRating) },
   runtime: { dir: 1, value: (it, ctx) => positive(ctx.runtimeOf?.(it)) },
-  year: { dir: -1, value: (it) => (/^\d{4}$/.test(it.year ?? "") ? Number(it.year) : null) },
+  newest: { dir: -1, value: releaseValue },
+  oldest: { dir: 1, value: releaseValue },
   az: { dir: 1, value: (it) => (typeof it.title === "string" && it.title.trim() ? it.title.trim() : null) },
 };
 
