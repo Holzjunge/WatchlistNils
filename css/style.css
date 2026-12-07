@@ -314,6 +314,8 @@ button, input, select { font: inherit; color: inherit; }
 .more { color: var(--muted); font-size: 0.8rem; }
 .card-providers .provider-link { display: inline-flex; border-radius: 8px; text-decoration: none; }
 .card-providers .provider-link:hover .logo { box-shadow: 0 0 0 2px var(--accent); }
+/* Auswahl-Modus: Logos sind keine Links (auch Mittelklick), Tippen markiert die Karte */
+.grid.selecting .provider-link { pointer-events: none; }
 .status { font-size: 0.82rem; color: var(--muted); }
 .status-rent { color: var(--text); }
 .card .btn { min-height: 40px; font-size: 0.9rem; width: 100%; padding: 0 10px; }

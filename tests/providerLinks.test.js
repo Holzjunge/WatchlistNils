@@ -33,7 +33,7 @@ test("Such-URLs der bekannten Dienste, Titel kodiert", () => {
 
 test("Unbekannter Dienst → JustWatch-Link, nur https", () => {
   const l = providerLink({ id: 29, name: "Sky Go" }, "Dune", JW);
-  assert.deepEqual(l, { href: JW, label: "Dune: Angebote bei JustWatch ansehen (Sky Go)", direct: false });
+  assert.deepEqual(l, { href: JW, label: "Dune: Angebote ansehen (TMDB/JustWatch)", direct: false });
   assert.equal(providerLink({ id: 29, name: "Sky Go" }, "Dune", "http://www.justwatch.com/x"), null);
   assert.equal(providerLink({ id: 29, name: "Sky Go" }, "Dune", "javascript:alert(1)"), null);
   assert.equal(providerLink({ id: 29, name: "Sky Go" }, "Dune", null), null);

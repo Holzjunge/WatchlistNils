@@ -78,34 +78,48 @@ test("orderCatalog: Dienste der Watchlist zuerst (häufigste oben), fehlende erg
   assert.deepEqual(orderCatalog(null, null), { onList: [], others: [] });
 });
 
-test("localStorage-Fallback pro Konto, tolerant", () => {
+test("localStorage-Fallback pro Konto mit pending, tolerant", () => {
   withStorage((store) => {
     assert.equal(readLocalProviders(42), null);
-    writeLocalProviders(42, [8, "9", "x"]);
-    assert.deepEqual(readLocalProviders(42), [8, 9]);
+    writeLocalProviders(42, [8, "9", "x"], true);
+    assert.deepEqual(readLocalProviders(42), { ids: [8, 9], pending: true });
+    writeLocalProviders(42, [8]);
+    assert.deepEqual(readLocalProviders(42), { ids: [8], pending: false });
     assert.equal(readLocalProviders(43), null);
     store.set("watchlist.myProviders.42", "kaputt");
     assert.equal(readLocalProviders(42), null);
-    store.set("watchlist.myProviders.42", '{"a":1}');
-    assert.deepEqual(readLocalProviders(42), []);
+    store.set("watchlist.myProviders.42", "[8,337]"); // altes Format
+    assert.deepEqual(readLocalProviders(42), { ids: [8, 337], pending: false });
+    store.set("watchlist.myProviders.42", '{"ids":"x","pending":"ja"}');
+    assert.deepEqual(readLocalProviders(42), { ids: [], pending: false });
+    store.set("watchlist.myProviders.42", "42");
+    assert.equal(readLocalProviders(42), null);
   });
   globalThis.localStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
   try {
     assert.equal(readLocalProviders(42), null);
     assert.doesNotThrow(() => writeLocalProviders(42, [8]));
     assert.equal(readCatalogCache(), null);
-    assert.doesNotThrow(() => writeCatalogCache([]));
+    assert.doesNotThrow(() => writeCatalogCache([{ id: 8, name: "Netflix" }]));
   } finally { delete globalThis.localStorage; }
 });
 
-test("Katalog-Cache: 30 Tage gültig", () => {
+test("Katalog-Cache: pro Region, 30 Tage gültig, leere Liste wird nicht gecacht", () => {
   withStorage((store) => {
     const list = [{ id: 8, name: "Netflix", logo: null, prio: 1 }];
-    writeCatalogCache(list, 1000);
-    assert.deepEqual(readCatalogCache(1000 + CATALOG_TTL - 1), list);
-    assert.equal(readCatalogCache(1000 + CATALOG_TTL), null);
-    assert.equal(readCatalogCache(500), null); // Zeitstempel in der Zukunft
-    store.set(CATALOG_KEY, '{"at":1000,"list":[{"id":"8","name":"x"},{"id":9,"name":"WOW"}]}');
-    assert.deepEqual(readCatalogCache(2000), [{ id: 9, name: "WOW" }]);
+    writeCatalogCache(list, "DE", 1000);
+    assert.ok(store.has(`${CATALOG_KEY}.DE`));
+    assert.deepEqual(readCatalogCache("DE", 1000 + CATALOG_TTL - 1), list);
+    assert.equal(readCatalogCache("AT", 1000), null);
+    assert.equal(readCatalogCache("DE", 1000 + CATALOG_TTL), null);
+    assert.equal(readCatalogCache("DE", 500), null); // Zeitstempel in der Zukunft
+    store.set(`${CATALOG_KEY}.DE`, '{"at":1000,"list":[{"id":"8","name":"x"},{"id":9,"name":"WOW"}]}');
+    assert.deepEqual(readCatalogCache("DE", 2000), [{ id: 9, name: "WOW" }]);
+    store.set(`${CATALOG_KEY}.DE`, '{"at":1000,"list":[]}');
+    assert.equal(readCatalogCache("DE", 2000), null);
+    store.clear();
+    writeCatalogCache([], "DE", 1000);
+    writeCatalogCache(null, "DE", 1000);
+    assert.equal(store.size, 0);
   });
 });

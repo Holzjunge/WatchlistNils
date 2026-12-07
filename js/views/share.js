@@ -4,7 +4,7 @@ import {
   buildShareEntries, diffShare, buildProfileDescription, parseProfileDescription, parseFriendsDescription,
 } from "../share.js";
 import { parseDescriptionObject, mergeDescription } from "../providerPrefs.js";
-import { applyProvidersDescription } from "../myProviders.js";
+import { applyProvidersDescription, beginProvidersRead } from "../myProviders.js";
 import { state, hooks, keyOf, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
 import { loadSettings, saveSettings } from "../store.js";
 import { $, toast } from "../ui.js";
@@ -235,11 +235,12 @@ let friendsPromise = null;
 /** Loads the friend list ids into state.friends (and „Meine Dienste“ from the same description). Throws on errors. */
 export function loadFriends() {
   if (!friendsPromise) {
+    const token = beginProvidersRead(); // Antwort für ein anderes Konto / vor einem Speichern wird verworfen
     friendsPromise = withDetailsList((id) => state.client.getListMeta(id))
       .then((meta) => {
         state.friends = parseFriendsDescription(meta.description);
         state.friendsLoaded = true;
-        applyProvidersDescription(meta.description);
+        applyProvidersDescription(meta.description, token);
         return state.friends;
       })
       .finally(() => { friendsPromise = null; });

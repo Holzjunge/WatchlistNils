@@ -100,25 +100,40 @@ export function orderCatalog(catalog, items) {
 
 // ---------- localStorage ----------
 
+/**
+ * Local selection per account: {ids, pending}. pending = not yet confirmed by TMDB (saving failed or still running);
+ * then the local value wins over the list and the next start saves it again. Old format (plain array) → pending false.
+ */
 export function readLocalProviders(account) {
   try {
     const raw = localStorage.getItem(LOCAL_KEY + account);
-    return raw == null ? null : cleanProviderIds(JSON.parse(raw));
+    if (raw == null) return null;
+    const o = JSON.parse(raw);
+    if (Array.isArray(o)) return { ids: cleanProviderIds(o), pending: false };
+    if (!isPlainObject(o)) return null;
+    return { ids: cleanProviderIds(o.ids), pending: o.pending === true };
   } catch { return null; }
 }
 
-export function writeLocalProviders(account, ids) {
-  try { localStorage.setItem(LOCAL_KEY + account, JSON.stringify(cleanProviderIds(ids))); } catch { /* Speicher nicht verfügbar */ }
-}
-
-export function readCatalogCache(now = Date.now()) {
+export function writeLocalProviders(account, ids, pending = false) {
   try {
-    const o = JSON.parse(localStorage.getItem(CATALOG_KEY));
+    localStorage.setItem(LOCAL_KEY + account, JSON.stringify({ ids: cleanProviderIds(ids), pending: !!pending }));
+  } catch { /* Speicher nicht verfügbar */ }
+}
+
+const catalogKey = (region) => `${CATALOG_KEY}.${region}`;
+
+export function readCatalogCache(region = "DE", now = Date.now()) {
+  try {
+    const o = JSON.parse(localStorage.getItem(catalogKey(region)));
     if (!o || !Array.isArray(o.list) || !(now - o.at < CATALOG_TTL) || o.at > now) return null;
-    return o.list.filter((e) => e && Number.isInteger(e.id) && typeof e.name === "string");
+    const list = o.list.filter((e) => e && Number.isInteger(e.id) && typeof e.name === "string");
+    return list.length ? list : null;
   } catch { return null; }
 }
 
-export function writeCatalogCache(list, now = Date.now()) {
-  try { localStorage.setItem(CATALOG_KEY, JSON.stringify({ at: now, list })); } catch { /* Speicher nicht verfügbar */ }
+/** Caches the catalog of a region; an empty list is not cached (TMDB answered with nothing). */
+export function writeCatalogCache(list, region = "DE", now = Date.now()) {
+  if (!Array.isArray(list) || !list.length) return;
+  try { localStorage.setItem(catalogKey(region), JSON.stringify({ at: now, list })); } catch { /* Speicher nicht verfügbar */ }
 }

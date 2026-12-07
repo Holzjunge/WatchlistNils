@@ -85,6 +85,21 @@ export async function findDetailsList() {
   return id || null;
 }
 
+/** Reads the details list head (description) without ever creating the list: 404 → forget id, look up once. → meta or null. */
+export async function readDetailsMeta() {
+  const id = await findDetailsList();
+  if (!id) return null;
+  try {
+    return await state.client.getListMeta(id);
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    saveSettings({ detailsListId: null });
+    state.settings = loadSettings();
+    const again = await findDetailsList();
+    return again ? state.client.getListMeta(again) : null;
+  }
+}
+
 // Beschreibung der Details-Liste (JSON mit friends, providers …): alle Schreibzugriffe in einer Warteschlange,
 // jeweils Lesen → Zusammenführen → Schreiben auf dem aktuellen Stand bei TMDB (anderes Gerät, andere Felder).
 let descriptionChain = Promise.resolve();

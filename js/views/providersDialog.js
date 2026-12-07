@@ -2,10 +2,11 @@
 // Dienste von der eigenen Watchlist oben. Speichern → Listenbeschreibung (Freunde bleiben erhalten) + localStorage.
 import { state, onMyProvidersChanged } from "../state.js";
 import { $, el, toast, safeHttps } from "../ui.js";
-import { handleError, findDetailsList } from "../actions.js";
+import { handleError, readDetailsMeta } from "../actions.js";
 import { mergeCatalog, orderCatalog, readCatalogCache, writeCatalogCache } from "../providerPrefs.js";
-import { myProviderIds, saveMyProviders, resetMyProviders } from "../myProviders.js";
-import { loadFriends } from "./share.js";
+import {
+  myProviderIds, saveMyProviders, resetMyProviders, beginProvidersRead, applyProvidersDescription, retryPendingProviders,
+} from "../myProviders.js";
 
 let catalog = null; // [{id, name, logo, prio}] für diese Sitzung
 let catalogPromise = null;
@@ -15,13 +16,11 @@ let openSeq = 0;
 
 async function loadCatalog() {
   if (catalog) return catalog;
-  const cached = readCatalogCache();
-  if (cached) { catalog = cached; return catalog; }
   if (!catalogPromise) {
     catalogPromise = Promise.all([state.client.getWatchProviders("movie"), state.client.getWatchProviders("tv")])
       .then(([movie, tv]) => {
         catalog = mergeCatalog(movie, tv);
-        writeCatalogCache(catalog);
+        writeCatalogCache(catalog); // leere Liste wird nicht gecacht
         return catalog;
       })
       .finally(() => { catalogPromise = null; });
@@ -44,17 +43,26 @@ function group(title, list, selected) {
     el("div", { class: "provider-option-grid" }, ...list.map((p) => option(p, selected.has(p.id)))));
 }
 
-function renderOptions() {
+/** keep: re-render while open – current ticks and focus stay (the catalog can arrive late). */
+function renderOptions({ keep = false } = {}) {
+  const box = $("providers-options");
+  const ticks = new Map();
+  let focused = null;
+  if (keep) {
+    for (const c of box.querySelectorAll("input[type=checkbox]")) ticks.set(Number(c.value), c.checked);
+    if (box.contains(document.activeElement) && document.activeElement.matches("input[type=checkbox]")) focused = document.activeElement.value;
+  }
   const selected = new Set(myProviderIds());
+  for (const [id, on] of ticks) { if (on) selected.add(id); else selected.delete(id); }
   const { onList, others } = orderCatalog(catalog || [], state.items);
   const groups = [group("Auf deiner Liste", onList, selected), group(onList.length ? "Weitere Dienste" : "Dienste", others, selected)].filter(Boolean);
-  const box = $("providers-options");
   if (!groups.length) {
     box.replaceChildren(el("p", { class: "hint", text: catalogFailed ? "" : "Dienste werden geladen …" }));
   } else box.replaceChildren(...groups);
   $("providers-status").className = catalogFailed ? "hint error" : "hint";
   $("providers-status").textContent = catalogFailed ? "Die Liste aller Dienste konnte nicht geladen werden. Es stehen nur die Dienste von deiner Liste zur Auswahl." : "";
   $("providers-save").disabled = saving || (!groups.length && !catalogFailed);
+  if (focused != null) box.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus();
 }
 
 export async function openProvidersDialog() {
@@ -63,6 +71,7 @@ export async function openProvidersDialog() {
   catalogFailed = false;
   $("providers-save").textContent = "Speichern";
   $("providers-cancel").disabled = false;
+  if (!catalog) catalog = readCatalogCache(); // synchron vor dem ersten Aufbau: kein späteres Neu-Zeichnen
   renderOptions();
   if (!$("providers-dialog").open) $("providers-dialog").showModal();
   if (catalog) return;
@@ -73,7 +82,7 @@ export async function openProvidersDialog() {
     console.warn("Dienste laden", err);
     catalogFailed = true;
   }
-  if (seq === openSeq && $("providers-dialog").open) renderOptions();
+  if (seq === openSeq && $("providers-dialog").open) renderOptions({ keep: true });
 }
 
 async function save() {
@@ -95,7 +104,7 @@ async function save() {
   if (res.synced) { toast(ids.length ? "Meine Dienste gespeichert." : "Gespeichert – es gelten alle Dienste."); return; }
   if (res.error?.status === 401) { handleError(res.error, "Meine Dienste speichern"); return; }
   console.warn("Meine Dienste speichern", res.error);
-  toast("Nur auf diesem Gerät gespeichert – TMDB war nicht erreichbar.", "error");
+  toast("Nur auf diesem Gerät gespeichert – wird beim nächsten Start zu TMDB übertragen.", "error");
 }
 
 function syncButton() {
@@ -105,16 +114,27 @@ function syncButton() {
   btn.setAttribute("aria-label", n ? `Meine Dienste, ${n} gewählt` : "Meine Dienste wählen");
 }
 
-/** App start: local selection at once, then the list description (shared with the friend list) if the list exists. */
+/**
+ * App start: local selection at once, then the list description if the list exists (never creates it).
+ * A selection that could not be saved before (offline) is saved again.
+ */
 export async function initMyProviders() {
   resetMyProviders();
   syncButton();
+  const token = beginProvidersRead();
   try {
-    if (await findDetailsList()) await loadFriends();
+    const meta = await readDetailsMeta();
+    if (meta) applyProvidersDescription(meta.description, token);
   } catch (err) {
     if (err?.status === 401) { handleError(err, "Meine Dienste laden"); return; }
     console.warn("Meine Dienste laden", err); // lokaler Stand bleibt
   }
+  if (token.account !== state.settings.accountId) return;
+  const retry = retryPendingProviders();
+  if (!retry) return;
+  const res = await retry;
+  if (!res.synced && res.error?.status === 401) handleError(res.error, "Meine Dienste speichern");
+  else if (!res.synced) console.warn("Meine Dienste erneut speichern", res.error); // bleibt pending
 }
 
 export function bindProvidersDialog() {
@@ -122,5 +142,6 @@ export function bindProvidersDialog() {
   $("providers-form").addEventListener("submit", (e) => { e.preventDefault(); save(); });
   $("providers-cancel").addEventListener("click", () => { if (!saving) $("providers-dialog").close(); });
   $("providers-dialog").addEventListener("cancel", (e) => { if (saving) e.preventDefault(); });
+  $("providers-dialog").addEventListener("click", (e) => { if (e.target === $("providers-dialog") && !saving) $("providers-dialog").close(); });
   onMyProvidersChanged(syncButton);
 }

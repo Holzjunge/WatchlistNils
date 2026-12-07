@@ -124,9 +124,12 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     const countPopup = () => { popups++; };
     context.on("page", countPopup);
     await page.click("#list-select");
-    await nfLink.click();
+    // Logo ist im Modus kein Klickziel (pointer-events: none): an seiner Stelle klicken, auch mit der mittleren Taste
+    await nfLink.evaluate((a) => a.scrollIntoView({ block: "center" }));
+    await nfLink.click({ force: true });
+    await nfLink.click({ force: true, button: "middle" });
     await page.waitForTimeout(300);
-    check("Auswahl-Modus: Logo markiert die Karte, öffnet nichts", popups === 0 && (await dune.getAttribute("class")).includes("is-selected") && !(await page.locator("#detail[open]").count()));
+    check("Auswahl-Modus: Logo markiert die Karte, öffnet nichts (auch Mittelklick)", popups === 0 && (await dune.getAttribute("class")).includes("is-selected") && !(await page.locator("#detail[open]").count()));
     await page.click("#select-cancel");
     context.off("page", countPopup);
 
@@ -175,7 +178,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     check("Speichern: ein PUT mit friends (aktueller Stand) und providers", put.length === 1
       && JSON.stringify(saved) === JSON.stringify({ friends: ["600", "604"], providers: [8, 337], fremd: { a: 1 } }), JSON.stringify(put.map((e) => e.body)));
     check("Speichern: Button zeigt 2 Dienste, lokal gemerkt", (await page.textContent("#providers-btn")) === "Meine Dienste (2)"
-      && (await page.evaluate(() => localStorage.getItem("watchlist.myProviders.42"))) === "[8,337]");
+      && (await page.evaluate(() => localStorage.getItem("watchlist.myProviders.42"))) === '{"ids":[8,337],"pending":false}');
 
     // Abbrechen: nichts gespeichert, Katalog aus dem Cache
     await page.click("#providers-btn");
@@ -194,18 +197,28 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     await page.click("#providers-save");
     await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.startsWith("Nur auf diesem Gerät gespeichert")));
     check("Fehler beim Speichern: Hinweis, lokal gespeichert, Liste unverändert",
-      (await page.evaluate(() => localStorage.getItem("watchlist.myProviders.42"))) === "[8]" && JSON.parse(list50.description).providers.join() === "8,337");
+      (await page.evaluate(() => localStorage.getItem("watchlist.myProviders.42"))) === '{"ids":[8],"pending":true}' && JSON.parse(list50.description).providers.join() === "8,337");
     failPut = false;
     expect500 = false;
 
-    // ---------- 6. Neu laden: Katalog aus dem Cache (30 Tage), Auswahl aus der Liste ----------
+    // ---------- 6. Neu laden: nicht bestätigte Auswahl gewinnt und wird erneut gespeichert; Katalog aus dem Cache ----------
+    const beforeReload = puts().length;
     await page.reload();
-    await page.waitForFunction(() => document.querySelector("#providers-btn").textContent === "Meine Dienste (2)");
+    await page.waitForFunction(() => document.querySelector("#providers-btn").textContent === "Meine Dienste (1)");
+    for (let i = 0; i < 50 && puts().length === beforeReload; i++) await page.waitForTimeout(100);
+    await page.waitForFunction(() => localStorage.getItem("watchlist.myProviders.42") === '{"ids":[8],"pending":false}');
+    const retryPut = puts().slice(beforeReload);
+    check("Neu laden: Offline-Auswahl gewinnt, wird erneut gespeichert (Freunde bleiben)", retryPut.length === 1
+      && JSON.stringify(JSON.parse(retryPut[0].body.description)) === JSON.stringify({ friends: ["600", "604"], providers: [8], fremd: { a: 1 } }),
+    JSON.stringify(retryPut.map((e) => e.body)));
     await page.click("#providers-btn");
     await page.waitForSelector("#providers-dialog[open] .provider-option");
-    check("Neu laden: Auswahl aus der Liste gewinnt, Katalog aus localStorage", catalogRequests === 2
-      && await page.isChecked('#providers-options input[value="337"]'));
-    await page.click("#providers-cancel");
+    check("Neu laden: Katalog aus localStorage (Schlüssel mit Region), Auswahl angehakt", catalogRequests === 2
+      && await page.isChecked('#providers-options input[value="8"]') && !(await page.isChecked('#providers-options input[value="337"]'))
+      && await page.evaluate(() => !!localStorage.getItem("watchlist.providerCatalog.DE")));
+    await page.mouse.click(5, 5); // Klick auf den Hintergrund schließt
+    await page.waitForFunction(() => !document.querySelector("#providers-dialog").open);
+    check("Dialog: Klick auf den Hintergrund schließt ohne Speichern", puts().length === beforeReload + 1);
     check("Liste: kein horizontales Scrollen bei 360 px", await (async () => {
       await page.setViewportSize({ width: 360, height: 740 });
       await page.waitForTimeout(100);

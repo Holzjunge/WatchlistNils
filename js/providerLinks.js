@@ -40,5 +40,5 @@ export function providerLink(provider, title, justWatchLink = null) {
   const direct = build && q(title) ? safeHttps(build(title)) : null;
   if (direct) return { href: direct, label, direct: true };
   const jw = safeHttps(justWatchLink);
-  return jw ? { href: jw, label: `${title}: Angebote bei JustWatch ansehen (${name})`, direct: false } : null;
+  return jw ? { href: jw, label: `${title}: Angebote ansehen (TMDB/JustWatch)`, direct: false } : null;
 }
