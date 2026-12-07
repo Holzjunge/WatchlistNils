@@ -10,6 +10,7 @@ import { runFriendsE2E } from "./e2e-friends.mjs";
 import { runImportE2E } from "./e2e-import.mjs";
 import { runInsightsE2E } from "./e2e-insights.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
+import { runProvidersE2E } from "./e2e-providers.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -466,6 +467,9 @@ try {
   // 14. Löschen auf den Karten: ✕, Rückgängig, Auswahl-Modus mit Teilfehler (eigener Kontext und Mock)
   await runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Löschen-Screenshots gespeichert (390 und 1280 px)", shotOk("loeschen"));
+
+  // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock). Screenshot nur mit SHOT_DIR=… (Ordner außerhalb des Repos).
+  await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

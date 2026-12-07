@@ -1,12 +1,14 @@
 // Freunde-Reiter, Bereich „Dein Profil“: Profil freigeben, Link teilen, automatisch abgleichen, Freigabe beenden.
 // Außerdem die Freundesliste (Beschreibung der privaten Details-Liste) für die Freunde-Ansicht.
 import {
-  buildShareEntries, diffShare, buildProfileDescription, parseProfileDescription, buildFriendsDescription, parseFriendsDescription,
+  buildShareEntries, diffShare, buildProfileDescription, parseProfileDescription, parseFriendsDescription,
 } from "../share.js";
+import { parseDescriptionObject, mergeDescription } from "../providerPrefs.js";
+import { applyProvidersDescription } from "../myProviders.js";
 import { state, hooks, keyOf, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
 import { loadSettings, saveSettings } from "../store.js";
 import { $, toast } from "../ui.js";
-import { handleError, today, withDetailsList } from "../actions.js";
+import { handleError, today, withDetailsList, updateDetailsDescription } from "../actions.js";
 import { currentTotals } from "./seen.js";
 
 export const PROFILE_LIST_NAME = "Watchlist-App: Profil";
@@ -229,15 +231,15 @@ async function stopSharing() {
 // ---------- Freundesliste (Beschreibung der privaten Details-Liste) ----------
 
 let friendsPromise = null;
-let saveChain = Promise.resolve();
 
-/** Loads the friend list ids into state.friends. Throws on errors (caller shows them). */
+/** Loads the friend list ids into state.friends (and „Meine Dienste“ from the same description). Throws on errors. */
 export function loadFriends() {
   if (!friendsPromise) {
     friendsPromise = withDetailsList((id) => state.client.getListMeta(id))
       .then((meta) => {
         state.friends = parseFriendsDescription(meta.description);
         state.friendsLoaded = true;
+        applyProvidersDescription(meta.description);
         return state.friends;
       })
       .finally(() => { friendsPromise = null; });
@@ -246,28 +248,20 @@ export function loadFriends() {
 }
 
 /**
- * Saves the friend list ids; other fields of the description stay as they are. Throws on errors.
+ * Saves the friend list ids; other fields of the description (providers …) stay as they are. Throws on errors.
  * ids may be an updater fn(currentIds) → ids; it runs inside the queue, on the latest saved list.
  */
-export function saveFriends(ids) {
-  const run = () => withDetailsList(async (id) => {
+export async function saveFriends(ids) {
+  const clean = await updateDetailsDescription((description) => {
     // Basis ist der aktuelle Stand bei TMDB (ein anderes Gerät kann inzwischen Freunde ergänzt haben).
-    const meta = await state.client.getListMeta(id);
-    let obj = null;
-    try { obj = JSON.parse(meta.description); } catch { /* leer oder kein JSON */ }
-    const base = obj && Array.isArray(obj.friends) ? parseFriendsDescription(meta.description) : [...state.friends];
-    const clean = [...new Set((typeof ids === "function" ? ids(base) : ids).map(String))];
-    const description = obj && typeof obj === "object" && !Array.isArray(obj)
-      ? JSON.stringify({ ...obj, friends: clean })
-      : buildFriendsDescription(clean);
-    await state.client.updateListDescription(id, description);
-    state.friends = clean;
-    state.friendsLoaded = true;
-    return clean;
+    const obj = parseDescriptionObject(description);
+    const base = obj && Array.isArray(obj.friends) ? parseFriendsDescription(description) : [...state.friends];
+    const result = [...new Set((typeof ids === "function" ? ids(base) : ids).map(String))];
+    return { description: mergeDescription(description, { friends: result }), result };
   });
-  const p = saveChain.then(run, run);
-  saveChain = p.catch(() => {});
-  return p;
+  state.friends = clean;
+  state.friendsLoaded = true;
+  return clean;
 }
 
 // ---------- Darstellung ----------

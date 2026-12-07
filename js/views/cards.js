@@ -1,5 +1,6 @@
 import { state, keyOf, onList } from "../state.js";
-import { el, posterImg, streamable } from "../ui.js";
+import { el, posterImg, streamable, safeHttps } from "../ui.js";
+import { providerLink } from "../providerLinks.js";
 import { toggleWatchlist, pooled, fetchDetails, handleError } from "../actions.js";
 import { groupProviders } from "../logic.js";
 import { openDetail } from "./detail.js";
@@ -29,8 +30,12 @@ export function providerSlot(item) {
     const list = streamable(p);
     if (list.length) {
       for (const prov of list.slice(0, 4)) {
-        if (prov.logo) slot.append(el("img", { class: "logo", src: prov.logo, alt: prov.name, title: prov.name, loading: "lazy" }));
-        else slot.append(el("span", { class: "status status-rent", text: prov.name }));
+        const logo = safeHttps(prov.logo);
+        const face = logo ? el("img", { class: "logo", src: logo, alt: prov.name, title: prov.name, loading: "lazy" })
+          : el("span", { class: "status status-rent", text: prov.name });
+        const link = providerLink(prov, item.title, p.link);
+        slot.append(link ? el("a", { class: "provider-link", href: link.href, target: "_blank", rel: "noopener noreferrer",
+          "aria-label": link.label, title: link.label }, face) : face);
       }
       if (list.length > 4) slot.append(el("span", { class: "more", text: `+${list.length - 4}` }));
     } else if (p.rent.length || p.buy.length) {

@@ -15,6 +15,7 @@ import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
+import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -29,6 +30,7 @@ function showSetup(message, kind = "error") {
   $("setup").hidden = false;
   if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
+  if ($("providers-dialog").open) $("providers-dialog").close();
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
   resetInsights();
   $("read-token").value = state.settings.readToken || "";
@@ -57,6 +59,7 @@ function showApp() {
     if ($("app").hidden || !state.client) return; // Anmeldung abgelaufen: Link bleibt gemerkt
     handlePendingFriend();
   });
+  initMyProviders(); // nach initShare (setzt die Freundesliste zurück); liest dieselbe Listenbeschreibung
 }
 
 // ---------- #freund=ID ----------
@@ -224,6 +227,7 @@ function bindEvents() {
   bindInsights();
   bindShare();
   bindSelection();
+  bindProvidersDialog();
 }
 
 // ---------- Start ----------

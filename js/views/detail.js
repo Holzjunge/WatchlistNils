@@ -2,13 +2,22 @@ import { groupProviders } from "../logic.js";
 import { state, onList, seenEntry } from "../state.js";
 import { $, el, NO_POSTER, safeHttps, formatRuntime, formatSeasons, trailerUrl } from "../ui.js";
 import { handleError, fetchDetails } from "../actions.js";
+import { providerLink } from "../providerLinks.js";
 
-function providerGroup(title, list) {
+// Abo/Kostenlos: Logo und Name verlinken auf die Suche beim Dienst (sonst JustWatch); Leihen/Kaufen bleibt Text.
+function providerGroup(title, list, { linkTo = null } = {}) {
   if (!list.length) return null;
+  const entry = (p) => {
+    const logo = safeHttps(p.logo);
+    const parts = [logo ? el("img", { class: "logo", src: logo, alt: "" }) : null, p.name];
+    const link = linkTo ? providerLink(p, linkTo.title, linkTo.justWatch) : null;
+    return el("li", {}, link
+      ? el("a", { class: "provider-link", href: link.href, target: "_blank", rel: "noopener noreferrer", "aria-label": link.label }, ...parts)
+      : el("span", { class: "provider-text" }, ...parts));
+  };
   return el("div", { class: "provider-group" },
     el("h3", { text: title }),
-    el("ul", { class: "provider-list" }, ...list.map((p) => el("li", {},
-      p.logo ? el("img", { class: "logo", src: p.logo, alt: "" }) : null, p.name))));
+    el("ul", { class: "provider-list" }, ...list.map(entry)));
 }
 
 export function syncDetailToggle() {
@@ -65,15 +74,16 @@ export async function openDetail(item) {
 
   const p = groupProviders(d["watch/providers"]);
   const flatIds = new Set(p.flatrate.map((x) => x.id));
+  const linkTo = { title: item.title, justWatch: p.link };
   const groups = [
-    providerGroup("Abo", p.flatrate),
-    providerGroup("Kostenlos", p.free.filter((x) => !flatIds.has(x.id))),
+    providerGroup("Abo", p.flatrate, { linkTo }),
+    providerGroup("Kostenlos", p.free.filter((x) => !flatIds.has(x.id)), { linkTo }),
     providerGroup("Leihen", p.rent),
     providerGroup("Kaufen", p.buy),
   ].filter(Boolean);
   if (!groups.length) groups.push(el("p", { class: "status", text: "Derzeit in Deutschland nicht im Streaming." }));
   const link = safeHttps(p.link);
-  if (link) groups.push(el("a", { href: link, target: "_blank", rel: "noopener", text: "Alle Angebote ansehen (JustWatch)" }));
+  if (link) groups.push(el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: "Alle Angebote ansehen (JustWatch)" }));
   $("detail-providers").replaceChildren(...groups);
 
   const trailer = trailerUrl(d);

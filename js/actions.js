@@ -77,6 +77,30 @@ export async function withDetailsList(fn) {
   }
 }
 
+/** Remembered details list, or looked up by name – never created (app start). → id or null. */
+export async function findDetailsList() {
+  if (state.settings.detailsListId) return state.settings.detailsListId;
+  const id = await state.client.findDetailsList(state.settings.accountObjectId);
+  if (id) { saveSettings({ detailsListId: id }); state.settings = loadSettings(); }
+  return id || null;
+}
+
+// Beschreibung der Details-Liste (JSON mit friends, providers …): alle Schreibzugriffe in einer Warteschlange,
+// jeweils Lesen → Zusammenführen → Schreiben auf dem aktuellen Stand bei TMDB (anderes Gerät, andere Felder).
+let descriptionChain = Promise.resolve();
+/** update(description) → {description, result}; resolves with result. Throws on errors. */
+export function updateDetailsDescription(update) {
+  const run = () => withDetailsList(async (id) => {
+    const meta = await state.client.getListMeta(id);
+    const { description, result } = update(meta.description);
+    await state.client.updateListDescription(id, description);
+    return result;
+  });
+  const p = descriptionChain.then(run, run);
+  descriptionChain = p.catch(() => {});
+  return p;
+}
+
 /** Removes a title from the local watchlist state (after TMDB confirmed it). */
 export function dropFromWatchlistLocal(item) {
   state.items = state.items.filter((x) => keyOf(x) !== keyOf(item));

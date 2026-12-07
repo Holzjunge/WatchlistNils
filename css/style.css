@@ -312,6 +312,8 @@ button, input, select { font: inherit; color: inherit; }
 .card-providers { min-height: 28px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-2); overflow: hidden; font-size: 0; }
 .more { color: var(--muted); font-size: 0.8rem; }
+.card-providers .provider-link { display: inline-flex; border-radius: 8px; text-decoration: none; }
+.card-providers .provider-link:hover .logo { box-shadow: 0 0 0 2px var(--accent); }
 .status { font-size: 0.82rem; color: var(--muted); }
 .status-rent { color: var(--text); }
 .card .btn { min-height: 40px; font-size: 0.9rem; width: 100%; padding: 0 10px; }
@@ -571,6 +573,12 @@ button, input, select { font: inherit; color: inherit; }
 .provider-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .provider-list li { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 10px; padding: 4px 10px 4px 4px; font-size: 0.9rem; }
 .provider-list .logo { width: 32px; height: 32px; }
+.provider-list li:has(> .provider-link, > .provider-text) { padding: 0; }
+.provider-list .provider-link, .provider-list .provider-text {
+  display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; color: inherit; text-decoration: none;
+}
+.provider-list .provider-link::after { content: "↗"; color: var(--muted); font-size: 0.8rem; }
+.provider-list .provider-link:hover { background: var(--surface-2); }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 640px) {
   .detail-body { grid-template-columns: 1fr; padding: 16px; gap: 16px; }
@@ -646,6 +654,27 @@ button, input, select { font: inherit; color: inherit; }
   .seen-body { padding: 18px 16px; }
   .seen-actions .btn { flex: 1 1 100%; }
 }
+
+/* Meine Dienste */
+.chip-settings { color: var(--text); }
+.chip-settings::before { content: "⚙ "; color: var(--muted); }
+.providers-dialog .seen-body { gap: 14px; }
+.providers-dialog .seen-body > .hint:first-of-type { margin-top: -6px; }
+#providers-options { display: grid; gap: 16px; }
+.provider-options { border: 0; margin: 0; padding: 0; min-width: 0; }
+.provider-options legend { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 8px; color: var(--muted); }
+.provider-option-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.provider-option {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0;
+  padding: 4px 10px 4px 8px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.provider-option:has(input:checked) { border-color: var(--accent); background: rgba(242, 180, 82, 0.08); }
+.provider-option input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.provider-option .logo { flex: none; }
+.provider-option-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; font-size: 0.92rem; line-height: 1.2; }
+#providers-status:empty { display: none; }
+.providers-dialog .seen-actions { position: sticky; bottom: 0; margin: 0 -4px -6px; padding: 10px 4px 6px; background: var(--surface); border-top: 1px solid var(--line); }
+@media (max-width: 400px) { .provider-option-grid { grid-template-columns: 1fr 1fr; } }
 
 /* Hinweise */
 .toasts {

@@ -473,3 +473,21 @@ test("getCredits: fehlende Listen → leer", async () => {
   assert.deepEqual(await c.getCredits("movie", 1), { cast: [], directors: [] });
   assert.deepEqual(await c.getCredits("tv", 1), { cast: [], directors: [] });
 });
+
+test("getWatchProviders: /watch/providers/movie|tv mit watch_region=DE", async () => {
+  const f = fakeFetch((u) => ({ body: { results: u.pathname.endsWith("/tv") ? [{ provider_id: 8 }] : "kaputt" } }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  assert.deepEqual(await c.getWatchProviders("tv"), [{ provider_id: 8 }]);
+  assert.deepEqual(await c.getWatchProviders("movie"), []);
+  assert.equal(f.calls[0].url.pathname, "/3/watch/providers/tv");
+  assert.equal(f.calls[0].url.searchParams.get("watch_region"), "DE");
+  assert.equal(f.calls[1].url.pathname, "/3/watch/providers/movie");
+});
+
+test("findDetailsList sucht nur, legt nichts an", async () => {
+  const f = fakeFetch(() => ({ body: { total_pages: 1, results: [{ id: 5, name: "Andere" }] } }));
+  const c = createClient({ readToken: "RT", accessToken: "AT", fetchFn: f });
+  assert.equal(await c.findDetailsList("obj"), null);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].opts.method, "GET");
+});

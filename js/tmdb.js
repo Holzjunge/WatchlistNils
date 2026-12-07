@@ -174,6 +174,14 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       if (found) return found;
       return this.createList({ name: DETAILS_LIST_NAME, isPublic: false });
     },
+    findDetailsList(accountObjectId) {
+      return this.findListByName(accountObjectId, DETAILS_LIST_NAME);
+    },
+    // Alle Anbieter einer Region (Filme oder Serien), roh: [{provider_id, provider_name, logo_path, display_priorities}].
+    async getWatchProviders(kind, region = "DE") {
+      const data = await request("GET", `/watch/providers/${kind === "tv" ? "tv" : "movie"}`, { params: { watch_region: region } });
+      return Array.isArray(data?.results) ? data.results : [];
+    },
     async updateListDescription(listId, description, { isPublic } = {}) {
       const body = isPublic === undefined ? { description } : { description, public: isPublic };
       await listRequest("PUT", `/list/${listId}`, { body });

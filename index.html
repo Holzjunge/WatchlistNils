@@ -70,6 +70,7 @@
             <button type="button" data-type="tv" aria-pressed="false">Serien</button>
           </div>
           <div id="provider-chips" class="chips" role="group" aria-label="Anbieter"></div>
+          <button type="button" id="providers-btn" class="chip chip-settings">Meine Dienste</button>
         </div>
         <div id="list-grid" class="grid"></div>
       </section>
@@ -253,6 +254,20 @@
         <button type="submit" id="seen-save" class="btn btn-primary">Speichern</button>
         <button type="button" id="seen-remove" class="btn btn-ghost btn-danger" hidden>Aus Gesehen entfernen</button>
         <button type="button" id="seen-cancel" class="btn btn-quiet">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="providers-dialog" class="detail seen-dialog providers-dialog" aria-labelledby="providers-title">
+    <form id="providers-form" class="seen-body">
+      <p class="eyebrow">Einstellung</p>
+      <h2 id="providers-title">Meine Dienste</h2>
+      <p class="hint">Wähle deine Abos. Ohne Auswahl gelten alle Streaming-Dienste.</p>
+      <div id="providers-options"></div>
+      <p id="providers-status" class="hint" role="status"></p>
+      <div class="seen-actions">
+        <button type="submit" id="providers-save" class="btn btn-primary">Speichern</button>
+        <button type="button" id="providers-cancel" class="btn btn-quiet">Abbrechen</button>
       </div>
     </form>
   </dialog>
