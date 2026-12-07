@@ -1285,10 +1285,10 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .tonight-filter { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tonight-seg { justify-self: stretch; }
   .tonight-seg button { padding: 0 4px; font-size: 0.85rem; }
+  .tonight-actions .btn { flex: 1 1 100%; }
 }
 @media (max-width: 380px) {
   .tonight-seg button { white-space: normal; line-height: 1.15; } /* „bis 2,5 Std.“ darf zweizeilig werden */
-  .tonight-actions .btn { flex: 1 1 100%; }
 }
 
 /* „Neu verfügbar“: Badge unten links auf dem Poster (Bewertung oben links, ✕ oben rechts) und Chip */
