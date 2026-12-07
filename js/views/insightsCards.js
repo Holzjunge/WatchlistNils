@@ -2,19 +2,9 @@
 // Kartenreihe, eine Karte je Aussage (Karten ohne Daten entfallen). Die Karten kommen aus recapScenes.js (size "card"),
 // dieselben Renderer nutzt die Story. Wischbar (scroll-snap) mit Punkte-Indikator; ab 900 px als Raster (CSS).
 import { el } from "../ui.js";
+import { icon } from "../icons.js";
 import { SCENES, intro, actor } from "./recapScenes.js";
 
-const SVG = "http://www.w3.org/2000/svg";
-function playIcon() {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", "play-icon");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", "M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z");
-  svg.append(path);
-  return svg;
-}
 
 /**
  * Start-Kachel über der Kartenreihe. „Rückblick ansehen“ löst auf der Kachel das Ereignis `recap:play` aus
@@ -28,7 +18,7 @@ export function startTile(data, fresh = null) {
   const button = el("button", {
     type: "button", class: "recap-play", "data-fid": "recap-play",
     onclick: () => tile.dispatchEvent(new CustomEvent("recap:play", { bubbles: true, cancelable: true, detail: { data: fresh?.() ?? data, trigger: button } })),
-  }, playIcon(), el("span", { text: "Rückblick ansehen" }));
+  }, icon("play", "play-icon"), el("span", { text: "Rückblick ansehen" }));
   scene.querySelector(".scene-body").append(button);
   return tile;
 }

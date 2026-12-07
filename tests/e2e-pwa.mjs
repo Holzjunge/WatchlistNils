@@ -9,6 +9,7 @@
 // zusätzlich bricht der Mock jede Anfrage mit „internetdisconnected“ ab, falls die Emulation den SW nicht erfasst.
 
 import { runPwaUpdateE2E } from "./e2e-pwaUpdate.mjs";
+import { logout } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_PWA", accessToken: "acc_pwa", sessionId: "sess_pwa", accountId: 42, accountObjectId: "obj_pwa", detailsListId: 81 };
 const mv = (id, title) => ({ id, title, release_date: "2020-01-01", poster_path: `/m${id}.jpg`, vote_average: 7.5, overview: "" });
@@ -177,7 +178,7 @@ export async function runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, R
 
     // ---------- Abmelden leert die Daten-Caches ----------
     await page.waitForFunction(async () => (await caches.has("wl-data")) && (await caches.has("wl-img")));
-    await page.click("#logout-btn");
+    await logout(page);
     await page.waitForSelector("#setup:not([hidden])");
     await page.waitForTimeout(300); // späte Antworten des alten Kontos dürfen nicht zurückkommen
     const left = await page.evaluate(async (n) => ({ data: await caches.has("wl-data"), img: await caches.has("wl-img"), shell: await caches.has(n) }), updatedShell);

@@ -18,6 +18,7 @@ import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runNewE2E } from "./e2e-new.mjs";
 import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 import { runAuthE2E } from "./e2e-auth.mjs";
+import { runAccountMenuE2E } from "./e2e-menus.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -199,6 +200,9 @@ async function mockNetwork(context) {
         videos: { results: [{ type: "Trailer", site: "YouTube", key: "abc123", iso_639_1: "de" }] },
       });
     }
+    if (/^\/watch\/providers\/(movie|tv)$/.test(p)) { // Katalog für „Meine Dienste“ (Konto-Menü)
+      return json(route, 200, { results: [{ provider_id: 8, provider_name: "Netflix", logo_path: "/netflix.png", display_priorities: { DE: 1 } }] });
+    }
     return json(route, 404, { status_message: `ungemockt: ${p}` });
   });
 }
@@ -252,6 +256,9 @@ try {
   check("Titel mit <b> wird als Text angezeigt", (await plainCard.locator(".card-title").textContent()) === "<b>Fette</b> Serie" && (await plainCard.locator(".card-title b").count()) === 0);
   await page.waitForFunction(() => [...document.querySelectorAll("#list-grid img")].every((i) => i.complete));
   check("Titel ohne Poster nutzt Platzhalter", (await plainCard.locator(".card-poster img").getAttribute("src")).endsWith("no-poster.svg"));
+
+  // 3b. Konto-Menü im Kopf (Tastatur, Maus, Einträge)
+  await runAccountMenuE2E({ page, check });
 
   // Screenshots (nur Viewport, 390 und 1280 px, deviceScaleFactor 2 aus dem Kontext)
   fs.mkdirSync(SHOTS, { recursive: true });

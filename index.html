@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./css/recapMore.css">
   <link rel="stylesheet" href="./css/compare.css">
   <link rel="stylesheet" href="./css/story.css">
+  <link rel="stylesheet" href="./css/ui.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -54,7 +55,15 @@
           <input id="search-input" type="search" placeholder="Film oder Serie suchen" aria-label="Film oder Serie suchen"
                  autocomplete="off" enterkeyhint="search">
         </form>
-        <button type="button" id="logout-btn" class="btn btn-quiet">Abmelden</button>
+        <div class="account menu-wrap">
+          <button type="button" id="account-btn" class="icon-btn account-btn" aria-label="Konto" data-icon="user"></button>
+          <div id="account-menu" class="menu" role="menu" aria-label="Konto" hidden>
+            <button type="button" role="menuitem" id="account-providers" class="menu-item">Meine Dienste</button>
+            <button type="button" role="menuitem" id="account-import" class="menu-item">Seh-Verlauf importieren</button>
+            <div role="separator" class="menu-sep"></div>
+            <button type="button" role="menuitem" id="logout-btn" class="menu-item menu-danger">Abmelden</button>
+          </div>
+        </div>
       </div>
       <p id="offline-banner" class="offline-banner" role="status" aria-live="polite"></p>
     </header>
@@ -72,7 +81,7 @@
           <h2 id="list-title">Meine Liste</h2>
           <div class="list-head-side">
             <span id="list-count" class="count" role="status" aria-live="polite"></span>
-            <button type="button" id="tonight-btn" class="btn btn-primary tonight-btn" aria-haspopup="dialog" hidden>🎲 Was schaue ich heute?</button>
+            <button type="button" id="tonight-btn" class="btn btn-primary tonight-btn" aria-haspopup="dialog" data-icon="dice" hidden>Was schaue ich heute?</button>
             <label class="sort-field" id="list-sort-field" hidden>
               <span class="visually-hidden">Sortieren</span>
               <select id="list-sort" class="sort-select" title="Sortieren">
@@ -125,7 +134,7 @@
           <p id="seen-split" class="stats-line"></p>
           <p id="seen-rewatch" class="stats-line stats-rewatch" hidden></p>
           <p id="seen-note" class="stats-note" hidden></p>
-          <button type="button" id="insights-open" class="stats-more">Statistik ansehen →</button>
+          <button type="button" id="insights-open" class="stats-more" data-icon="chevron-right" data-icon-end>Statistik ansehen</button>
         </div>
         <div class="filters">
           <div id="seen-filters" class="segmented" role="group" aria-label="Art" hidden>
@@ -138,14 +147,14 @@
         </div>
         <div id="import-view" class="import" hidden>
           <div class="compare-head">
-            <button type="button" id="import-back" class="btn btn-quiet compare-back">← Zurück</button>
+            <button type="button" id="import-back" class="btn btn-quiet compare-back" data-icon="chevron-left">Zurück</button>
             <h2 id="import-heading" class="compare-title">Seh-Verlauf importieren</h2>
           </div>
           <div id="import-body"></div>
         </div>
         <div id="insights-view" class="insights" hidden>
           <div class="compare-head">
-            <button type="button" id="insights-back" class="btn btn-quiet compare-back">← Zurück</button>
+            <button type="button" id="insights-back" class="btn btn-quiet compare-back" data-icon="chevron-left">Zurück</button>
             <h2 id="insights-heading" class="compare-title" tabindex="-1">Statistik</h2>
           </div>
           <div id="insights-years" class="chips insights-years" role="group" aria-label="Zeitraum"></div>
@@ -236,7 +245,7 @@
   </div>
 
   <dialog id="detail" class="detail" aria-labelledby="detail-title">
-    <button type="button" class="detail-close" id="detail-close" aria-label="Schließen">×</button>
+    <button type="button" class="detail-close" id="detail-close" aria-label="Schließen" data-icon="close"></button>
     <div class="detail-body">
       <img id="detail-poster" class="detail-poster" alt="">
       <div class="detail-main">
@@ -307,7 +316,7 @@
   </dialog>
 
   <dialog id="tonight-dialog" class="detail tonight-dialog" aria-labelledby="tonight-title">
-    <button type="button" class="detail-close" id="tonight-close" aria-label="Schließen">×</button>
+    <button type="button" class="detail-close" id="tonight-close" aria-label="Schließen" data-icon="close"></button>
     <div class="tonight-body">
       <p class="eyebrow">Zufallsvorschlag</p>
       <h2 id="tonight-title">Was schaue ich heute?</h2>

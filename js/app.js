@@ -10,18 +10,20 @@ import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter, renderSeen } from "./views/seen.js";
 import { bindSort } from "./views/sort.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
-import { bindImport, resetImport } from "./views/importView.js";
+import { bindImport, resetImport, openImport } from "./views/importView.js";
 import { bindInsights, resetInsights } from "./views/insights.js";
 import { bindStory, closeStory } from "./views/story.js";
 import { setSuggestFilter } from "./views/suggest.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
-import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js";
+import { bindProvidersDialog, initMyProviders, openProvidersDialog } from "./views/providersDialog.js";
 import { bindTonight, resetTonight } from "./views/tonight.js";
 import { bindNewAvailable, resetNewAvailable, newAvailableReady } from "./views/newAvail.js";
 import { registerServiceWorker, clearDataCaches, bindOfflineBanner } from "./pwa.js";
 import { renderAuthInfo, clearAuthError } from "./authCheck.js";
+import { applyIcons } from "./icons.js";
+import { bindMenu, closeMenus } from "./views/menu.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -32,6 +34,7 @@ let searchTimer = null;
 function showSetup(message, kind = "error") {
   closeActionToasts(); // kein „Rückgängig“ für das bisherige Konto (Abmelden, 401, neue Anmeldung)
   leaveSelection({ focus: false });
+  closeMenus();
   $("app").hidden = true;
   $("setup").hidden = false;
   if ($("seen-dialog").open) $("seen-dialog").close();
@@ -208,6 +211,13 @@ function bindEvents() {
     });
   }
 
+  // Konto-Menü im Kopf: Meine Dienste, Seh-Verlauf importieren, Abmelden
+  bindMenu($("account-btn"), $("account-menu"));
+  $("account-providers").addEventListener("click", openProvidersDialog);
+  $("account-import").addEventListener("click", () => {
+    leaveSearch("seen");
+    openImport();
+  });
   $("logout-btn").addEventListener("click", () => {
     clearAuthError();
     clearSession();
@@ -315,6 +325,7 @@ function startSession() {
 }
 
 async function init() {
+  applyIcons();
   bindEvents();
   bindOfflineBanner();
   window.addEventListener("pageshow", resumeLogin);

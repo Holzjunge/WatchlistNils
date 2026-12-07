@@ -4,6 +4,7 @@
 // „Aus Gesehen entfernen“ im Dialog, 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
+import { logout } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_DEL", accessToken: "acc_del", sessionId: "sess_del", accountId: 42, accountObjectId: "obj_del", detailsListId: 77 };
 const POST_DELAY = 150; // ms je Watchlist-Antwort, damit der Fortschritt sichtbar ist
@@ -310,7 +311,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.click("#select-delete");
     await page.waitForFunction(() => /^Lösche 0 \/ 8 …$/.test(document.querySelector("#select-count").textContent));
     await waitFor(() => since(n0, (e) => e.path === "/3/account/42/watchlist").length === 6);
-    await page.click("#logout-btn");
+    await logout(page);
     await page.waitForSelector("#setup:not([hidden])");
     const nLogout = log.length;
     await page.waitForTimeout(SLOW_DELAY + 800);

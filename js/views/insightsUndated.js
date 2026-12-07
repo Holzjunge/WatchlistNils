@@ -3,6 +3,7 @@
 // über data-fid bzw. data-fid-group/-index, siehe keepFocus in insights.js). Fremde Texte nur über textContent.
 import { undatedEntries } from "../insights.js";
 import { $, el, posterImg } from "../ui.js";
+import { icon } from "../icons.js";
 import { openSeenDialog } from "./seenDialog.js";
 import { expandable, num } from "./insightsCharts.js";
 
@@ -63,9 +64,9 @@ export function renderUndated(box, entries, ui) {
       label(now);
     },
   });
-  /** Beschriftung je Zustand: „… anzeigen ▾“ bzw. aufgeklappt „… ausblenden ▴“. */
+  /** Beschriftung je Zustand: „… anzeigen“ mit Pfeil nach unten bzw. aufgeklappt „… ausblenden“ (Pfeil per CSS gedreht). */
   const label = (isOpen) => toggle.replaceChildren(el("span", { text: `${num(n)} Titel ohne Datum ${isOpen ? "ausblenden" : "anzeigen"}` }),
-    el("span", { class: "undated-arrow", "aria-hidden": "true", text: isOpen ? "▴" : "▾" }));
+    el("span", { class: "undated-arrow", "aria-hidden": "true" }, icon("chevron-down")));
   label(open);
   const why = ui.year != null
     ? `${n === 1 ? "Er zählt" : "Sie zählen"} hier nicht mit, nur unter „Alle Zeiten“.`

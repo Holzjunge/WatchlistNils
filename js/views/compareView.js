@@ -5,6 +5,7 @@ import { duel, tasteMatch, tipsFrom } from "../compare.js";
 import { formatDays } from "../stats.js";
 import { state, keyOf } from "../state.js";
 import { el } from "../ui.js";
+import { icon } from "../icons.js";
 import { addCard, loadProviders, providerSlot } from "./cards.js";
 import { openDetail } from "./detail.js";
 import { currentTotals } from "./seen.js";
@@ -126,7 +127,7 @@ export function renderCompare(root, { id, rec, name, removing, onBack, onRefresh
     text: loading ? "Wird aktualisiert …" : "Aktualisieren", onclick: onRefresh });
   refresh.disabled = loading;
   const head = el("div", { class: "compare-head" },
-    el("button", { type: "button", class: "btn btn-quiet compare-back", id: "compare-back", text: "← Zurück", onclick: onBack }),
+    el("button", { type: "button", class: "btn btn-quiet compare-back", id: "compare-back", onclick: onBack }, icon("chevron-left"), "Zurück"),
     refresh);
   const m = hasData ? matchOf(rec) : null;
   const tile = headTile({ friend: shownName, m, entries: hasData ? rec.entries : [] });

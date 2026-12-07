@@ -253,7 +253,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     await typeChecks(page, check); // v10: Lieblingsfilm, geteilte Stunden, Jahrzehnt und Länder je Art (e2e-insightsRecap.mjs)
     check("2026: 53 Stunden", (await hours()) === "53", await hours());
     check("2026: 5 Filme, 3 Serien, 42 Folgen", (await facts()) === "5 Filme, 3 Serien, 42 Folgen", await facts());
-    check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
+    check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen" && (await page.locator(".undated-toggle .undated-arrow svg.icon-chevron-down").count()) === 1
       && (await page.getAttribute(".undated-toggle", "aria-expanded")) === "false" && await page.isHidden("#insights-undated"), await text(".undated-toggle"));
     check("2026: Erklärung „Sie zählen hier nicht mit“", (await text(".undated-why")).startsWith("Sie zählen hier nicht mit, nur unter „Alle Zeiten“."), await text(".undated-why"));
     check("2026: stärkster Monat Januar (Dark-Anteil 607 Min.)", (await card("Stärkster Monat", "figure")) === "Januar" && (await card("Stärkster Monat", "sub")) === "10 Std. in einem Monat", await card("Stärkster Monat", "sub"));
@@ -291,7 +291,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
       && tmdbOnly(t.posters) && t.posters[0].endsWith("/tv10.jpg"), JSON.stringify(t));
     check("Alle Zeiten: 73 Stunden (= Gesehen)", (await hours()) === "73", await hours());
     check("Alle Zeiten: 9 Filme, 4 Serien, 62 Folgen", (await facts()) === "9 Filme, 4 Serien, 62 Folgen", await facts());
-    check("Alle Zeiten: Hinweis „2 Titel ohne Datum anzeigen“, fehlen in den Jahren", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
+    check("Alle Zeiten: Hinweis „2 Titel ohne Datum anzeigen“, fehlen in den Jahren", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen" && (await page.locator(".undated-toggle .undated-arrow svg.icon-chevron-down").count()) === 1
       && (await text(".undated-why")).startsWith("In den einzelnen Jahren fehlen sie."), await text("#insights-note"));
     tbl = await chartTable();
     check("Alle Zeiten: Stunden pro Jahr 2025 = 18, 2026 = 53", Object.keys(tbl).join() === "2025,2026" && tbl["2025"] === "18 Std." && tbl["2026"] === "53 Std.", JSON.stringify(tbl));
@@ -354,7 +354,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     await page.click(".undated-toggle");
     check("Ohne Datum: Knopf klappt auf (aria-expanded, aria-controls)", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
       && (await page.getAttribute(".undated-toggle", "aria-controls")) === "insights-undated" && await page.isVisible("#insights-undated"));
-    check("Ohne Datum: aufgeklappt heißt der Knopf „… ausblenden ▴“", (await text(".undated-toggle")) === "2 Titel ohne Datum ausblenden▴", await text(".undated-toggle"));
+    check("Ohne Datum: aufgeklappt heißt der Knopf „… ausblenden“, Pfeil gedreht", (await text(".undated-toggle")) === "2 Titel ohne Datum ausblenden" && (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true" && (await page.locator(".undated-toggle .undated-arrow svg").count()) === 1, await text(".undated-toggle"));
     check("Ohne Datum: genau Balance und Das Boot (nach Titel)", (await undated()).join() === "Balance,Das Boot", (await undated()).join());
     check("Ohne Datum: Art und Jahr", (await texts(".undated-item .toplist-meta")).join() === "Film · 1989,Film · 1981");
     check("Ohne Datum: Poster von TMDB", (await page.$$eval(".undated-item img", (i) => i.map((x) => x.getAttribute("src")))).every((u) => u.startsWith("https://image.tmdb.org/")));
@@ -370,7 +370,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     await page.waitForTimeout(50);
     check("Ohne Datum: Balance gespeichert (Bewertung) und aus der Liste", ratings.includes("/movie/9/rating") && (await undated()).join() === "Das Boot", (await undated()).join());
     check("Ohne Datum: Liste bleibt offen, Zahl aktualisiert", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
-      && (await text(".undated-toggle")) === "1 Titel ohne Datum ausblenden▴" && (await text(".undated-why")).startsWith("Er zählt hier nicht mit"), await text(".undated-toggle"));
+      && (await text(".undated-toggle")) === "1 Titel ohne Datum ausblenden" && (await text(".undated-why")).startsWith("Er zählt hier nicht mit"), await text(".undated-toggle"));
     check("Ohne Datum: Fokus auf dem nächsten Titel (Das Boot)", (await focusFid()) === "undated-movie:8", await focusFid());
     check("Ohne Datum: 2026 zählt jetzt 6 Filme, 53 Stunden", (await facts()).startsWith("6 Filme, 3 Serien") && (await hours()) === "53", await facts());
     await page.keyboard.press("Enter"); // Tastatur: der fokussierte Titel öffnet den Dialog
