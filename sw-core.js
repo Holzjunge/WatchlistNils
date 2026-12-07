@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "cf68fb66f409";
+  const VERSION = "6884939c6193";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -39,11 +39,13 @@
     "./js/logic.js",
     "./js/myProviders.js",
     "./js/newProviders.js",
+    "./js/paging.js",
     "./js/pick.js",
     "./js/providerLinks.js",
     "./js/providerPrefs.js",
     "./js/pwa.js",
     "./js/runtimeCache.js",
+    "./js/seenLoad.js",
     "./js/seenRemove.js",
     "./js/seenRemoveCore.js",
     "./js/share.js",

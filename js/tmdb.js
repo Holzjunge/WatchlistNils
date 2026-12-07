@@ -1,3 +1,5 @@
+import { fetchAllPages } from "./paging.js";
+
 const BASE_V3 = "https://api.themoviedb.org/3";
 const BASE_V4 = "https://api.themoviedb.org/4";
 const LANGUAGE = "de-DE";
@@ -44,19 +46,11 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
   }
 
   async function getAllPages(path, mediaType) {
-    const items = [];
-    let page = 1;
-    let totalPages = 1;
-    do {
-      const data = await request("GET", path, {
-        params: { page, sort_by: "created_at.desc" },
-        session: true,
-      });
-      totalPages = data.total_pages || 1;
-      for (const item of data.results || []) items.push({ ...item, media_type: mediaType });
-      page++;
-    } while (page <= totalPages);
-    return items;
+    const pages = await fetchAllPages((page) => request("GET", path, {
+      params: { page, sort_by: "created_at.desc" },
+      session: true,
+    }));
+    return pages.flatMap((data) => (data.results || []).map((item) => ({ ...item, media_type: mediaType })));
   }
 
   async function bothTypes(kind, accountId) {
@@ -158,15 +152,10 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       return created.id;
     },
     async findListByName(accountObjectId, name) {
-      let page = 1;
-      let totalPages = 1;
-      do {
-        const data = await listRequest("GET", `/account/${accountObjectId}/lists`, { params: { page } });
-        totalPages = data.total_pages || 1;
-        const hit = (data.results || []).find((l) => l.name === name);
-        if (hit) return hit.id;
-        page++;
-      } while (page <= totalPages);
+      const hitIn = (data) => (data.results || []).find((l) => l.name === name);
+      const pages = await fetchAllPages((page) => listRequest("GET", `/account/${accountObjectId}/lists`, { params: { page } }),
+        { stop: hitIn });
+      for (const data of pages) { const hit = hitIn(data); if (hit) return hit.id; }
       return null;
     },
     async findOrCreateDetailsList(accountObjectId) {
@@ -191,23 +180,15 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     },
     // Öffentliche Liste (auch fremde): Lesetoken; eigene Liste mit { asUser: true } per Benutzer-Token.
     async getListFull(listId, { asUser = false } = {}) {
-      const list = { name: "", description: "", public: false, items: [], comments: {} };
-      let page = 1;
-      let totalPages = 1;
-      do {
-        const data = asUser
-          ? await listRequest("GET", `/list/${listId}`, { params: { page } })
-          : await request("GET", `/list/${listId}`, { v4: true, params: { page } });
-        if (page === 1) {
-          list.name = data.name || "";
-          list.description = data.description || "";
-          list.public = !!data.public;
-        }
-        totalPages = data.total_pages || 1;
+      const pages = await fetchAllPages((page) => (asUser
+        ? listRequest("GET", `/list/${listId}`, { params: { page } })
+        : request("GET", `/list/${listId}`, { v4: true, params: { page } })));
+      const [head] = pages;
+      const list = { name: head.name || "", description: head.description || "", public: !!head.public, items: [], comments: {} };
+      for (const data of pages) {
         list.items.push(...(data.results || []));
         for (const [k, v] of Object.entries(data.comments || {})) if (v != null) list.comments[k] = v;
-        page++;
-      } while (page <= totalPages);
+      }
       return list;
     },
     // Nur Kopfdaten der eigenen (auch privaten) Liste: erste Seite, Benutzer-Token.
@@ -223,15 +204,9 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     removeListItemsEach: (listId, items) => batchItemsEach("DELETE", listId, items),
     async getListComments(listId) {
       // Private Detail-Liste: Benutzer-Token (getListFull nutzt den Lesetoken).
+      const pages = await fetchAllPages((page) => listRequest("GET", `/list/${listId}`, { params: { page } }));
       const comments = {};
-      let page = 1;
-      let totalPages = 1;
-      do {
-        const data = await listRequest("GET", `/list/${listId}`, { params: { page } });
-        totalPages = data.total_pages || 1;
-        for (const [k, v] of Object.entries(data.comments || {})) if (v != null) comments[k] = v;
-        page++;
-      } while (page <= totalPages);
+      for (const data of pages) for (const [k, v] of Object.entries(data.comments || {})) if (v != null) comments[k] = v;
       return comments;
     },
     async setListItem(listId, mediaType, id, comment) {

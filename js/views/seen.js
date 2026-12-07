@@ -7,6 +7,7 @@ import { state, hooks, keyOf } from "../state.js";
 import { getRuntimeInfo, putRuntimeInfo } from "../runtimeCache.js";
 import { $, el, posterImg, skeletonCards, emptyState, toast, syncChildren } from "../ui.js";
 import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
+import { loadSeenData } from "../seenLoad.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
 import { removeButton, removeSeenCard } from "./cardRemove.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
@@ -36,9 +37,16 @@ export async function loadSeen() {
   state.seenCommentsFailed = false;
   cards.clear();
   renderSeen();
-  let rated;
+  // Bewertungen und (bei bekannter Liste) Kommentare gleichzeitig; ohne Listen-ID erst nach den Bewertungen,
+  // damit ohne gesehene Titel keine Liste angelegt wird.
+  const listId = state.settings.detailsListId;
+  let data;
   try {
-    rated = await state.client.getRated(state.settings.accountId);
+    data = await loadSeenData({
+      getRated: () => state.client.getRated(state.settings.accountId),
+      prefetchComments: listId ? () => state.client.getListComments(listId) : null,
+      getComments: () => withDetailsList((id) => state.client.getListComments(id)),
+    });
   } catch (err) {
     if (seq !== loadSeq) return;
     state.seenFailed = true;
@@ -48,18 +56,13 @@ export async function loadSeen() {
     handleError(err, "Gesehen laden");
     return;
   }
-  let comments = {};
-  let loadFailed = false;
-  if (rated.length) {
-    try {
-      comments = await withDetailsList((id) => state.client.getListComments(id));
-    } catch (err) {
-      if (seq !== loadSeq) return;
-      if (err?.status === 401) { handleError(err, "Gesehen laden"); return; }
-      console.warn("Gesehen-Details", err);
-      loadFailed = true;
-      toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
-    }
+  const { rated, comments, commentsError } = data;
+  const loadFailed = !!commentsError;
+  if (commentsError) {
+    if (seq !== loadSeq) return;
+    if (commentsError.status === 401) { handleError(commentsError, "Gesehen laden"); return; }
+    console.warn("Gesehen-Details", commentsError);
+    toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
   }
   if (seq !== loadSeq) return;
   state.seenComments = comments;
@@ -74,8 +77,12 @@ export async function loadSeen() {
 
 // ---------- Laufzeiten ----------
 
+let seasonCache = null; // einmal aus localStorage gelesen (sonst JSON.parse je Staffel und Start)
 function readSeasonCache() {
-  try { return JSON.parse(localStorage.getItem(SEASON_CACHE_KEY)) || {}; } catch { return {}; }
+  if (!seasonCache) {
+    try { seasonCache = JSON.parse(localStorage.getItem(SEASON_CACHE_KEY)) || {}; } catch { seasonCache = {}; }
+  }
+  return seasonCache;
 }
 
 function writeSeasonCache(key, value) {
