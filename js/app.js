@@ -17,6 +17,7 @@ import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
 import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js";
+import { bindTonight, resetTonight } from "./views/tonight.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -32,6 +33,7 @@ function showSetup(message, kind = "error") {
   if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
   if ($("providers-dialog").open) $("providers-dialog").close();
+  resetTonight(); // Dialog zu, gezogene Titel gehören zum bisherigen Konto
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
   resetInsights();
   $("read-token").value = state.settings.readToken || "";
@@ -230,6 +232,7 @@ function bindEvents() {
   bindShare();
   bindSelection();
   bindProvidersDialog();
+  bindTonight();
 }
 
 // ---------- Start ----------

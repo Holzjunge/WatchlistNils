@@ -12,6 +12,7 @@ import { runInsightsE2E } from "./e2e-insights.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
+import { runTonightE2E } from "./e2e-tonight.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -474,6 +475,10 @@ try {
 
   // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
   await runSortE2E({ browser, ORIGIN, PAGE_URL, check });
+
+  // 17. „Was schaue ich heute?“ (eigener Kontext und Mock, fester Zufall)
+  await runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Heute-Screenshots gespeichert (390 und 1280 px)", shotOk("heute"));
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

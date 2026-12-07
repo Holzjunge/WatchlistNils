@@ -18,6 +18,7 @@ export async function loadWatchlist() {
   state.items = [];
   state.cards.clear();
   $("list-select").hidden = true;
+  $("tonight-btn").hidden = true;
   $("list-grid").replaceChildren(...skeletonCards(6));
   $("list-count").textContent = "";
   try {
@@ -52,6 +53,7 @@ function renderListGrid() {
   $("list-count").textContent = n === 1 ? "1 Titel" : `${n} Titel`;
   $("filters").hidden = n === 0;
   $("list-sort-field").hidden = n === 0;
+  $("tonight-btn").hidden = n === 0;
   if (!n) {
     grid.replaceChildren(emptyState("Deine Liste ist leer", "Suche oben nach einem Film oder einer Serie und tippe auf „+ Watchlist“.",
       el("button", { type: "button", class: "btn btn-primary", text: "Titel suchen", onclick: () => $("search-input").focus() })));
@@ -131,6 +133,7 @@ export async function loadAllDetails(items) {
     }
     updateCard(item);
     scheduleRender();
+    hooks.detailsLoaded();
   }));
   if (failed) toast(`Für ${failed} Titel konnten die Anbieter nicht geladen werden.`, "error");
 }

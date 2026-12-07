@@ -43,9 +43,10 @@ export const hooks = {
   watchlistChanged: () => emit("watchlistChanged"), // nach Laden der Watchlist oder Hinzufügen/Entfernen
   statsChanged: () => emit("statsChanged"), // alle Laufzeiten der Gesehen-Statistik sind geladen
   myProvidersChanged: () => emit("myProvidersChanged"), // Auswahl „Meine Dienste“ geladen oder geändert
+  detailsLoaded: () => emit("detailsLoaded"), // Details/Anbieter eines Watchlist-Titels geladen (oder fehlgeschlagen)
 };
 
-const subscribers = { seenChanged: [], watchlistChanged: [], statsChanged: [], myProvidersChanged: [] };
+const subscribers = { seenChanged: [], watchlistChanged: [], statsChanged: [], myProvidersChanged: [], detailsLoaded: [] };
 function emit(name) {
   for (const fn of subscribers[name]) {
     try { fn(); } catch (err) { console.warn(name, err); }
@@ -55,6 +56,7 @@ export const onSeenChanged = (fn) => subscribers.seenChanged.push(fn);
 export const onWatchlistChanged = (fn) => subscribers.watchlistChanged.push(fn);
 export const onStatsChanged = (fn) => subscribers.statsChanged.push(fn);
 export const onMyProvidersChanged = (fn) => subscribers.myProvidersChanged.push(fn);
+export const onDetailsLoaded = (fn) => subscribers.detailsLoaded.push(fn);
 
 export const keyOf = (it) => `${it.mediaType}:${it.id}`;
 export const onList = (it) => state.items.some((x) => keyOf(x) === keyOf(it));

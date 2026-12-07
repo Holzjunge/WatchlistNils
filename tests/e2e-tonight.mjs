@@ -1,0 +1,276 @@
+// End-to-End-Checks für „Was schaue ich heute?“: Button in der Kopfzeile, Dialog (Fokus, Esc, Hintergrund), jeder
+// Filter, „Lädt noch Anbieter …“ mit Nachladen, „Noch einer“ ohne Wiederholung bis alle durch sind, „Anschauen“-Link,
+// „Details“, leerer Zustand, gemerkte Filter, 360/390/1280 px und Screenshots heute-390/1280.png.
+// Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, fester Zufall, kein Netzwerk).
+import path from "node:path";
+
+const SETTINGS = { readToken: "READ_TN", accessToken: "acc_tn", sessionId: "sess_tn", accountId: 42, accountObjectId: "obj_tn", detailsListId: 70 };
+const prov = (id, name) => ({ provider_id: id, provider_name: name, logo_path: `/p${id}.jpg`, display_priority: id });
+const NETFLIX = prov(8, "Netflix");
+const PRIME = prov(9, "Amazon Prime Video");
+const ZDF = prov(537, "ZDF");
+const mv = (id, title, year, vote, overview = "") => ({ id, title, release_date: `${year}-05-01`, poster_path: `/m${id}.jpg`, vote_average: vote, overview });
+const MOVIES = [
+  mv(501, "Kurzfilm", 2020, 7.0, "Ein kurzer Film für einen ruhigen Abend. ".repeat(8)),
+  mv(502, "Langfilm", 2021, 8.0),
+  mv(503, "Mittelfilm", 2019, 6.5),
+  mv(504, "Spät", 2018, 7.5), // Details kommen verzögert
+  mv(505, "Nur leihen", 2017, 6.0),
+];
+const SHOWS = [
+  { id: 601, name: "Serie Eins", first_air_date: "2016-01-01", poster_path: "/t601.jpg", vote_average: 8.4, overview: "Eine Serie." },
+  { id: 602, name: "Serie Zwei", first_air_date: "2022-01-01", poster_path: "/t602.jpg", vote_average: 7.0, overview: "" },
+];
+// Laufzeit (Filme) bzw. Folgenlänge (Serien) und Anbieter (DE). Meine Dienste = Netflix (8).
+const DATA = {
+  "movie:501": { rt: 95, flatrate: [NETFLIX] },
+  "movie:502": { rt: 166, flatrate: [NETFLIX] },
+  "movie:503": { rt: 115, flatrate: [PRIME] },
+  "movie:504": { rt: 80, flatrate: [NETFLIX] },
+  "movie:505": { rt: 95, rent: [PRIME] },
+  "tv:601": { rt: 95, flatrate: [NETFLIX], free: [ZDF] },
+  "tv:602": { rt: 140, flatrate: [NETFLIX] },
+};
+const ALL = Object.keys(DATA);
+const MINE = ALL.filter((k) => DATA[k].flatrate?.some((p) => p.provider_id === 8));
+
+export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) {
+  const problems = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => {});
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await context.addInitScript((s) => {
+    if (!localStorage.getItem("watchlist.settings")) localStorage.setItem("watchlist.settings", JSON.stringify(s));
+    let a = 12345; // fester Zufall: gleiche Vorschläge, gleiche Screenshots
+    Math.random = () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; };
+  }, SETTINGS);
+  await context.route("**/*", async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const method = req.method();
+    if (u.origin === ORIGIN) return route.continue();
+    if (/fonts\.(googleapis|gstatic)\.com/.test(u.hostname)) return route.abort();
+    if (u.hostname === "image.tmdb.org") {
+      const fill = u.pathname.includes("/p8") ? "#e50914" : u.pathname.includes("/p") ? "#1d9bf0" : "#5b4a86";
+      return route.fulfill({ status: 200, contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="${fill}"/></svg>` });
+    }
+    if (u.hostname !== "api.themoviedb.org") { problems.push("Unerwartete Anfrage: " + u.href); return route.abort(); }
+    const p = u.pathname;
+    let m;
+    if (p.startsWith("/4/")) {
+      if (p === "/4/list/70" && method === "GET") {
+        return json(route, 200, { name: "Watchlist-App: Gesehen-Details", description: JSON.stringify({ friends: [], providers: [8] }), public: false, page: 1, total_pages: 1, comments: {}, results: [] });
+      }
+      if (p === "/4/account/obj_tn/lists") return json(route, 200, { page: 1, total_pages: 1, results: [{ id: 70, name: "Watchlist-App: Gesehen-Details" }] });
+      problems.push(`Ungemockt: ${method} ${p}`);
+      return json(route, 404, {});
+    }
+    const q = p.replace(/^\/3/, "");
+    if (q === "/account") return json(route, 200, { id: 42, username: "nils" });
+    if ((m = q.match(/^\/account\/42\/watchlist\/(movies|tv)$/))) return json(route, 200, { page: 1, total_pages: 1, results: m[1] === "movies" ? MOVIES : SHOWS });
+    if (/^\/account\/42\/rated\/(movies|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/watch\/providers\/(movie|tv)$/.test(q)) return json(route, 200, { results: [] });
+    if ((m = q.match(/^\/(movie|tv)\/(\d+)$/))) {
+      const key = `${m[1]}:${m[2]}`;
+      if (key === "movie:504") await gate;
+      const d = DATA[key];
+      const tv = m[1] === "tv";
+      const de = { link: `https://www.justwatch.com/de/x/${m[2]}`, flatrate: d.flatrate, free: d.free, rent: d.rent };
+      return json(route, 200, { id: Number(m[2]), overview: "", genres: [], runtime: tv ? undefined : d.rt,
+        number_of_seasons: tv ? 2 : undefined, episode_run_time: tv ? [d.rt] : undefined, seasons: [],
+        "watch/providers": { results: { DE: de } }, videos: { results: [] } });
+    }
+    problems.push(`Ungemockt: ${method} ${q}`);
+    return json(route, 404, {});
+  });
+
+  const page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(`Seitenfehler: ${e.message}`));
+  page.on("console", (msg) => {
+    if (msg.type() !== "error" || /fonts\.(googleapis|gstatic)\.com/.test(msg.location()?.url || "")) return;
+    problems.push(`Konsolenfehler: ${msg.text()}`);
+  });
+  const shown = () => page.evaluate(() => document.querySelector("#tonight-result .tonight-card")?.dataset.key || null);
+  const status = () => page.textContent("#tonight-status");
+  const waitStatus = async (re) => {
+    try { await page.waitForFunction((src) => new RegExp(src).test(document.getElementById("tonight-status").textContent), re.source, { timeout: 3000 }); } catch { /* unten geprüft */ }
+    return re.test(await status());
+  };
+  const setFilter = async (group, value) => page.click(`#${group} button[data-value="${value}"]`);
+  const setMine = async (on) => { if ((await page.isChecked("#tonight-mine")) !== on) await page.click("#tonight-mine"); };
+  const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  const fits = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((n) => n.offsetParent || n.getClientRects().length).every((n) => {
+    const r = n.getBoundingClientRect();
+    return r.height >= 44 && r.left >= 0 && r.right <= document.documentElement.clientWidth + 0.5;
+  }), sel);
+  const watchHref = () => page.evaluate(() => { const a = document.getElementById("tonight-watch"); return a.hidden ? null : a.href; });
+
+  try {
+    await page.goto(PAGE_URL);
+    await page.waitForSelector("#app:not([hidden])");
+    await page.waitForSelector("#tonight-btn:not([hidden])");
+    check("Heute: Button in der Kopfzeile der Watchlist", await page.evaluate(() =>
+      !!document.querySelector("#list-view .list-head #tonight-btn") && document.getElementById("tonight-btn").textContent.includes("Was schaue ich heute?")));
+    // Meine Dienste aus der Listenbeschreibung abwarten
+    await page.waitForFunction(() => document.getElementById("providers-btn").textContent.includes("(1)"));
+
+    // ---------- 1. Öffnen: Standard-Filter, natives Modal, Laden mit Nachladen ----------
+    await page.click("#tonight-btn");
+    check("Heute: Dialog modal offen, Fokus auf „Noch einer“", await page.evaluate(() => {
+      const d = document.getElementById("tonight-dialog");
+      return d.open && d.matches(":modal") && document.activeElement?.id === "tonight-next";
+    }));
+    check("Heute: Standard – Zeit egal, Art Alle, „nur bei meinen Diensten“ an (Dienste gewählt)", await page.evaluate(() =>
+      document.querySelector('#tonight-time [data-value="0"]').getAttribute("aria-pressed") === "true"
+      && document.querySelector('#tonight-type [data-value="all"]').getAttribute("aria-pressed") === "true"
+      && document.getElementById("tonight-mine").checked
+      && document.getElementById("tonight-mine-label").textContent === "nur bei meinen Diensten"));
+    check("Heute: Statuszeile aria-live polite", await page.evaluate(() => document.getElementById("tonight-status").getAttribute("aria-live") === "polite"));
+    check("Heute: während Anbieter laden – „Vorschlag 1 von 4 · Lädt noch Anbieter …“", await waitStatus(/^Vorschlag 1 von 4 · Lädt noch Anbieter …$/), await status());
+    check("Heute: Vorschlag ist ein passender Titel", MINE.includes(await shown()), String(await shown()));
+
+    await setFilter("tonight-time", 90);
+    await setFilter("tonight-type", "movie");
+    check("Heute: nur der noch ladende Titel könnte passen → „Lädt noch Anbieter …“ statt leer", await page.evaluate(() =>
+      document.getElementById("tonight-result").textContent.includes("Lädt noch Anbieter …")
+      && !document.querySelector("#tonight-result .tonight-card") && document.getElementById("tonight-next").disabled
+      && document.getElementById("tonight-watch").hidden));
+    release();
+    await page.waitForSelector('#tonight-result .tonight-card[data-key="movie:504"]', { timeout: 3000 }).catch(() => {});
+    check("Heute: nach dem Nachladen erscheint der Titel von selbst", (await shown()) === "movie:504" && await waitStatus(/^Vorschlag 1 von 1$/), `${await shown()} / ${await status()}`);
+    check("Heute: Karte mit Titel, Jahr, Laufzeit, TMDB-Bewertung und Logo-Link", await page.evaluate(() => {
+      const c = document.querySelector("#tonight-result .tonight-card");
+      const a = c.querySelector(".tonight-providers a.provider-link");
+      return c.querySelector(".tonight-name").textContent === "Spät" && c.querySelector(".tonight-facts").textContent === "Film · 2018 · 1 Std. 20 Min."
+        && c.querySelector(".tonight-rating").textContent === "★ 7,5 bei TMDB" && !!c.querySelector("img.tonight-poster")
+        && a?.getAttribute("href") === "https://www.netflix.com/search?q=Sp%C3%A4t" && a.target === "_blank" && a.rel === "noopener noreferrer";
+    }));
+    check("Heute: „Anschauen“ verlinkt die Suche beim eigenen Dienst (kodiert, neuer Tab)", await page.evaluate(() => {
+      const a = document.getElementById("tonight-watch");
+      return !a.hidden && a.getAttribute("href") === "https://www.netflix.com/search?q=Sp%C3%A4t" && a.target === "_blank"
+        && a.rel === "noopener noreferrer" && a.textContent === "Anschauen bei Netflix";
+    }));
+    check("Heute: nur ein Treffer → „Noch einer“ gesperrt", await page.isDisabled("#tonight-next"));
+
+    // ---------- 2. Jeder Filter ----------
+    const cases = [
+      { time: 120, type: "movie", mine: true, want: ["movie:501", "movie:504"] },
+      { time: 150, type: "tv", mine: true, want: ["tv:601", "tv:602"] },
+      { time: 120, type: "tv", mine: true, want: ["tv:601"] },
+      { time: 0, type: "movie", mine: true, want: ["movie:501", "movie:502", "movie:504"] },
+      { time: 0, type: "all", mine: false, want: ALL },
+      { time: 120, type: "all", mine: false, want: ["movie:501", "movie:503", "movie:504", "movie:505", "tv:601"] },
+      { time: 0, type: "all", mine: true, want: MINE },
+    ];
+    for (const c of cases) {
+      await setFilter("tonight-time", c.time);
+      await setFilter("tonight-type", c.type);
+      await setMine(c.mine);
+      const ok = c.want.includes(await shown()) && await waitStatus(new RegExp(`^(Alle durch – es geht von vorn los\\. · )?Vorschlag \\d+ von ${c.want.length}$`));
+      check(`Heute: Filter Zeit ${c.time || "egal"}, ${c.type}, ${c.mine ? "nur meine Dienste" : "alle"} → ${c.want.length} passend`, ok, `${await shown()} / ${await status()}`);
+    }
+    await setFilter("tonight-type", "tv");
+    await setFilter("tonight-time", 120);
+    check("Heute: Serie zeigt die Folgenlänge („Folgen ca. 95 Min.“)", await page.textContent("#tonight-result .tonight-facts") === "Serie · 2016 · Folgen ca. 95 Min.");
+
+    // ---------- 3. „Noch einer“: keine Wiederholung, bis alle durch sind ----------
+    await setFilter("tonight-time", 0);
+    await setFilter("tonight-type", "all");
+    await setMine(false);
+    // Gezogene Titel aus den Filterwechseln zählen mit: bis zum Rundenbeginn ziehen, dann eine volle Runde sammeln.
+    let resetSeen = false;
+    for (let i = 0; i < 20 && !resetSeen; i++) {
+      await page.click("#tonight-next");
+      resetSeen = (await status()).startsWith("Alle durch");
+    }
+    check("Heute: nach einer vollen Runde „Alle durch – es geht von vorn los.“", resetSeen, await status());
+    const round = [await shown()];
+    const rounds = [await status()];
+    const links = { [round[0]]: await watchHref() };
+    for (let i = 1; i < ALL.length; i++) {
+      await page.click("#tonight-next");
+      round.push(await shown());
+      rounds.push(await status());
+      links[await shown()] = await watchHref();
+    }
+    check("Heute: „Noch einer“ zeigt jeden der 7 Titel genau einmal", new Set(round).size === ALL.length && round.length === ALL.length, round.join());
+    check("Heute: Statuszeile zählt „Vorschlag 1 … 7 von 7“", rounds.every((s, i) => s.endsWith(`Vorschlag ${i + 1} von 7`)), rounds.join(" | "));
+    await page.click("#tonight-next");
+    check("Heute: danach neue Runde, nicht derselbe Titel wie zuletzt", (await status()).startsWith("Alle durch") && (await shown()) !== round[round.length - 1]);
+    check("Heute: „Anschauen“ fehlt ohne eigenen Dienst (Prime, nur Leihen) und zeigt sonst Netflix", ["movie:503", "movie:505"].every((k) => links[k] === null)
+      && Object.entries(links).filter(([k]) => MINE.includes(k)).every(([, h]) => h?.startsWith("https://www.netflix.com/search?q=")), JSON.stringify(links));
+
+    // ---------- 4. Leerer Zustand ----------
+    await setMine(true);
+    await setFilter("tonight-type", "tv");
+    await setFilter("tonight-time", 90);
+    check("Heute: leerer Zustand „Nichts passt – lockere die Filter.“", await page.evaluate(() =>
+      document.querySelector("#tonight-result .empty h3")?.textContent === "Nichts passt – lockere die Filter."
+      && document.getElementById("tonight-status").textContent === "Nichts passt – lockere die Filter."
+      && document.getElementById("tonight-next").disabled && document.getElementById("tonight-details").disabled
+      && document.getElementById("tonight-watch").hidden));
+
+    // ---------- 5. Gemerkte Filter, Esc, Hintergrund ----------
+    check("Heute: Filter in localStorage watchlist.tonight", await page.evaluate(() =>
+      localStorage.getItem("watchlist.tonight") === JSON.stringify({ time: 90, type: "tv", onlyMine: true })));
+    await page.keyboard.press("Escape");
+    check("Heute: Esc schließt den Dialog, Fokus zurück auf den Button", await page.evaluate(() =>
+      !document.getElementById("tonight-dialog").open && document.activeElement?.id === "tonight-btn"));
+    await page.reload();
+    await page.waitForSelector("#tonight-btn:not([hidden])");
+    await page.click("#tonight-btn");
+    check("Heute: nach Neuladen dieselben Filter", await page.evaluate(() =>
+      document.querySelector('#tonight-time [data-value="90"]').getAttribute("aria-pressed") === "true"
+      && document.querySelector('#tonight-type [data-value="tv"]').getAttribute("aria-pressed") === "true" && document.getElementById("tonight-mine").checked));
+    await page.mouse.click(5, 5);
+    check("Heute: Klick auf den Hintergrund schließt den Dialog", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
+
+    // ---------- 6. Details ----------
+    await page.click("#tonight-btn");
+    await setFilter("tonight-type", "movie");
+    await setFilter("tonight-time", 0);
+    const pickKey = await shown();
+    const pickTitle = await page.textContent("#tonight-result .tonight-name");
+    await page.click("#tonight-details");
+    await page.waitForFunction(() => document.getElementById("detail").open);
+    check("Heute: „Details“ schließt den Dialog und öffnet die Detailansicht des Titels", await page.evaluate((t) =>
+      !document.getElementById("tonight-dialog").open && document.getElementById("detail").open
+      && document.getElementById("detail-title").textContent === t, pickTitle), `${pickKey} ${pickTitle}`);
+    await page.click("#detail-close");
+    check("Heute: nach den Details Fokus auf dem Heute-Button", await page.evaluate(() => document.activeElement?.id === "tonight-btn"));
+
+    // ---------- 7. Layout und Screenshots ----------
+    await page.click("#tonight-btn");
+    await setFilter("tonight-type", "all");
+    await setFilter("tonight-time", 0);
+    await setMine(true);
+    await page.keyboard.press("Escape");
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: width < 600 ? 800 : 900 });
+      const listOk = await noHScroll() && await fits("#tonight-btn") && await fits("#list-select:not([hidden])") && await fits("#list-sort");
+      await page.click("#tonight-btn");
+      await page.waitForSelector("#tonight-result .tonight-card");
+      const dialogOk = await noHScroll() && await fits("#tonight-dialog .segmented button") && await fits(".tonight-actions .btn:not([hidden])")
+        && await fits("#tonight-close") && await page.evaluate(() => {
+          const d = document.getElementById("tonight-dialog");
+          const clipped = [...d.querySelectorAll(".segmented button, .tonight-actions .btn")].some((b) => b.scrollWidth > b.clientWidth + 1);
+          return d.scrollWidth <= d.clientWidth && !clipped;
+        });
+      const clip = await page.evaluate(() => [...document.querySelectorAll("#tonight-dialog .segmented button, .tonight-actions .btn")]
+        .filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => `${b.textContent} ${b.scrollWidth}/${b.clientWidth}`).join(", "));
+      check(`Heute: ${width} px ohne horizontales Scrollen, Buttons 44 px und im Bild`, listOk && dialogOk, `Liste ${listOk}, Dialog ${dialogOk} ${clip}`);
+      if (width === 390 || width === 1280) {
+        await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+        await page.screenshot({ path: path.join(SHOTS, `heute-${width}.png`) });
+      }
+      await page.keyboard.press("Escape");
+    }
+
+    check("Heute: keine Konsolenfehler, keine ungemockten Anfragen", problems.length === 0, problems.join(" | "));
+  } finally {
+    release();
+    await context.close();
+  }
+}

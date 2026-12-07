@@ -36,6 +36,9 @@ const runtimeOf = {
   },
 };
 
+/** Laufzeit eines Watchlist-Titels in Minuten (Filme: Filmlänge, Serien: Folgenlänge) oder null. */
+export const watchlistRuntime = (it) => runtimeOf.list(it);
+
 /** Gefilterte Einträge in Anzeige-Reihenfolge des Reiters. */
 export const sortedFor = (tab, items) => sortItems(items, state.sort[tab], { runtimeOf: runtimeOf[tab] });
 
