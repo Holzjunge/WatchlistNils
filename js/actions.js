@@ -3,6 +3,7 @@ import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, keyOf, onList } from "./state.js";
 import { $, toast } from "./ui.js";
 import { reinsertAt, createKeyChain } from "./logic.js";
+import { isOfflineError } from "./pwa.js";
 
 export function handleError(err, context) {
   console.warn(context, err);
@@ -10,6 +11,10 @@ export function handleError(err, context) {
     clearSession();
     state.settings = loadSettings();
     hooks.showSetup("Deine Anmeldung ist abgelaufen oder der Lesezugriffstoken ist ungültig. Bitte melde dich neu an.");
+    return;
+  }
+  if (isOfflineError(err)) {
+    toast(`${context}: Du bist offline. Versuch es noch einmal, sobald du wieder online bist.`, "error");
     return;
   }
   const detail = err?.status ? err.message : "Keine Verbindung zu TMDB.";

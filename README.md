@@ -146,6 +146,26 @@ Ist das Profil eines Freundes nicht mehr freigegeben, zeigt die App „Dieses Pr
 
 Bitte die Liste „Watchlist-App: Profil“ **nicht von Hand bei TMDB ändern**. Die App überschreibt sie beim nächsten Abgleich, und fehlerhafte Einträge stören den Vergleich.
 
+## App fürs Handy
+
+Die Seite lässt sich wie eine App auf den Startbildschirm legen. Sie startet dann ohne Browser-Leiste und zeigt deine Liste auch ohne Internet.
+
+- **iPhone/iPad (Safari):** Seite öffnen, unten auf **Teilen** (Quadrat mit Pfeil) tippen, dann **„Zum Home-Bildschirm“**.
+- **Android (Chrome):** Seite öffnen, oben rechts im Menü **⋮** auf **„App installieren“** (oder „Zum Startbildschirm hinzufügen“) tippen.
+- **Computer (Chrome/Edge):** In der Adressleiste auf das Installieren-Symbol klicken.
+
+Auf iPhone/iPad hat die App vom Home-Bildschirm einen eigenen Speicher. Dort meldest du dich deshalb einmal neu an (Token einfügen, TMDB bestätigen). Auf Android und am Computer bleibt die Anmeldung aus dem Browser erhalten.
+
+**Offline:** Ohne Verbindung siehst du den letzten Stand von allem, was du zuletzt geöffnet hast (Liste, Gesehen, Details, Poster). Oben erscheint dann „Offline – du siehst den letzten Stand. Änderungen gehen gerade nicht.“
+
+- Hinzufügen, Gesehen, Bewerten, Löschen und Import gehen offline nicht. Versuchst du es trotzdem, erscheint ein klarer Hinweis.
+- Suche, Vorschläge und Titel, die du noch nie geöffnet hast, brauchen Internet.
+- Anmelden geht nur online.
+
+**Neue Version:** Gibt es ein Update, erscheint unten „Neue Version verfügbar“ mit **„Neu laden“**. Spätestens beim nächsten Öffnen ist die neue Version da, Strg+Shift+R ist nicht mehr nötig.
+
+**Abmelden** löscht die offline gespeicherten TMDB-Daten und Poster auf dem Gerät, damit beim nächsten Konto nichts davon liegen bleibt.
+
 ## Tests ausführen (optional)
 
 ```
@@ -158,6 +178,12 @@ Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antwort
 ## Technik
 
 Reine statische Seite (HTML, CSS, JavaScript-Module) ohne Build-Schritt, ausgeliefert über GitHub Pages.
+
+App fürs Handy: `manifest.webmanifest` und der Service Worker `sw.js` (mit `sw-core.js`) liegen im Root, damit der Scope `/WatchlistNils/` passt.
+
+- **Neue Datei** unter `js/`, `css/` oder `img/`: in `SHELL` in `sw-core.js` eintragen. `npm test` meldet vergessene Dateien.
+- **Bei jedem Release** `VERSION` in `sw-core.js` erhöhen. Dann installiert der Browser den neuen Service Worker und zeigt „Neue Version verfügbar“. Auch ohne Erhöhung kommen geänderte Dateien beim übernächsten Öffnen an (Cache, im Hintergrund aktualisiert).
+- **Icons** neu erzeugen: `node tools/make-icons.mjs` (Playwright, wie die e2e-Tests).
 
 ## Quellen
 

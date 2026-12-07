@@ -1311,3 +1311,15 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
 }
 .chip-new { color: var(--text); border-color: rgba(242, 180, 82, 0.55); }
 .chip-new::before { content: "● "; color: var(--accent); }
+
+/* Offline-Hinweis (App fürs Handy): klebt mit der Kopfzeile oben, leer = unsichtbar */
+.offline-banner {
+  margin: 0;
+  padding: 8px var(--gutter);
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.offline-banner:empty { display: none; }

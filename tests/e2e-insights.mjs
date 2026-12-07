@@ -87,7 +87,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
   const json = (route, status, body, delay = 0) => (delay ? new Promise((r) => setTimeout(r, delay)) : Promise.resolve())
     .then(() => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })).catch(() => {});
 
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: "block" });
   await context.addInitScript((s) => { if (!localStorage.getItem("watchlist.settings")) localStorage.setItem("watchlist.settings", JSON.stringify(s)); }, SETTINGS);
   await context.route("**/*", async (route) => {
     const u = new URL(route.request().url());

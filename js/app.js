@@ -19,6 +19,7 @@ import { bindSelection, leaveSelection } from "./views/selection.js";
 import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js";
 import { bindTonight, resetTonight } from "./views/tonight.js";
 import { bindNewAvailable, resetNewAvailable, newAvailableReady } from "./views/newAvail.js";
+import { registerServiceWorker, clearDataCaches, bindOfflineBanner } from "./pwa.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -37,6 +38,7 @@ function showSetup(message, kind = "error") {
   resetTonight(); // Dialog zu, gezogene Titel gehören zum bisherigen Konto
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
   resetInsights();
+  clearDataCaches(); // TMDB-Antworten und Poster des bisherigen Kontos nicht offline aufheben
   $("read-token").value = state.settings.readToken || "";
   const msg = $("setup-message");
   msg.hidden = !message;
@@ -264,6 +266,8 @@ function takePendingToken() {
 
 async function init() {
   bindEvents();
+  bindOfflineBanner();
+  registerServiceWorker();
   rememberFriendHash();
   // Link bei geöffneter App eingefügt: nur der Hash ändert sich.
   window.addEventListener("hashchange", () => {

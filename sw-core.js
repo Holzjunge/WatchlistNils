@@ -1,0 +1,110 @@
+// Gemeinsamer Kern des Service Workers: Cache-Namen, App-Shell-Liste und die Entscheidung, wie eine Anfrage
+// behandelt wird. Klassisches Skript (kein Modul): sw.js lädt es per importScripts, die Unit-Tests per node:vm.
+// Neue Datei unter js/, css/ oder img/? → in SHELL eintragen (tests/sw.test.js prüft das).
+// Neue Version ausliefern: VERSION erhöhen, dann installiert der Browser den neuen SW und zeigt „Neue Version“.
+(function (root) {
+  "use strict";
+
+  const VERSION = 1;
+  const SHELL_CACHE = `wl-shell-v${VERSION}`;
+  const DATA_CACHE = "wl-data";
+  const IMG_CACHE = "wl-img";
+  const DATA_MAX = 1000; // TMDB-Antworten (FIFO, ein erneutes Speichern rückt nach hinten)
+  const IMG_MAX = 400; // Poster und Logos
+
+  // Pfade relativ zum Scope (…/WatchlistNils/).
+  const SHELL = [
+    "./index.html",
+    "./manifest.webmanifest",
+    "./css/style.css",
+    "./img/no-poster.svg",
+    "./img/icons/icon.svg",
+    "./img/icons/icon-180.png",
+    "./img/icons/icon-192.png",
+    "./img/icons/icon-512.png",
+    "./img/icons/icon-maskable-512.png",
+    "./js/actions.js",
+    "./js/app.js",
+    "./js/compare.js",
+    "./js/creditsCache.js",
+    "./js/importCsv.js",
+    "./js/importModel.js",
+    "./js/importParse.js",
+    "./js/insights.js",
+    "./js/logic.js",
+    "./js/myProviders.js",
+    "./js/newProviders.js",
+    "./js/pick.js",
+    "./js/providerLinks.js",
+    "./js/providerPrefs.js",
+    "./js/pwa.js",
+    "./js/runtimeCache.js",
+    "./js/seenRemove.js",
+    "./js/seenRemoveCore.js",
+    "./js/share.js",
+    "./js/state.js",
+    "./js/stats.js",
+    "./js/store.js",
+    "./js/suggest.js",
+    "./js/tmdb.js",
+    "./js/ui.js",
+    "./js/views/cardRemove.js",
+    "./js/views/cards.js",
+    "./js/views/compareView.js",
+    "./js/views/detail.js",
+    "./js/views/friends.js",
+    "./js/views/importRecord.js",
+    "./js/views/importReview.js",
+    "./js/views/importRow.js",
+    "./js/views/importSave.js",
+    "./js/views/importView.js",
+    "./js/views/insights.js",
+    "./js/views/insightsCards.js",
+    "./js/views/insightsCharts.js",
+    "./js/views/list.js",
+    "./js/views/nav.js",
+    "./js/views/newAvail.js",
+    "./js/views/providersDialog.js",
+    "./js/views/search.js",
+    "./js/views/seen.js",
+    "./js/views/seenDialog.js",
+    "./js/views/selection.js",
+    "./js/views/share.js",
+    "./js/views/sort.js",
+    "./js/views/suggest.js",
+    "./js/views/tonight.js",
+  ];
+  const SHELL_SET = new Set(SHELL.map((p) => p.slice(2)));
+
+  /** Login/Auth bei TMDB: nie cachen (v3 /authentication…, v4 /4/auth…, Token- und Session-Pfade). */
+  function isAuthPath(pathname) {
+    return /^\/3\/authentication(\/|$)/.test(pathname)
+      || /^\/4\/auth(\/|$)/.test(pathname)
+      || /request_token|access_token/.test(pathname)
+      || /(^|\/)session(\/|$)/.test(pathname);
+  }
+
+  /**
+   * Wie behandelt der SW diese Anfrage? → "pass" (nicht anfassen), "navigate" (Netz zuerst, sonst index.html),
+   * "shell" (App-Datei: Cache, im Hintergrund aktualisieren), "data" (TMDB-API: Netz zuerst, sonst Cache),
+   * "image" (TMDB-Bilder: Cache zuerst, begrenzt).
+   * opts: {mode: request.mode, scope: registration.scope}
+   */
+  function strategyFor(url, method, opts) {
+    const { mode = "", scope = "" } = opts || {};
+    if (String(method || "GET").toUpperCase() !== "GET") return "pass";
+    let u;
+    try { u = new URL(url); } catch (e) { return "pass"; }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return "pass";
+    if (u.hostname === "api.themoviedb.org") return isAuthPath(u.pathname) ? "pass" : "data";
+    if (u.hostname === "image.tmdb.org") return u.protocol === "https:" ? "image" : "pass";
+    let s;
+    try { s = new URL(scope); } catch (e) { return "pass"; }
+    if (u.origin !== s.origin || !u.pathname.startsWith(s.pathname)) return "pass";
+    if (mode === "navigate") return "navigate";
+    const rel = u.pathname.slice(s.pathname.length);
+    return SHELL_SET.has(rel) && rel !== "index.html" ? "shell" : "pass";
+  }
+
+  root.WLSW = { VERSION, SHELL_CACHE, DATA_CACHE, IMG_CACHE, DATA_MAX, IMG_MAX, SHELL, isAuthPath, strategyFor };
+})(typeof self !== "undefined" ? self : globalThis);

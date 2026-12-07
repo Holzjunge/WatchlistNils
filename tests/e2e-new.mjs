@@ -26,7 +26,7 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
   const list71 = { name: "Watchlist-App: Gesehen-Details", description: JSON.stringify({ friends: ["600"], providers: [8] }) };
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => {});
 
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block" });
   await context.addInitScript((s) => { if (!localStorage.getItem("watchlist.settings")) localStorage.setItem("watchlist.settings", JSON.stringify(s)); }, SETTINGS);
   await context.route("**/*", async (route) => {
     const req = route.request();

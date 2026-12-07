@@ -40,7 +40,7 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
   const gate = new Promise((r) => { release = r; });
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => {});
 
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block" });
   await context.addInitScript((s) => {
     if (!localStorage.getItem("watchlist.settings")) localStorage.setItem("watchlist.settings", JSON.stringify(s));
     let a = 12345; // fester Zufall: gleiche Vorschläge, gleiche Screenshots

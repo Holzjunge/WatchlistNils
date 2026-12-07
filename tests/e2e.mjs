@@ -14,6 +14,7 @@ import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runNewE2E } from "./e2e-new.mjs";
+import { runPwaE2E } from "./e2e-pwa.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -26,7 +27,7 @@ const { chromium } = loadPlaywright();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS = path.join(ROOT, "tests", "screenshots");
 const BASE_PATH = "/WatchlistNils/";
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOICq0AAAI0AShO092oAAAAAElFTkSuQmCC", "base64");
 
 let passed = 0;
@@ -37,10 +38,12 @@ function check(name, cond, detail = "") {
 }
 
 // ---------- statischer Server unter /WatchlistNils/ ----------
+const overrides = new Map(); // relativer Pfad → Inhalt statt Datei (PWA-Update-Test)
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   if (!url.pathname.startsWith(BASE_PATH)) { res.writeHead(404).end(); return; }
   let rel = decodeURIComponent(url.pathname.slice(BASE_PATH.length)) || "index.html";
+  if (overrides.has(rel)) { res.writeHead(200, { "content-type": TYPES[path.extname(rel)] }).end(overrides.get(rel)); return; }
   const file = path.resolve(ROOT, rel);
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
@@ -203,7 +206,7 @@ let expect401 = false;
 const browser = await chromium.launch();
 let exitCode = 0;
 try {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: "block" });
   await mockNetwork(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => fail(`Seitenfehler: ${e.message}`));
@@ -483,6 +486,9 @@ try {
 
   // 18. „Neu verfügbar“ (eigener Kontext und Mock, Anbieter ändern sich zwischen zwei Ladevorgängen). Screenshot nur mit SHOT_DIR=….
   await runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
+
+  // 19. App fürs Handy: Manifest, Service Worker, Offline-Neuladen, Abmelden leert Caches (einziger Kontext mit SW)
+  await runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, ROOT });
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);
