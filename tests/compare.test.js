@@ -55,3 +55,76 @@ test("duel", () => {
   assert.equal(d[0].mine, 2);
   assert.equal(d[0].theirs, 1);
 });
+
+// ---------- v11: gemeinsam gesehen, Favorit, Streitfall, Spielstand ----------
+
+const seenOnly = (key) => ({ key, rating: null, onWatchlist: false });
+const wlOnly = (key) => ({ key, rating: null, onWatchlist: true });
+
+test("tasteMatch.shared: alle gemeinsam gesehenen, auch ohne Sterne; reine Watchlist zählt nicht", () => {
+  const mine = [mk("a", 5), mk("b", null), mk("c", 9), mk("d", 7), mk("e", 8)];
+  const theirs = [th("a", 6), seenOnly("b"), th("c", 10), wlOnly("d"), { key: "e", rating: null, onWatchlist: true, seasons: 2 }];
+  const r = tasteMatch(mine, theirs);
+  assert.deepEqual(r.shared.map((x) => x.key), ["c", "a", "e", "b"]);
+  assert.equal(r.common, 2); // gemeinsam bewertet (Prozent-Basis) bleibt wie bisher
+  assert.deepEqual(r.shared[3], { key: "b", title: "b", poster: null, mediaType: "movie", id: "b", mine: null, theirs: null, diff: null });
+  assert.equal(r.shared[2].mine, 8);
+  assert.equal(r.shared[2].theirs, null);
+});
+
+test("tasteMatch.shared: ohne Sterne ans Ende, Gleichstand nach Titel", () => {
+  const mine = [mk("z", null), mk("y", 5), mk("x", 5), mk("w", 9)];
+  const theirs = [seenOnly("z"), th("y", 5), th("x", 5), seenOnly("w")];
+  const r = tasteMatch(mine, theirs);
+  assert.deepEqual(r.shared.map((x) => x.key), ["x", "y", "w", "z"]);
+});
+
+test("tasteMatch.favorite: höchste Summe, bei Gleichstand kleinerer Unterschied, dann Titel", () => {
+  const mine = [mk("b", 10), mk("a", 9), mk("c", 9), mk("d", 3)];
+  const theirs = [th("b", 8), th("a", 9), th("c", 9), th("d", 3)];
+  const r = tasteMatch(mine, theirs);
+  assert.equal(r.favorite.key, "a"); // 18 wie b und c; a und c ohne Unterschied; a vor c nach Titel
+  assert.equal(r.favorite.mine, 9);
+  assert.equal(r.favorite.theirs, 9);
+});
+
+test("tasteMatch.favorite: null ohne gemeinsam bewertete Titel", () => {
+  const r = tasteMatch([mk("a", null), mk("b", 8)], [th("a", 9), seenOnly("b")]);
+  assert.equal(r.favorite, null);
+  assert.equal(r.fight, null);
+  assert.equal(r.shared.length, 2);
+});
+
+test("tasteMatch.fight: größter Unterschied ab 3, Gleichstand höhere Summe", () => {
+  const mine = [mk("a", 2), mk("b", 6), mk("c", 9), mk("d", 8)];
+  const theirs = [th("a", 7), th("b", 10), th("c", 5), th("d", 8)];
+  const r = tasteMatch(mine, theirs);
+  assert.equal(r.fight.key, "a"); // |2−7| = 5
+  const tie = tasteMatch([mk("a", 2), mk("b", 5), mk("c", 8)], [th("a", 6), th("b", 9), th("c", 8)]);
+  assert.equal(tie.fight.key, "b"); // beide 4, b hat die höhere Summe
+  assert.equal(tie.favorite.key, "c");
+});
+
+test("tasteMatch.fight: unter 3 Sternen Unterschied → null", () => {
+  const r = tasteMatch([mk("a", 5), mk("b", 8)], [th("a", 7), th("b", 10)]);
+  assert.equal(r.fight, null);
+  assert.equal(r.favorite.key, "b");
+});
+
+test("tasteMatch: Favorit und Streitfall nie derselbe Titel", () => {
+  const one = tasteMatch([mk("a", 10)], [th("a", 6)]);
+  assert.equal(one.fight.key, "a");
+  assert.equal(one.favorite, null);
+  const two = tasteMatch([mk("a", 10), mk("b", 4)], [th("a", 7), th("b", 4)]);
+  assert.equal(two.fight.key, "a");
+  assert.equal(two.favorite.key, "b");
+});
+
+test("duel.score: gewonnene Kategorien, Unentschieden zählen nicht", () => {
+  const mine = { minutes: 120, rewatchMinutes: 0, movies: 5, shows: 2, episodes: 10, watchCount: 3 };
+  const theirs = { minutes: 60, rewatchMinutes: 30, movies: 5, shows: 4, episodes: 10, watchCount: 1 };
+  assert.deepEqual(duel(mine, theirs).score, { mine: 2, theirs: 2 });
+  const zero = { minutes: 0, rewatchMinutes: 0, movies: 0, shows: 0, episodes: 0, watchCount: 0 };
+  assert.deepEqual(duel(zero, zero).score, { mine: 0, theirs: 0 });
+  assert.deepEqual(duel(zero, { ...zero, movies: 1 }).score, { mine: 0, theirs: 1 });
+});
