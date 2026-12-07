@@ -7,6 +7,7 @@ import { syncDetailToggle } from "./detail.js";
 import { showView } from "./nav.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
 import { sortedFor, sortNeedsRuntime } from "./sort.js";
+import { isNew, newCount } from "./newAvail.js";
 
 export function showListView() {
   showView("list");
@@ -59,10 +60,10 @@ function renderListGrid() {
       el("button", { type: "button", class: "btn btn-primary", text: "Titel suchen", onclick: () => $("search-input").focus() })));
     return;
   }
-  const shown = applyFilters(state.items, state.filter);
+  const shown = applyFilters(state.items, state.filter).filter((it) => !state.filter.newOnly || isNew(it));
   if (!shown.length) {
     grid.replaceChildren(emptyState("Nichts gefunden", "Kein Titel auf deiner Liste passt zu diesem Filter.",
-      el("button", { type: "button", class: "btn btn-ghost", text: "Filter zurücksetzen", onclick: () => setFilter({ type: "all", provider: null }) })));
+      el("button", { type: "button", class: "btn btn-ghost", text: "Filter zurücksetzen", onclick: () => setFilter({ type: "all", provider: null, newOnly: false }) })));
     return;
   }
   // Anzeige-Reihenfolge = Filter, dann Sortierung; state.items bleibt in Grundreihenfolge (Rückgängig-Anker).
@@ -76,19 +77,32 @@ function renderChips() {
   if (state.filter.provider != null && !options.some((o) => o.id === state.filter.provider)) {
     state.filter.provider = null;
   }
+  const fresh = newCount();
+  if (!fresh) state.filter.newOnly = false;
   const box = $("provider-chips");
-  const signature = options.map((o) => o.id).join(",");
+  const signature = `${options.map((o) => o.id).join(",")}|${fresh}`;
   if (box.dataset.signature !== signature) {
     box.dataset.signature = signature;
+    // Anbieter-Chips und „Neu verfügbar“ schließen sich aus; „Alle Anbieter“ setzt beide zurück.
     const chip = (id, name) => {
       const b = el("button", { type: "button", class: "chip", text: name,
-        onclick: () => setFilter({ provider: state.filter.provider === id ? null : id }) });
+        onclick: () => setFilter({ provider: state.filter.provider === id ? null : id, newOnly: false }) });
       b.chipId = id;
       return b;
     };
-    box.replaceChildren(...(options.length ? [chip(null, "Alle Anbieter"), ...options.map((o) => chip(o.id, o.name))] : []));
+    const newChip = () => {
+      const b = el("button", { type: "button", class: "chip chip-new", text: `Neu verfügbar (${fresh})`,
+        onclick: () => setFilter({ newOnly: !state.filter.newOnly, provider: null }) });
+      b.chipId = "new";
+      return b;
+    };
+    box.replaceChildren(...(options.length
+      ? [chip(null, "Alle Anbieter"), ...(fresh ? [newChip()] : []), ...options.map((o) => chip(o.id, o.name))] : []));
   }
-  for (const b of box.children) b.setAttribute("aria-pressed", String(state.filter.provider === b.chipId));
+  for (const b of box.children) {
+    const on = b.chipId === "new" ? state.filter.newOnly : !state.filter.newOnly && state.filter.provider === b.chipId;
+    b.setAttribute("aria-pressed", String(on));
+  }
   for (const b of document.querySelectorAll("#filters .segmented button")) {
     b.setAttribute("aria-pressed", String(b.dataset.type === state.filter.type));
   }
@@ -96,7 +110,9 @@ function renderChips() {
 
 export function setFilter(partial) {
   const next = { ...state.filter, ...partial };
-  if (next.type !== state.filter.type || next.provider !== state.filter.provider) leaveSelection({ focus: false });
+  if (next.type !== state.filter.type || next.provider !== state.filter.provider || !!next.newOnly !== !!state.filter.newOnly) {
+    leaveSelection({ focus: false });
+  }
   state.filter = next;
   renderList();
 }
@@ -110,7 +126,7 @@ function scheduleRender() {
     if ($("list-view").hidden) return;
     // Anbieter-Bereiche werden in updateCard direkt aktualisiert; das Raster nur bei aktivem Anbieter-Filter
     // oder Sortierung nach Laufzeit (kommt mit den Details) neu ordnen.
-    if (state.filter.provider != null || sortNeedsRuntime("list")) renderList();
+    if (state.filter.provider != null || state.filter.newOnly || sortNeedsRuntime("list")) renderList();
     else renderChips();
   });
 }

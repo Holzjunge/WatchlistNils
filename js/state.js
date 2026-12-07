@@ -6,7 +6,7 @@ export const state = {
   items: [], // Watchlist-Einträge (normalisiert, mit providers sobald geladen)
   loaded: false,
   listFailed: false, // Watchlist konnte nicht geladen werden
-  filter: { type: "all", provider: null },
+  filter: { type: "all", provider: null, newOnly: false }, // newOnly: Chip „Neu verfügbar“ (nicht gespeichert)
   details: new Map(), // key → Details-Antwort
   cards: new Map(), // key → Kachel-Element der Liste
   searchSeq: 0,

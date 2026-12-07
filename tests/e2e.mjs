@@ -13,6 +13,7 @@ import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
+import { runNewE2E } from "./e2e-new.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -479,6 +480,9 @@ try {
   // 17. „Was schaue ich heute?“ (eigener Kontext und Mock, fester Zufall)
   await runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Heute-Screenshots gespeichert (390 und 1280 px)", shotOk("heute"));
+
+  // 18. „Neu verfügbar“ (eigener Kontext und Mock, Anbieter ändern sich zwischen zwei Ladevorgängen). Screenshot nur mit SHOT_DIR=….
+  await runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

@@ -1290,3 +1290,24 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .tonight-seg button { white-space: normal; line-height: 1.15; } /* „bis 2,5 Std.“ darf zweizeilig werden */
   .tonight-actions .btn { flex: 1 1 100%; }
 }
+
+/* „Neu verfügbar“: Badge unten links auf dem Poster (Bewertung oben links, ✕ oben rechts) und Chip */
+.new-badge {
+  position: absolute;
+  left: 8px; bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.chip-new { color: var(--text); border-color: rgba(242, 180, 82, 0.55); }
+.chip-new::before { content: "● "; color: var(--accent); }

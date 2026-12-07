@@ -5,6 +5,7 @@ import { toggleWatchlist, pooled, fetchDetails, handleError } from "../actions.j
 import { groupProviders } from "../logic.js";
 import { openDetail } from "./detail.js";
 import { removeButton, removeWatchCard } from "./cardRemove.js";
+import { decorateNew } from "./newAvail.js";
 
 export function cardPoster(item) {
   const btn = el("button", { type: "button", class: "card-poster", "aria-label": `Details zu ${item.title}` },
@@ -53,6 +54,7 @@ export function listCard(item) {
     cardPoster(item),
     removeButton(`${item.title} von der Watchlist entfernen`, (btn) => removeWatchCard(item, btn)),
     el("h3", { class: "card-title", text: item.title }), cardMeta(item), providerSlot(item));
+  decorateNew(card, item);
   state.cards.set(key, card);
   return card;
 }

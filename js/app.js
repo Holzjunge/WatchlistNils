@@ -18,6 +18,7 @@ import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
 import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js";
 import { bindTonight, resetTonight } from "./views/tonight.js";
+import { bindNewAvailable, resetNewAvailable, newAvailableReady } from "./views/newAvail.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -55,6 +56,7 @@ function showApp() {
   $("app").hidden = false;
   state.view = "list";
   showView("list");
+  resetNewAvailable();
   loadWatchlist();
   loadSeen();
   // Eigenes Profil erst kennen (Prüfung „eigenes Profil“), dann einen gemerkten Freund-Link behandeln.
@@ -62,7 +64,10 @@ function showApp() {
     if ($("app").hidden || !state.client) return; // Anmeldung abgelaufen: Link bleibt gemerkt
     handlePendingFriend();
   });
-  initMyProviders(); // nach initShare (setzt die Freundesliste zurück); liest dieselbe Listenbeschreibung
+  // nach initShare (setzt die Freundesliste zurück); liest dieselbe Listenbeschreibung. Erst danach „Neu verfügbar“
+  // vergleichen, damit Marken mit den richtigen Diensten entstehen.
+  const acc = state.settings.accountId;
+  initMyProviders().finally(() => newAvailableReady(acc));
 }
 
 // ---------- #freund=ID ----------
@@ -233,6 +238,11 @@ function bindEvents() {
   bindSelection();
   bindProvidersDialog();
   bindTonight();
+  bindNewAvailable({ show: () => { // „Zeigen“ im Hinweis „N Titel neu bei deinen Diensten“
+    leaveSearch("list");
+    setFilter({ newOnly: true, provider: null });
+    window.scrollTo({ top: 0 });
+  } });
 }
 
 // ---------- Start ----------
