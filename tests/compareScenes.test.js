@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { installFakeDom } from "./helpers/fakeDom.js";
 
 installFakeDom();
-const { headTile, cardsRow } = await import("../js/views/compareScenes.js");
+const { headTile, cardsRow, commonText } = await import("../js/views/compareScenes.js");
 const { tasteMatch } = await import("../js/compare.js");
 
 const walk = (n, out = []) => { out.push(n); for (const c of n.children || []) walk(c, out); return out; };
@@ -52,4 +52,13 @@ test("cardsRow: ohne gemeinsame Titel null, ohne Streitfall nur Favorit und Geme
   assert.equal(cardsRow(tasteMatch([], []), "Lena", () => {}), null);
   const m = tasteMatch([{ key: "a", title: "A", userRating: 8 }], [{ key: "a", rating: 9 }]);
   assert.deepEqual(cardsRow(m, "Lena", () => {}).children[1].children.map((c) => c.id), ["compare-fav", "compare-shared"]);
+});
+
+test("commonText: nennt die Prozent-Basis, wenn nicht alle gemeinsam gesehenen bewertet sind", () => {
+  const mk = (key, r) => ({ key, userRating: r, title: key });
+  const all = tasteMatch([mk("a", 5), mk("b", 6), mk("c", 7)], [{ key: "a", rating: 5 }, { key: "b", rating: 6 }, { key: "c", rating: 7 }]);
+  assert.equal(commonText(all), "3 gemeinsam gesehen");
+  const part = tasteMatch([mk("a", 5), mk("b", 6), mk("c", 7), mk("d", null), mk("e", 8)],
+    [{ key: "a", rating: 5 }, { key: "b", rating: 6 }, { key: "c", rating: 7 }, { key: "d", rating: 9 }, { key: "e", rating: null }]);
+  assert.equal(commonText(part), "5 gemeinsam gesehen · 3 davon von beiden bewertet");
 });

@@ -33,6 +33,7 @@ const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), "de");
 
 /**
  * Geschmacks-Match. → {percent, common, agree, disagree, shared, favorite, fight}
+ *   agree:    Unterschied ≤ 1 (kleinster zuerst), disagree: Unterschied ≥ 2 (größter zuerst); je max. 10, nie überlappend.
  *   common:   Zahl der von beiden bewerteten Titel (Basis von percent, ab 3 Titeln).
  *   shared:   alle Titel, die beide gesehen haben (Sterne nicht nötig), nach Summe beider Sterne; ohne beide Sterne ans Ende.
  *   fight:    größter Unterschied ab 3 Sternen, bei Gleichstand höhere Summe, dann Titel; sonst null.
@@ -57,7 +58,8 @@ export function tasteMatch(mySeen, theirEntries) {
   const percent = common < 3
     ? null
     : Math.round(100 * (1 - rows.reduce((s, r) => s + r.diff, 0) / common / 9));
-  const agree = [...rows]
+  // getrennte Reihen: einig ab höchstens 1 Stern Unterschied, auseinander ab 2
+  const agree = rows.filter((r) => r.diff <= 1)
     .sort((a, b) => a.diff - b.diff || sum(b) - sum(a))
     .slice(0, 10);
   const disagree = rows.filter((r) => r.diff >= 2).sort((a, b) => b.diff - a.diff).slice(0, 10);

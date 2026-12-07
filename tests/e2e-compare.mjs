@@ -48,9 +48,11 @@ export async function checkLena(page, check, expDuel) {
     disagree: [...document.querySelectorAll("#match-disagree .pair-title")].map((n) => n.textContent),
     imgs: [...document.querySelectorAll("#match-agree .pair-poster img")].map((i) => i.getAttribute("src")),
   }));
-  check("Match: Poster-Reihe „einig“ mit beiden Sternen, Duoton-Poster von TMDB",
-    pairs.agree[0]?.[0] === "Im Westen nichts Neues" && pairs.agree[0][1] === "Du ★ 9 · Lena ★ 9" && pairs.agree.length === 5
-    && pairs.imgs.length === 5 && pairs.imgs.every((u) => TMDB.test(u)), JSON.stringify(pairs));
+  check("Match: Poster-Reihe „einig“ (Unterschied ≤ 1) mit beiden Sternen, Duoton-Poster von TMDB",
+    pairs.agree[0]?.[0] === "Im Westen nichts Neues" && pairs.agree[0][1] === "Du ★ 9 · Lena ★ 9"
+    && pairs.agree.map((p) => p[0]).join("|") === "Im Westen nichts Neues|Das Lehrerzimmer"
+    && pairs.imgs.length === 2 && pairs.imgs.every((u) => TMDB.test(u)), JSON.stringify(pairs));
+  check("Match: „einig“ und „auseinander“ ohne gemeinsamen Titel", pairs.agree.every(([t]) => !pairs.disagree.includes(t)), JSON.stringify(pairs));
   check("Match: Poster-Reihe „auseinander“ (Unterschied ab 2, größter zuerst)", pairs.disagree[0] === "How to Sell Drugs Online (Fast)"
     && [...pairs.disagree].sort().join("|") === "Dark|How to Sell Drugs Online (Fast)|Oppenheimer", pairs.disagree.join("|"));
   const rowScroll = await page.$eval("#match-agree", (r) => getComputedStyle(r).overflowX === "auto" && getComputedStyle(r).scrollSnapType.startsWith("x"));

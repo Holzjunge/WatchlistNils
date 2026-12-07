@@ -69,6 +69,10 @@ function pairRow(title, rows, id, friend, onOpen) {
     el("ol", { class: "pair-row", id }, ...rows.map((r) => pair(r, friend, onOpen, id))));
 }
 
+/** „5 gemeinsam gesehen“; zählt die Prozentzahl weniger Titel (nur von beiden bewertete), steht das dabei. */
+export const commonText = (m) => `${num(m.shared.length)} gemeinsam gesehen`
+  + (m.common < m.shared.length ? ` · ${num(m.common)} davon von beiden bewertet` : "");
+
 /** Match-Bereich. m: tasteMatch()-Ergebnis; hint: Text statt Zahl (lädt noch, Fehler) oder null. */
 export function matchSection({ m, hint, friend, onOpen }) {
   const hero = el("div", { class: "scene gel-violet no-media match-hero" },
@@ -76,7 +80,7 @@ export function matchSection({ m, hint, friend, onOpen }) {
       hint ? null : figure(m.percent == null ? "Zu wenig gemeinsame Titel" : `${m.percent} %`,
         m.percent == null ? "match-none" : "recap-figure-xl match-percent"),
       el("h4", { class: "recap-name match-name", id: "match-title", text: "Geschmacks-Match" }),
-      hint ? sub(hint) : el("p", { class: "recap-sub", id: "match-common", text: `${num(m.shared.length)} gemeinsam gesehen` })));
+      hint ? sub(hint) : el("p", { class: "recap-sub", id: "match-common", text: commonText(m) })));
   if (!hint) hero.querySelector(".recap-figure").id = "match-percent";
   return el("section", { class: "compare-match", "aria-labelledby": "match-title" },
     hero,

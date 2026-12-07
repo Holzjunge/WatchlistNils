@@ -432,7 +432,21 @@ button, input, select { font: inherit; color: inherit; }
 .friend-gone .friend-meta { color: var(--danger); }
 .friend-gone .btn { flex: none; }
 
-/* Freunde: Vergleich (Rückblick-Look, v11) steht in css/compare.css. Trefferliste der Import-Auswahl (importRow.js): */
+/* Kopfzeile mit Zurück und Überschrift: Vergleich, Import, Statistik. Der Vergleich selbst steht in css/compare.css. */
+.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.compare-back { padding-left: 0; }
+.compare-head .compare-title {
+  flex: 1 1 100%;
+  order: 2;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 6vw, 2.2rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.compare-head #compare-refresh { margin-left: auto; }
+/* Trefferliste der Import-Auswahl (importRow.js): */
 .match-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .match-row {
   display: flex;

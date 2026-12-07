@@ -23,7 +23,7 @@ test("tasteMatch: Beispiel 89 und Sortierung", () => {
   const r = tasteMatch(mine, theirs);
   assert.equal(r.common, 3);
   assert.equal(r.percent, 89);
-  assert.deepEqual(r.agree.map((x) => x.key), ["a", "b", "c"]);
+  assert.deepEqual(r.agree.map((x) => x.key), ["a", "b"]);
   assert.deepEqual(r.disagree.map((x) => x.key), ["c"]);
   assert.deepEqual(r.agree[1], { key: "b", title: "b", poster: null, mediaType: "movie", id: "b", mine: 6, theirs: 7, diff: 1 });
 });
@@ -127,4 +127,18 @@ test("duel.score: gewonnene Kategorien, Unentschieden zählen nicht", () => {
   const zero = { minutes: 0, rewatchMinutes: 0, movies: 0, shows: 0, episodes: 0, watchCount: 0 };
   assert.deepEqual(duel(zero, zero).score, { mine: 0, theirs: 0 });
   assert.deepEqual(duel(zero, { ...zero, movies: 1 }).score, { mine: 0, theirs: 1 });
+});
+
+test("tasteMatch: einig (Unterschied ≤ 1) und auseinander (≥ 2) sind getrennt", () => {
+  // wie „Dark“ im Mock: Du ★ 8, Lena ★ 10 stand früher in beiden Reihen
+  const mine = [mk("a", 9), mk("b", 8), mk("dark", 8), mk("c", 7), mk("d", 2)];
+  const theirs = [th("a", 9), th("b", 9), th("dark", 10), th("c", 3), th("d", 4)];
+  const r = tasteMatch(mine, theirs);
+  assert.deepEqual(r.agree.map((x) => x.key), ["a", "b"]);
+  assert.deepEqual(r.disagree.map((x) => x.key), ["c", "dark", "d"]);
+  const both = r.agree.filter((x) => r.disagree.includes(x));
+  assert.deepEqual(both, []);
+  assert.ok(r.agree.every((x) => x.diff <= 1) && r.disagree.every((x) => x.diff >= 2));
+  // nur große Unterschiede: keine Einigkeit
+  assert.deepEqual(tasteMatch([mk("x", 1)], [th("x", 9)]).agree, []);
 });

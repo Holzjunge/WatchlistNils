@@ -5,9 +5,6 @@
 
 .compare { display: grid; gap: 22px; min-width: 0; }
 .compare > * { min-width: 0; }
-.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.compare-back { padding-left: 0; }
-.compare-head #compare-refresh { margin-left: auto; }
 .compare-skeleton { height: 220px; border-radius: 16px; }
 .compare-foot { display: flex; }
 .compare-h {
@@ -30,14 +27,14 @@
 }
 .compare-start .scene-body { padding: 18px 20px 24px; gap: 10px; }
 .compare-start-plain .scene-body { padding-top: 40px; }
-.compare-title { overflow-wrap: anywhere; hyphens: auto; }
+.compare-start .compare-title { overflow-wrap: anywhere; hyphens: auto; }
 .compare-title-long { font-size: clamp(2rem, 9vw, 2.6rem); line-height: 1; } /* lange Namen: kleiner, umbrechen statt sprengen */
 .compare-intro .intro-collage[data-n="1"] .intro-poster { left: calc((100% - var(--w)) / 2); }
 .compare-name { color: inherit; }
 .compare-sub { font-weight: 700; font-size: 1.05rem; color: #dcd2cb; font-variant-numeric: tabular-nums; }
 
 /* ---------- Duell „Kopf an Kopf“: Bernstein-Fläche, dunkle Tinte; Gewinner groß, Verlierer gedämpft ---------- */
-.compare-duel { --soft: #5a3f17; border-radius: 20px; box-shadow: 0 18px 40px -24px #000000e6; }
+.compare-duel { --soft: #523914; /* ≥ 5:1 auch auf dem Boden #e9a43c */ border-radius: 20px; box-shadow: 0 18px 40px -24px #000000e6; }
 .compare-duel .scene-body { padding: 22px 20px 20px; gap: 12px; }
 .tape-head {
   display: grid;
