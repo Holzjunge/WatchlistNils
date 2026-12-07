@@ -1,41 +1,11 @@
-// ✕ auf Watchlist- und Gesehen-Karten: sofort entfernen (optimistisch), danach Hinweis mit „Rückgängig“.
+// Einzelnen Titel entfernen (aus dem Detail-Fenster): sofort aus der Ansicht (optimistisch), danach Hinweis mit
+// „Rückgängig“. Karten haben kein ✕ mehr; mehrere Titel auf einmal löscht der Auswahl-Modus (selection.js).
 import { state, keyOf } from "../state.js";
 import { $, toast } from "../ui.js";
 import { handleError, removeFromWatchlist, restoreWatchlist } from "../actions.js";
 import { removeSeen, restoreSeen } from "../seenRemove.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const UNDO_MS = 5000;
-
-function crossIcon() {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", "M6 6l12 12M18 6 6 18");
-  svg.append(path);
-  return svg;
-}
-
-/** Runder ✕-Button oben rechts auf dem Poster; der Klick öffnet nicht die Details. */
-export function removeButton(label, onRemove) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "card-remove";
-  btn.setAttribute("aria-label", label);
-  const dot = document.createElement("span");
-  dot.className = "card-remove-dot";
-  dot.append(crossIcon());
-  btn.append(dot);
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (e.detail > 1) return; // Doppelklick: die nachrückende Karte nicht gleich mitlöschen
-    onRemove(btn);
-  });
-  return btn;
-}
 
 /** Heading of the view the grid lives in (focusable as a last resort). */
 function headingOf(grid) {
@@ -44,36 +14,36 @@ function headingOf(grid) {
   return h;
 }
 
+const posterOf = (card) => card?.querySelector(".card-poster");
+
 /**
- * Merkt sich vor dem Entfernen, wohin der Fokus danach soll: ✕ der nächsten Karte, sonst der vorherigen,
- * sonst das Raster bzw. die Überschrift. → () => void (nach dem Rendern aufrufen)
+ * Merkt sich vor dem Entfernen, wohin der Fokus danach soll: Poster der nächsten Karte, sonst der vorherigen, sonst
+ * die Überschrift. Nur wenn die Karte im sichtbaren Raster steht (aus der Suche geöffnet: Fokus bleibt, wo er ist).
+ * → () => void (nach dem Rendern aufrufen)
  */
-function focusPlan(btn) {
-  const card = btn.closest(".card");
-  const grid = card?.parentElement;
-  if (!grid) return () => {};
-  const hadFocus = card.contains(document.activeElement);
+function focusPlan(gridId, key) {
+  const grid = $(gridId);
+  const card = grid.closest("[hidden]") ? null : grid.querySelector(`.card[data-key="${CSS.escape(key)}"]`);
+  if (!card) return () => {};
   const all = [...grid.children].filter((c) => c.classList.contains("card"));
   const i = all.indexOf(card);
   const candidates = [all[i + 1], all[i - 1]].filter(Boolean);
   return () => {
-    if (!hadFocus && document.activeElement && document.activeElement !== document.body) return;
     for (const c of candidates) {
-      if (c.isConnected && grid.contains(c)) { c.querySelector(".card-remove")?.focus(); return; }
+      if (c.isConnected && grid.contains(c)) { posterOf(c)?.focus(); return; }
     }
-    const anyCard = grid.querySelector(".card .card-remove");
-    if (anyCard) { anyCard.focus(); return; }
-    headingOf(grid)?.focus();
+    (posterOf(grid.querySelector(".card[data-key]")) || headingOf(grid))?.focus();
   };
 }
 
 /** Run ended after a 401, a logout or an account switch: show nothing any more. */
 export const loggedOut = (res, sid) => res.aborted || state.settings.sessionId !== sid || $("app").hidden;
 
-const returnTo = (gridId) => () => $(gridId).querySelector(".card .card-remove") || headingOf($(gridId));
+const returnTo = (gridId) => () => posterOf($(gridId).querySelector(".card[data-key]")) || headingOf($(gridId));
 
-export function removeWatchCard(item, btn) {
-  const refocus = focusPlan(btn);
+/** „Von der Liste entfernen“: sofort weg, Hinweis mit „Rückgängig“. */
+export function removeWatchItem(item) {
+  const refocus = focusPlan("list-grid", keyOf(item));
   const sid = state.settings.sessionId;
   const p = removeFromWatchlist([item]);
   refocus();
@@ -99,8 +69,9 @@ async function undoWatch(items, positions) {
   else if (res.ok.length) focusCardOf("list-grid", res.ok[0]);
 }
 
-export function removeSeenCard(entry, btn) {
-  const refocus = focusPlan(btn);
+/** „Aus Gesehen entfernen“: Bewertung und Details weg, Hinweis mit „Rückgängig“. */
+export function removeSeenItem(entry) {
+  const refocus = focusPlan("seen-grid", entry.key ?? keyOf(entry));
   const sid = state.settings.sessionId;
   const p = removeSeen([entry]);
   refocus();
@@ -126,10 +97,9 @@ async function undoSeen(snaps) {
   else if (res.ok.length) focusCardOf("seen-grid", res.ok[0]);
 }
 
-/** After undo: focus the restored card's ✕ (only if focus is not somewhere meaningful already). */
+/** After undo: focus the restored card's poster (only if focus is not somewhere meaningful already). */
 function focusCardOf(gridId, item) {
   const a = document.activeElement;
   if (a && a !== document.body && !a.matches?.("h2")) return;
-  const card = $(gridId).querySelector(`.card[data-key="${CSS.escape(item.key ?? keyOf(item))}"]`);
-  card?.querySelector(".card-remove")?.focus();
+  posterOf($(gridId).querySelector(`.card[data-key="${CSS.escape(item.key ?? keyOf(item))}"]`))?.focus();
 }

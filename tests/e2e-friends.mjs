@@ -232,7 +232,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.waitForSelector("#app:not([hidden])");
     // Eigene Statistik vollständig: Filme 98 + 148 + 180 = 426 Min.;
     // Dark bis Staffel 2: 10 × 50 + 8 × 55 = 940 Min. × 4 = 3760; How to Sell…: 2 × 6 × 30 = 360 → 4546 Min. ≈ 76 Std.
-    await page.waitForFunction(() => document.querySelector("#seen-hours")?.textContent === "76 Std. geschaut", null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#seen-hours")?.textContent === "76 Std.", null, { timeout: 10000 });
     await page.click('#tabs [data-view="friends"]');
     await page.waitForSelector("#profile-form:not([hidden])");
     // Vorschlag aus dem TMDB-Konto abwarten, dann überschreiben (sonst Wettlauf mit der Antwort).

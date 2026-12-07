@@ -9,7 +9,8 @@ import { $, el, posterImg, skeletonCards, emptyState, toast, syncChildren } from
 import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
 import { loadSeenData } from "../seenLoad.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
-import { removeButton, removeSeenCard } from "./cardRemove.js";
+import { metaText } from "./cards.js";
+import { splitBar } from "./tiles.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
 import { sortedFor, sortNeedsRuntime } from "./sort.js";
 
@@ -196,10 +197,15 @@ function renderStats() {
   if (!state.seenLoaded || !state.seen.length) { box.hidden = true; return; }
   box.hidden = false;
   const { t, pending, noRuntime, failedRuntimes } = computeStats();
-  $("seen-hours").textContent = `${formatHours(t.minutes)} geschaut`;
-  $("seen-days").textContent = formatDays(t.minutes);
+  // Gel-Kachel: groß die Stunden, darunter „geschaut · ≈ 0,7 Tage“, Balken Filme/Serien mit Legende, Fakten
+  $("seen-hours").textContent = formatHours(t.minutes);
+  $("seen-days").textContent = `geschaut · ${formatDays(t.minutes)}`;
   $("seen-counts").textContent = [plural(t.movies, "Film", "Filme"), plural(t.shows, "Serie", "Serien"), plural(t.episodes, "Folge", "Folgen")].join(" · ");
-  $("seen-split").textContent = `Filme ${formatHours(t.movieMinutes)} · Serien ${formatHours(t.showMinutes)}`;
+  splitBar($("seen-bar"), t.movieMinutes, t.showMinutes);
+  $("seen-split-movie").textContent = `${formatHours(t.movieMinutes)} Filme`;
+  $("seen-split-tv").textContent = `${formatHours(t.showMinutes)} Serien`;
+  $("seen-split-movie").hidden = !(t.movieMinutes > 0);
+  $("seen-split-tv").hidden = !(t.showMinutes > 0);
   $("seen-rewatch").hidden = !(t.rewatchMinutes > 0);
   $("seen-rewatch").textContent = `davon ${formatHours(t.rewatchMinutes)} Rewatches`;
   const notes = [];
@@ -212,8 +218,7 @@ function renderStats() {
 }
 
 function seenMeta(entry) {
-  const type = entry.mediaType === "tv" ? "Serie" : "Film";
-  const parts = [entry.year ? `${type}, ${entry.year}` : type];
+  const parts = [metaText(entry)];
   if (entry.mediaType === "tv" && entry.seasons != null) {
     const total = state.seenRuntime.get(entry.key)?.totalSeasons ?? state.details.get(entry.key)?.number_of_seasons;
     if (!total) parts.push(`bis Staffel ${entry.seasons}`);
@@ -231,8 +236,7 @@ function seenCard(entry) {
   }
   if (entry.count > 1) poster.append(el("span", { class: "badge-count", "aria-label": `${entry.count}-mal gesehen`, text: `${entry.count}×` }));
   poster.addEventListener("click", () => openDetail(entry));
-  const card = el("article", { class: "card card-removable", "data-key": entry.key }, poster,
-    removeButton(`${entry.title} aus Gesehen löschen`, (btn) => removeSeenCard(entry, btn)),
+  const card = el("article", { class: "card", "data-key": entry.key }, poster,
     el("h3", { class: "card-title", text: entry.title }),
     el("p", { class: "card-meta", text: seenMeta(entry) }));
   cards.set(entry.key, { card, entry });

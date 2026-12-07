@@ -2,6 +2,7 @@
 // Badge, Chip „Neu verfügbar (N)“ (mit Art-Filter und Sortierung), Hinweis „Zeigen“ einmal pro Sitzung, Meine Dienste
 // ohne Netflix → keine Marke, abgelaufene Marke (vorbereiteter Snapshot), nicht geladene Anbieter, Auswahl-Modus,
 // Löschen, 360 px. Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
+import { sortBy, menuClick } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_NV", accessToken: "acc_nv", sessionId: "sess_nv", accountId: 42, accountObjectId: "obj_nv", detailsListId: 71 };
 const SNAP = "watchlist.providerSnap.42";
@@ -124,12 +125,12 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
       return Object.keys(s.marks).length === 1 && JSON.stringify(m.ids) === "[8]" && m.since === s.titles["movie:901"].seen;
     }, SNAP));
     check("Neu: Chip „Neu verfügbar (1)“ in der Anbieterzeile, nicht gedrückt", (await chipNew()) === "Neu verfügbar (1)|false", String(await chipNew()));
-    check("Neu: Badge überdeckt weder Bewertung noch ✕", await page.evaluate(() => {
+    check("Neu: Badge überdeckt die Bewertung nicht (kein ✕ mehr auf der Karte)", await page.evaluate(() => {
       const card = document.querySelector('#list-grid .card[data-key="movie:901"]');
       const b = card.querySelector(".new-badge").getBoundingClientRect();
       const poster = card.querySelector(".card-poster").getBoundingClientRect();
       const hit = (r) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom);
-      return !hit(card.querySelector(".rating").getBoundingClientRect()) && !hit(card.querySelector(".card-remove").getBoundingClientRect())
+      return !hit(card.querySelector(".rating").getBoundingClientRect()) && !card.querySelector(".card-remove")
         && b.left >= poster.left && b.right <= poster.right && b.bottom <= poster.bottom;
     }));
     const t = newToasts();
@@ -144,7 +145,7 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
     await page.click('#filters .segmented button[data-type="tv"]');
     check("Neu: Chip + Art „Serien“ → nichts gefunden", (await gridKeys()).length === 0 && (await page.textContent("#list-grid")).includes("Nichts gefunden"));
     await page.click('#filters .segmented button[data-type="movie"]');
-    await page.selectOption("#list-sort", "az");
+    await sortBy(page, "list", "az");
     check("Neu: Chip + Art „Filme“ + Sortierung A–Z → Alpha", JSON.stringify(await gridKeys()) === '["movie:901"]');
     await page.click('#filters .segmented button[data-type="all"]');
     await page.click("#provider-chips .chip-new");
@@ -153,10 +154,10 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
     await page.click("#provider-chips .chip:nth-child(3)"); // erster Anbieter-Chip
     check("Neu: Anbieter-Chip hebt „Neu verfügbar“ auf", (await chipNew()) === "Neu verfügbar (1)|false");
     await page.click("#provider-chips .chip:first-child");
-    await page.selectOption("#list-sort", "added");
+    await sortBy(page, "list", "added");
 
     // Auswahl-Modus: Karte mit Badge auswählbar, Badge bleibt
-    await page.click("#list-select");
+    await menuClick(page, "list-more", "list-select");
     await page.evaluate(() => document.querySelector('#list-grid .card[data-key="movie:901"]').scrollIntoView({ block: "center" }));
     await page.click('#list-grid .card[data-key="movie:901"] .new-badge', { force: true });
     check("Neu: Auswahl-Modus – Antippen des Badges wählt die Karte aus",
@@ -226,9 +227,12 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
     await page.reload();
     await load();
     await page.waitForSelector("#list-grid .new-badge");
-    await page.click('#list-grid .card[data-key="movie:901"] .card-remove');
+    await page.click('#list-grid .card[data-key="movie:901"] .card-poster');
+    await page.waitForSelector("#detail[open]");
+    await page.waitForFunction(() => document.getElementById("detail-toggle").textContent === "Von der Liste entfernen");
+    await page.click("#detail-toggle");
     await page.waitForFunction(() => !document.querySelector('#list-grid .card[data-key="movie:901"]'));
-    check("Neu: ✕ auf der markierten Karte – Karte und Chip weg", (await chipNew()) === null && (await badges()).length === 0);
+    check("Neu: markierte Karte im Detail entfernt – Karte und Chip weg", (await chipNew()) === null && (await badges()).length === 0);
     await page.locator(".toast", { hasText: "entfernt" }).locator(".toast-action").click();
     await page.waitForSelector('#list-grid .card[data-key="movie:901"] .new-badge');
     if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/neu-390.png` });

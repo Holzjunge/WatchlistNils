@@ -321,7 +321,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .badge-count {
   position: absolute;
-  bottom: 8px; right: 8px; /* oben rechts liegt das ✕ */
+  bottom: 8px; right: 8px;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--accent);
@@ -337,28 +337,6 @@ button, input, select { font: inherit; color: inherit; }
 .card-reason { color: var(--muted); font-size: 0.82rem; line-height: 1.35; margin: -2px 0 0; overflow-wrap: anywhere; }
 .card-reason em { color: var(--text); font-style: normal; font-weight: 600; }
 #suggest-sections .card .btn { margin-top: auto; } /* Buttons in einer Reihe, auch bei unterschiedlich langen Begründungen */
-
-/* Gesehen: Statistik */
-.stats {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px 18px;
-  margin-bottom: 18px;
-}
-.stats p { margin: 0; }
-.stats-hours {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(1.6rem, 6vw, 2.4rem);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.stats-days { color: var(--accent); font-size: 0.55em; font-weight: 700; white-space: nowrap; }
-.stats-line { color: var(--muted); margin-top: 6px !important; font-variant-numeric: tabular-nums; }
-.stats-rewatch { color: var(--text); }
-.stats-note { color: var(--muted); font-size: 0.85rem; margin-top: 8px !important; }
 
 /* Freunde: Dein Profil */
 .profile {
@@ -540,7 +518,7 @@ button, input, select { font: inherit; color: inherit; }
 .seen-dialog { width: min(460px, calc(100vw - 24px)); }
 .seen-body { display: grid; gap: 18px; padding: 22px; }
 .seen-body h2 { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.15; margin: -12px 0 0; overflow-wrap: anywhere; }
-.eyebrow { margin: 0; color: var(--accent); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { margin: 0; color: var(--accent); font-weight: 700; font-size: 0.9rem; }
 .seen-field { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
 .seen-field legend, .seen-field label, .seen-field > span { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 8px; }
 .stars { display: flex; gap: 2px; }
@@ -606,7 +584,6 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* Meine Dienste */
-.chip-settings { color: var(--text); }
 .providers-dialog .seen-body { gap: 14px; }
 .providers-dialog .seen-body > .hint:first-of-type { margin-top: -6px; }
 #providers-options { display: grid; gap: 16px; }
@@ -692,9 +669,6 @@ button, input, select { font: inherit; color: inherit; }
 #tips-empty { overflow-wrap: anywhere; }
 
 /* Seh-Verlauf importieren */
-.list-head-side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 10px; min-width: 0; margin-left: auto; }
-.list-head-side .btn { min-height: 44px; } /* Auswählen/Importieren: Trefferfläche 44 px */
-.list-head-side .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(242, 180, 82, 0.1); }
 .btn-small { min-height: 36px; padding: 0 14px; font-size: 0.9rem; }
 .btn-quiet.btn-small { padding: 0 8px; }
 .import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 760px; }
@@ -824,21 +798,6 @@ button, input, select { font: inherit; color: inherit; }
   .import-row { padding: 10px; }
 }
 .import-chips .chip { min-height: 34px; padding: 0 12px; font-size: 0.9rem; }
-
-/* Gesehen: Stunden-Box führt zur Statistik */
-#seen-stats { cursor: pointer; position: relative; transition: border-color 0.15s ease; }
-#seen-stats:hover { border-color: rgba(242, 180, 82, 0.55); }
-.stats-more {
-  margin-top: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-weight: 600;
-  cursor: pointer;
-  min-height: 32px;
-}
-.stats-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Statistik-Seite (Rückblick) */
 .insights { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
@@ -971,41 +930,7 @@ button.toplist-item:hover { background: var(--surface-2); }
 .toplist-value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toplist-more { justify-self: start; padding-left: 0; margin-top: 4px; min-height: 36px; }
 
-/* Löschen auf Karten: ✕ oben rechts auf dem Poster (Trefferfläche 44 px) */
-.card-removable { position: relative; }
-.card-remove {
-  position: absolute;
-  top: 0; right: 0;
-  z-index: 2;
-  width: 44px; height: 44px;
-  display: grid; place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-.card-remove-dot {
-  display: grid; place-items: center;
-  width: 30px; height: 30px;
-  border-radius: var(--radius-pill);
-  background: rgba(21, 17, 29, 0.82);
-  border: 1px solid var(--line);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-.card-remove svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
-.card-remove:hover .card-remove-dot { background: var(--surface-2); border-color: var(--danger); color: var(--danger); }
-.card-remove:focus-visible { outline: none; }
-.card-remove:focus-visible .card-remove-dot { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine) and (min-width: 641px) {
-  /* Laptop: erst bei Hover oder Fokus sichtbar (bleibt per Tab erreichbar). */
-  .card-remove { opacity: 0; transition: opacity 0.15s ease; }
-  .card-removable:hover .card-remove, .card-removable:focus-within .card-remove { opacity: 1; }
-}
-
 /* Auswahl-Modus */
-.grid.selecting .card-remove { display: none; }
 .grid.selecting .card-poster::after {
   content: "";
   position: absolute;
@@ -1055,25 +980,7 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   body.select-mode .toasts { bottom: calc(72px + var(--select-bar-h, 120px)); }
 }
 
-/* Sortieren (Kopfzeile von Watchlist und Gesehen): natives Select, 44 px hoch, schrumpft auf schmalen Bildschirmen */
-.sort-field { display: inline-flex; min-width: 0; max-width: 100%; }
-.sort-field[hidden] { display: none; }
-.sort-select {
-  min-height: 44px; min-width: 0; max-width: 14rem; padding: 0 32px 0 14px; border-radius: var(--radius-pill);
-  border: 1px solid var(--line); background-color: transparent; color: var(--text); font-size: 0.9rem; cursor: pointer;
-  text-overflow: ellipsis; -webkit-appearance: none; appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: right 16px center, right 11px center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
-}
-.sort-select:hover { border-color: var(--accent); }
-.sort-select option { background: var(--surface); color: var(--text); }
-
-/* „Was schaue ich heute?“: Button in der Kopfzeile der Watchlist (schmal: eigene Zeile, volle Breite) und Dialog */
-.tonight-btn { min-height: 44px; }
-@media (max-width: 640px) {
-  #list-view .list-head-side { flex: 1 1 100%; }
-  .tonight-btn { order: 10; flex: 1 1 100%; }
-}
+/* „Was schaue ich heute?“: Dialog (die Kachel auf Meine Liste: css/toolbar.css) */
 .tonight-dialog { width: min(640px, calc(100vw - 24px)); }
 /* Schließen bleibt beim Scrollen sichtbar (sticky), ohne float: das Raster bleibt voll breit; -52 px = keine eigene Zeile */
 .tonight-dialog .detail-close { position: sticky; top: 8px; display: block; float: none; margin: 8px 8px -52px auto; }
@@ -1126,7 +1033,7 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .tonight-seg button { white-space: normal; line-height: 1.15; } /* „bis 2,5 Std.“ darf zweizeilig werden */
 }
 
-/* „Neu verfügbar“: Badge unten links auf dem Poster (Bewertung oben links, ✕ oben rechts) und Chip */
+/* „Neu verfügbar“: Badge unten links auf dem Poster (Bewertung oben links) und Chip */
 .new-badge {
   position: absolute;
   left: 8px; bottom: 8px;

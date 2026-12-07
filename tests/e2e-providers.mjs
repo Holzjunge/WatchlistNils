@@ -4,6 +4,7 @@
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 import fs from "node:fs";
+import { menuClick } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_PV", accessToken: "acc_pv", sessionId: "sess_pv", accountId: 42, accountObjectId: "obj_pv", detailsListId: 50 };
 const LOGO = (id) => `/p${id}.jpg`;
@@ -123,7 +124,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     let popups = 0;
     const countPopup = () => { popups++; };
     context.on("page", countPopup);
-    await page.click("#list-select");
+    await menuClick(page, "list-more", "list-select");
     // Logo ist im Modus kein Klickziel (pointer-events: none): an seiner Stelle klicken, auch mit der mittleren Taste
     await nfLink.evaluate((a) => a.scrollIntoView({ block: "center" }));
     await nfLink.click({ force: true });
@@ -144,7 +145,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     await page.click("#detail-close");
 
     // ---------- 4. Dialog ----------
-    await page.click("#providers-btn");
+    await menuClick(page, "list-more", "providers-btn");
     await page.waitForSelector("#providers-dialog[open] .provider-option");
     await page.waitForFunction(() => document.querySelectorAll("#providers-options fieldset").length === 2);
     const groups = await page.$$eval("#providers-options fieldset", (fs) => fs.map((f) => [f.querySelector("legend").textContent,
@@ -167,6 +168,10 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
       fs.mkdirSync(SHOT_DIR, { recursive: true });
       await page.waitForFunction(() => [...document.querySelectorAll("#providers-dialog img")].every((i) => i.complete));
       await page.screenshot({ path: path.join(SHOT_DIR, "dienste-390.png") });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SHOT_DIR, "dienste-1280.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
     }
     // Ein anderes Gerät hat inzwischen einen Freund ergänzt: Speichern muss den aktuellen Stand zusammenführen.
     list50.description = JSON.stringify({ friends: ["600", "604"], providers: [8], fremd: { a: 1 } });
@@ -181,7 +186,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
       && (await page.evaluate(() => localStorage.getItem("watchlist.myProviders.42"))) === '{"ids":[8,337],"pending":false}');
 
     // Abbrechen: nichts gespeichert, Katalog aus dem Cache
-    await page.click("#providers-btn");
+    await menuClick(page, "list-more", "providers-btn");
     await page.waitForSelector("#providers-dialog[open] .provider-option");
     await page.uncheck('#providers-options input[value="8"]');
     await page.click("#providers-cancel");
@@ -191,7 +196,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     // ---------- 5. TMDB nicht erreichbar → lokal gespeichert ----------
     failPut = true;
     expect500 = true;
-    await page.click("#providers-btn");
+    await menuClick(page, "list-more", "providers-btn");
     await page.waitForSelector("#providers-dialog[open] .provider-option");
     await page.uncheck('#providers-options input[value="337"]');
     await page.click("#providers-save");
@@ -211,7 +216,7 @@ export async function runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_D
     check("Neu laden: Offline-Auswahl gewinnt, wird erneut gespeichert (Freunde bleiben)", retryPut.length === 1
       && JSON.stringify(JSON.parse(retryPut[0].body.description)) === JSON.stringify({ friends: ["600", "604"], providers: [8], fremd: { a: 1 } }),
     JSON.stringify(retryPut.map((e) => e.body)));
-    await page.click("#providers-btn");
+    await menuClick(page, "list-more", "providers-btn");
     await page.waitForSelector("#providers-dialog[open] .provider-option");
     check("Neu laden: Katalog aus localStorage (Schlüssel mit Region), Auswahl angehakt", catalogRequests === 2
       && await page.isChecked('#providers-options input[value="8"]') && !(await page.isChecked('#providers-options input[value="337"]'))

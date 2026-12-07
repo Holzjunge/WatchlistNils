@@ -1,11 +1,12 @@
 import { createClient } from "./tmdb.js";
 import { loadSettings, saveSettings, clearSession } from "./store.js";
-import { state, hooks, onList } from "./state.js";
+import { state, hooks, onList, seenEntry } from "./state.js";
 import { $, toast, closeActionToasts } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
 import { loadWatchlist, setFilter, renderList } from "./views/list.js";
 import { runSearch } from "./views/search.js";
 import { syncDetailToggle } from "./views/detail.js";
+import { removeWatchItem, removeSeenItem } from "./views/cardRemove.js";
 import { showView } from "./views/nav.js";
 import { loadSeen, setSeenFilter, renderSeen } from "./views/seen.js";
 import { bindSort } from "./views/sort.js";
@@ -232,6 +233,9 @@ function bindEvents() {
     b.addEventListener("click", () => setSeenFilter(b.dataset.type));
   }
   bindSort((tab) => (tab === "list" ? renderList() : renderSeen()));
+  // „…“ je Reiter: Auswählen plus Meine Dienste (Liste) bzw. Importieren (Gesehen)
+  bindMenu($("list-more"), $("list-more-menu"));
+  bindMenu($("seen-more"), $("seen-more-menu"));
   for (const b of document.querySelectorAll("#suggest-filters button")) {
     b.addEventListener("click", () => setSuggestFilter(b.dataset.type));
   }
@@ -245,11 +249,22 @@ function bindEvents() {
     if (!item || !state.loaded) return;
     const btn = $("detail-toggle");
     const removing = onList(item);
+    if (removing) { // sofort weg, Hinweis mit „Rückgängig“ (wie früher das ✕ auf der Karte)
+      dialog.close();
+      removeWatchItem(item);
+      return;
+    }
     btn.disabled = true;
     await toggleWatchlist(item, !removing);
     btn.disabled = false;
     syncDetailToggle();
     state.searchSyncs.forEach((fn) => fn());
+  });
+  $("detail-unseen").addEventListener("click", () => {
+    const entry = state.detailItem && seenEntry(state.detailItem);
+    if (!entry) return;
+    dialog.close();
+    removeSeenItem(entry);
   });
   $("detail-seen").addEventListener("click", () => {
     if (state.detailItem) openSeenDialog(state.detailItem);

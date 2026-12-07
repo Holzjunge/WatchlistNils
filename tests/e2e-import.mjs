@@ -3,6 +3,7 @@
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 import { CHOOSE_SEARCH, runChooseE2E } from "./e2e-importChoose.mjs";
+import { menuClick } from "./e2e-menus.mjs";
 
 const READ = "READ_IM";
 const ACC = "acc_im";
@@ -192,7 +193,7 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     .flatMap((k) => JSON.parse(localStorage.getItem(k) || "null")?.items || []).map((x) => `${x.key}:${x.seasons}:${x.from}`).sort());
   async function openImport() {
     await page.click('#tabs [data-view="seen"]');
-    await page.click("#import-open");
+    await menuClick(page, "seen-more", "import-open");
     await page.waitForSelector("#import-view:not([hidden])");
   }
   async function shoot(name) {

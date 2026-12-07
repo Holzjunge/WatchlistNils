@@ -8,6 +8,7 @@ import { showView } from "./nav.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
 import { sortedFor, sortNeedsRuntime } from "./sort.js";
 import { isNew, newCount } from "./newAvail.js";
+import { tonightFan } from "./tiles.js";
 
 export function showListView() {
   showView("list");
@@ -55,6 +56,7 @@ function renderListGrid() {
   $("filters").hidden = n === 0;
   $("list-sort-field").hidden = n === 0;
   $("tonight-btn").hidden = n === 0;
+  tonightFan($("tonight-btn"), state.items);
   if (!n) {
     grid.replaceChildren(emptyState("Deine Liste ist leer", "Suche oben nach einem Film oder einer Serie und tippe auf „+ Watchlist“.",
       el("button", { type: "button", class: "btn btn-primary", text: "Titel suchen", onclick: () => $("search-input").focus() })));

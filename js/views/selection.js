@@ -1,4 +1,5 @@
-// Auswahl-Modus für Watchlist und Gesehen: Karten antippen markiert sie, Leiste unten löscht alle auf einmal.
+// Auswahl-Modus für Watchlist und Gesehen („Auswählen“ im „…“-Menü): Karten antippen markiert sie, Leiste unten
+// löscht alle auf einmal.
 import { state, keyOf } from "../state.js";
 import { $, toast } from "../ui.js";
 import { handleError, removeFromWatchlist, restoreWatchlist } from "../actions.js";
@@ -9,13 +10,13 @@ const UNDO_MS = 8000;
 
 const VIEWS = {
   list: {
-    grid: "list-grid", button: "list-select", context: "Entfernen",
+    grid: "list-grid", button: "list-select", more: "list-more", context: "Entfernen",
     itemsFor: (keys) => state.items.filter((it) => keys.has(keyOf(it))),
     remove: (items, onProgress) => removeFromWatchlist(items, { onProgress }),
     undo: (res) => restoreWatchlist(res.items, res.positions),
   },
   seen: {
-    grid: "seen-grid", button: "seen-select", context: "Aus Gesehen entfernen",
+    grid: "seen-grid", button: "seen-select", more: "seen-more", context: "Aus Gesehen entfernen",
     itemsFor: (keys) => state.seen.filter((s) => keys.has(s.key)),
     remove: (items, onProgress) => removeSeen(items, { onProgress }),
     undo: (res) => restoreSeen(res.snapshots),
@@ -76,9 +77,9 @@ function measureBar() {
   document.body.style.setProperty("--select-bar-h", `${$("select-bar").offsetHeight}px`);
 }
 
-/** Auswählen-Button der Ansicht, wenn sichtbar; sonst die Überschrift der Ansicht (fokussierbar gemacht). */
+/** „…“-Knopf der Ansicht (dort steht „Auswählen“), wenn sichtbar; sonst die Überschrift (fokussierbar gemacht). */
 function focusTarget(view) {
-  const btn = $(VIEWS[view].button);
+  const btn = $(VIEWS[view].more);
   if (!btn.hidden && !btn.closest("[hidden]")) return btn;
   const h = $(VIEWS[view].grid).closest("section")?.querySelector("h2");
   if (h && !h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
@@ -91,14 +92,14 @@ export function enterSelection(view) {
   active = { view, selected: new Set(), busy: false };
   document.body.classList.add("select-mode");
   $("select-bar").hidden = false;
-  $(VIEWS[view].button).setAttribute("aria-pressed", "true");
+  $(VIEWS[view].button).setAttribute("aria-checked", "true");
   decorateSelection(view);
   if (!active) return; // keine Karten
   measureBar();
-  // Fokus bleibt auf „Auswählen“ (aria-pressed=true); die Leiste folgt in der Tab-Reihenfolge.
+  // Fokus bleibt auf „…“ (das Menü schließt vor dem Klick); „Auswählen“ ist dort angehakt, die Leiste folgt.
 }
 
-/** Beendet den Modus und setzt die Auswahl zurück. focus: zurück auf „Auswählen“ (sonst bleibt er, wo er ist). */
+/** Beendet den Modus und setzt die Auswahl zurück. focus: zurück auf „…“ (sonst bleibt er, wo er ist). */
 export function leaveSelection({ focus = true } = {}) {
   if (!active) return;
   const { view } = active;
@@ -106,7 +107,7 @@ export function leaveSelection({ focus = true } = {}) {
   document.body.classList.remove("select-mode");
   $("select-bar").hidden = true;
   const btn = $(VIEWS[view].button);
-  btn.setAttribute("aria-pressed", "false");
+  btn.setAttribute("aria-checked", "false");
   decorateSelection(view);
   if (focus) focusTarget(view)?.focus();
 }
@@ -190,11 +191,11 @@ function syncSelectButtons() {
 export function bindSelection() {
   for (const [view, cfg] of Object.entries(VIEWS)) {
     const btn = $(cfg.button);
-    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-checked", "false");
     btn.addEventListener("click", () => {
       if (selectionActive(view)) { if (!active.busy) leaveSelection(); } else enterSelection(view);
     });
-    // Im Modus fängt das Raster Klicks ab (Capture): markieren statt Details öffnen oder ✕.
+    // Im Modus fängt das Raster Klicks ab (Capture): markieren statt Details öffnen.
     $(cfg.grid).addEventListener("click", (e) => {
       if (!selectionActive(view)) return;
       const card = e.target.closest?.(".card[data-key]");

@@ -1,10 +1,9 @@
 import { state, keyOf, onList } from "../state.js";
 import { el, posterImg, streamable, safeHttps } from "../ui.js";
 import { providerLink } from "../providerLinks.js";
-import { toggleWatchlist, pooled, fetchDetails, handleError } from "../actions.js";
-import { groupProviders } from "../logic.js";
+import { toggleWatchlist, pooled, fetchDetails, handleError, today } from "../actions.js";
+import { groupProviders, releaseLabel } from "../logic.js";
 import { openDetail } from "./detail.js";
-import { removeButton, removeWatchCard } from "./cardRemove.js";
 import { decorateNew } from "./newAvail.js";
 
 export function cardPoster(item) {
@@ -15,9 +14,15 @@ export function cardPoster(item) {
   return btn;
 }
 
-export function cardMeta(item) {
+/** „Film, 2024“; noch nicht erschienen: „Film, ab 14.03.2027“. */
+export function metaText(item) {
   const type = item.mediaType === "tv" ? "Serie" : "Film";
-  return el("p", { class: "card-meta", text: item.year ? `${type}, ${item.year}` : type });
+  const when = releaseLabel(item, today());
+  return when ? `${type}, ${when}` : type;
+}
+
+export function cardMeta(item) {
+  return el("p", { class: "card-meta", text: metaText(item) });
 }
 
 export function providerSlot(item) {
@@ -50,9 +55,8 @@ export function providerSlot(item) {
 
 export function listCard(item) {
   const key = keyOf(item);
-  const card = el("article", { class: "card card-removable", "data-key": key },
+  const card = el("article", { class: "card", "data-key": key },
     cardPoster(item),
-    removeButton(`${item.title} von der Watchlist entfernen`, (btn) => removeWatchCard(item, btn)),
     el("h3", { class: "card-title", text: item.title }), cardMeta(item), providerSlot(item));
   decorateNew(card, item);
   state.cards.set(key, card);

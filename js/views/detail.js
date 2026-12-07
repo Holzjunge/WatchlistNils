@@ -3,6 +3,7 @@ import { state, onList, seenEntry } from "../state.js";
 import { $, el, NO_POSTER, safeHttps, formatRuntime, formatSeasons, trailerUrl } from "../ui.js";
 import { handleError, fetchDetails } from "../actions.js";
 import { providerLink } from "../providerLinks.js";
+import { icon } from "../icons.js";
 
 // Abo/Kostenlos: Logo und Name verlinken auf die Suche beim Dienst (sonst JustWatch); Leihen/Kaufen bleibt Text.
 function providerGroup(title, list, { linkTo = null } = {}) {
@@ -30,13 +31,15 @@ export function syncDetailToggle() {
   seenBtn.textContent = !seenReady ? "Gesehen lädt …"
     : entry ? `Gesehen ★ ${entry.userRating != null ? entry.userRating.toLocaleString("de-DE") : "–"} · ändern` : "Gesehen ✓";
   seenBtn.className = entry ? "btn btn-on" : "btn btn-primary";
+  $("detail-unseen").hidden = !entry || !state.seenLoaded; // Entfernen nur mit geladenem Eintrag (Rückgängig braucht ihn)
 
   const btn = $("detail-toggle");
   btn.disabled = !state.loaded;
   if (!state.loaded) { btn.textContent = "Liste lädt …"; btn.className = "btn btn-ghost"; return; }
   const on = onList(item);
-  btn.textContent = on ? "Von Liste entfernen" : "+ Watchlist";
-  btn.className = "btn btn-ghost";
+  if (on) btn.replaceChildren(icon("trash"), "Von der Liste entfernen");
+  else btn.textContent = "+ Watchlist";
+  btn.className = on ? "btn btn-ghost btn-danger" : "btn btn-ghost";
 }
 
 export async function openDetail(item) {

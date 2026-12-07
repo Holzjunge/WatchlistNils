@@ -1,13 +1,17 @@
 // End-to-End-Checks für das Sortieren auf Watchlist und Gesehen: jede Sortierung, Titel ohne Wert am Ende,
 // Neuordnen beim Nachladen der Laufzeit ohne neue Kacheln, Speichern pro Reiter (Neuladen, ungültige Werte),
 // Löschen/Rückgängig (Grundreihenfolge, Fokus auf die nächste angezeigte Karte), „Alle auswählen“, 360/1280 px.
+// Sortiert wird über das Sortier-Menü (Radio-Einträge mit Häkchen) statt eines <select>.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
+import { sortBy, sortValue, menuClick, checkMenuKeys } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_SO", accessToken: "acc_so", sessionId: "sess_so", accountId: 42, accountObjectId: "obj_so", detailsListId: 60 };
 
 // Watchlist: Grundreihenfolge = Filme, dann Serien (wie TMDB sie liefert).
 const mv = (id, title, date, vote) => ({ id, title, release_date: date, poster_path: `/m${id}.jpg`, vote_average: vote, overview: "" });
-const MOVIES = [mv(901, "Zoo", "2010-01-01", 6.0), mv(902, "Ärzte", "2022-05-01", 8.0), mv(903, "alpha", "2015-03-01", 0), mv(904, "Öde", "", 7.0)];
+// Zoo erscheint erst im nächsten Jahr (Zukunftsdatum steht bei „Neueste“ oben, die Karte zeigt „ab TT.MM.JJJJ“).
+const FUTURE_YEAR = new Date().getFullYear() + 1;
+const MOVIES = [mv(901, "Zoo", `${FUTURE_YEAR}-03-14`, 6.0), mv(902, "Ärzte", "2022-05-01", 8.0), mv(903, "alpha", "2015-03-01", 0), mv(904, "Öde", "", 7.0)];
 const SHOWS = [{ id: 951, name: "Babylon", first_air_date: "2017-10-13", poster_path: "/t951.jpg", vote_average: 8.0, overview: "" }];
 // Laufzeiten: Filme runtime, Serien Folgenlänge; 902 ohne Laufzeit, 903 kommt verzögert.
 const RUNTIME = { 901: 100, 902: 0, 903: 90, 904: 150, 801: 100, 802: 116, 803: 0 };
@@ -21,7 +25,8 @@ const BASE = ["movie:901", "movie:902", "movie:903", "movie:904", "tv:951"];
 const EXPECT = {
   added: BASE,
   tmdb: ["movie:902", "tv:951", "movie:904", "movie:901", "movie:903"], // 8,0 gleich → Grundreihenfolge; 0 = kein Wert
-  year: ["movie:902", "tv:951", "movie:903", "movie:901", "movie:904"], // 904 ohne Datum ans Ende
+  newest: ["movie:901", "movie:902", "tv:951", "movie:903", "movie:904"], // Zukunft oben, 904 ohne Datum ans Ende
+  oldest: ["movie:903", "tv:951", "movie:902", "movie:901", "movie:904"], // 904 ohne Datum auch hier am Ende
   az: ["movie:903", "movie:902", "tv:951", "movie:904", "movie:901"], // alpha, Ärzte, Babylon, Öde, Zoo
   runtime: ["tv:951", "movie:903", "movie:901", "movie:904", "movie:902"],
 };
@@ -86,7 +91,7 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
     return (await keys(grid)).join() === want.join();
   };
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-  const selectFits = (id) => page.evaluate((sid) => {
+  const selectFits = (id) => page.evaluate((sid) => { // Sortier-Knopf: 44 px und im Bild
     const r = document.getElementById(sid).getBoundingClientRect();
     return r.height >= 44 && r.left >= 0 && r.right <= document.documentElement.clientWidth;
   }, id);
@@ -95,14 +100,29 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
     await page.goto(PAGE_URL);
     await page.waitForSelector("#app:not([hidden])");
     check("Sortieren: Watchlist in Grundreihenfolge („Zuletzt hinzugefügt“)", await waitOrder("list-grid", BASE), (await keys("list-grid")).join());
-    check("Sortieren: Select sichtbar, Standard „added“, beschriftet „Sortieren“, ohne „Meine Bewertung“", await page.evaluate(() => {
+    check("Sortieren: Icon-Knopf sichtbar, Standard „added“, Name „Sortieren: …“, Menü ohne „Meine Bewertung“", await page.evaluate(() => {
       const s = document.getElementById("list-sort");
-      return !s.closest("[hidden]") && s.value === "added" && s.labels[0].textContent.includes("Sortieren")
-        && ![...s.options].some((o) => o.value === "mine");
+      const items = [...document.querySelectorAll("#list-sort-menu [role=menuitemradio]")];
+      return !s.closest("[hidden]") && s.dataset.value === "added" && s.getAttribute("aria-label") === "Sortieren: Zuletzt hinzugefügt"
+        && s.getAttribute("aria-haspopup") === "menu" && !!s.querySelector("svg.icon-sort")
+        && items.map((i) => i.textContent).join("|") === "Zuletzt hinzugefügt|TMDB-Bewertung|Laufzeit|Neueste zuerst|Älteste zuerst|A–Z"
+        && !items.some((o) => o.dataset.value === "mine");
     }));
+    await checkMenuKeys({ page, check, trigger: "list-sort", menu: "list-sort-menu", label: "Sortier-Menü" });
+    await page.click("#list-sort");
+    if (process.env.SHOT_DIR) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOT_DIR}/menu-sortieren-390.png` }); } // nur zur Durchsicht
+    check("Sortier-Menü: genau „Zuletzt hinzugefügt“ angehakt, Fokus darauf", await page.evaluate(() =>
+      [...document.querySelectorAll("#list-sort-menu [aria-checked=true]")].map((i) => i.dataset.value).join() === "added"
+      && document.activeElement?.dataset.value === "added"));
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    check("Sortier-Menü: per Tastatur gewählt, Menü zu, Fokus auf dem Knopf", await waitOrder("list-grid", EXPECT.tmdb)
+      && (await sortValue(page, "list")) === "tmdb" && await page.evaluate(() => document.getElementById("list-sort-menu").hidden
+      && document.activeElement?.id === "list-sort" && document.getElementById("list-sort").classList.contains("is-active")));
+    await sortBy(page, "list", "added");
 
     // ---------- 1. Laufzeit, während eine Laufzeit noch fehlt; Nachladen ordnet ohne neue Kacheln ----------
-    await page.selectOption("#list-sort", "runtime");
+    await sortBy(page, "list", "runtime");
     const pending = ["tv:951", "movie:901", "movie:904", "movie:902", "movie:903"]; // 902 ohne Wert, 903 noch nicht geladen
     check("Sortieren: Laufzeit – Titel ohne (geladenen) Wert am Ende in Grundreihenfolge", await waitOrder("list-grid", pending), (await keys("list-grid")).join());
     await page.evaluate(() => document.querySelectorAll("#list-grid .card[data-key]").forEach((c) => { c.sortMark = c.dataset.key; }));
@@ -112,25 +132,32 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
       [...document.querySelectorAll("#list-grid .card[data-key]")].every((c) => c.sortMark === c.dataset.key)));
 
     // ---------- 2. Jede Sortierung auf der Watchlist ----------
-    for (const key of ["tmdb", "year", "az", "added"]) {
-      await page.selectOption("#list-sort", key);
+    for (const key of ["tmdb", "newest", "oldest", "az", "added"]) {
+      await sortBy(page, "list", key);
       check(`Sortieren: Watchlist „${key}“`, await waitOrder("list-grid", EXPECT[key]), (await keys("list-grid")).join());
     }
+    await sortBy(page, "list", "newest");
+    check("Sortieren: Zukunftstitel zeigt „ab TT.MM.JJJJ“ statt des Jahres", (await page.textContent('#list-grid .card[data-key="movie:901"] .card-meta')) === `Film, ab 14.03.${FUTURE_YEAR}`
+      && (await page.textContent('#list-grid .card[data-key="movie:902"] .card-meta')) === "Film, 2022");
     await page.click('#filters .segmented button[data-type="movie"]');
-    await page.selectOption("#list-sort", "tmdb");
+    await sortBy(page, "list", "tmdb");
     check("Sortieren: nach dem Filter angewendet (nur Filme)", await waitOrder("list-grid", EXPECT.tmdb.filter((k) => k.startsWith("movie:"))));
     await page.click('#filters .segmented button[data-type="all"]');
 
     // ---------- 3. Speichern pro Reiter ----------
-    await page.selectOption("#list-sort", "az");
+    await sortBy(page, "list", "az");
     check("Sortieren: in localStorage watchlist.sort.list gespeichert", await page.evaluate(() => localStorage.getItem("watchlist.sort.list") === "az"));
     await page.reload();
     await page.waitForSelector("#app:not([hidden])");
-    check("Sortieren: nach Neuladen wieder A–Z", await waitOrder("list-grid", EXPECT.az) && (await page.inputValue("#list-sort")) === "az", (await keys("list-grid")).join());
+    check("Sortieren: nach Neuladen wieder A–Z", await waitOrder("list-grid", EXPECT.az) && (await sortValue(page, "list")) === "az", (await keys("list-grid")).join());
 
     // ---------- 4. Löschen/Rückgängig unter A–Z ----------
     const before = await page.evaluate(async () => (await import("./js/state.js")).state.items.map((x) => `${x.mediaType}:${x.id}`));
-    await page.focus('#list-grid .card[data-key="movie:902"] .card-remove');
+    await page.focus('#list-grid .card[data-key="movie:902"] .card-poster');
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#detail[open]");
+    await page.waitForFunction(() => document.getElementById("detail-toggle").textContent === "Von der Liste entfernen");
+    await page.focus("#detail-toggle");
     await page.keyboard.press("Enter");
     await waitOrder("list-grid", EXPECT.az.filter((k) => k !== "movie:902"));
     check("Sortieren: Fokus nach dem Entfernen auf der nächsten angezeigten Karte", await page.evaluate(() =>
@@ -141,7 +168,7 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
     check("Sortieren: Rückgängig stellt die Grundreihenfolge in state.items wieder her", before.join() === BASE.join() && after.join() === BASE.join(), after.join());
 
     // ---------- 5. Auswahl-Modus ----------
-    await page.click("#list-select");
+    await menuClick(page, "list-more", "list-select");
     await page.click("#select-all");
     check("Sortieren: „Alle auswählen“ nimmt alle sortierten Karten", (await page.textContent("#select-count")) === "5 ausgewählt");
     await page.click("#select-cancel");
@@ -149,24 +176,29 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
     // ---------- 6. Gesehen ----------
     await page.click('#tabs [data-view="seen"]');
     check("Sortieren: Gesehen in Grundreihenfolge, eigener Wert", await waitOrder("seen-grid", ["movie:801", "movie:802", "movie:803", "tv:851"])
-      && (await page.inputValue("#seen-sort")) === "added");
-    await page.selectOption("#seen-sort", "mine");
+      && (await sortValue(page, "seen")) === "added");
+    await sortBy(page, "seen", "mine");
     check("Sortieren: Gesehen „Meine Bewertung“ absteigend, gleiche Werte stabil", await waitOrder("seen-grid", ["movie:802", "movie:803", "tv:851", "movie:801"]), (await keys("seen-grid")).join());
-    await page.selectOption("#seen-sort", "runtime");
+    await sortBy(page, "seen", "runtime");
     check("Sortieren: Gesehen „Laufzeit“ (geschaute Zeit), ohne Laufzeit ans Ende", await waitOrder("seen-grid", ["tv:851", "movie:801", "movie:802", "movie:803"]), (await keys("seen-grid")).join());
-    await page.selectOption("#seen-sort", "mine");
+    await sortBy(page, "seen", "mine");
     await page.reload();
     await page.waitForSelector("#app:not([hidden])");
     await page.click('#tabs [data-view="seen"]');
     check("Sortieren: Gesehen-Wahl nach Neuladen erhalten, Watchlist unabhängig", await waitOrder("seen-grid", ["movie:802", "movie:803", "tv:851", "movie:801"])
-      && (await page.inputValue("#seen-sort")) === "mine" && (await page.evaluate(() => localStorage.getItem("watchlist.sort.list"))) === "az");
+      && (await sortValue(page, "seen")) === "mine" && (await page.evaluate(() => localStorage.getItem("watchlist.sort.list"))) === "az");
 
-    // ---------- 7. Ungültige Werte ----------
+    // ---------- 7. Früheres „Jahr“ und ungültige Werte ----------
+    await page.evaluate(() => localStorage.setItem("watchlist.sort.list", "year"));
+    await page.reload();
+    await page.waitForSelector("#app:not([hidden])");
+    check("Sortieren: gespeichertes „year“ wird zu „Neueste zuerst“", await waitOrder("list-grid", EXPECT.newest) && (await sortValue(page, "list")) === "newest",
+      (await keys("list-grid")).join());
     await page.evaluate(() => { localStorage.setItem("watchlist.sort.list", "mine"); localStorage.setItem("watchlist.sort.seen", "<b>x</b>"); });
     await page.reload();
     await page.waitForSelector("#app:not([hidden])");
     check("Sortieren: ungültige gespeicherte Werte → „Zuletzt hinzugefügt“", await waitOrder("list-grid", BASE)
-      && (await page.inputValue("#list-sort")) === "added" && (await page.inputValue("#seen-sort")) === "added");
+      && (await sortValue(page, "list")) === "added" && (await sortValue(page, "seen")) === "added");
 
     // ---------- 8. Layout ----------
     for (const width of [360, 390, 1280]) {
@@ -176,7 +208,7 @@ export async function runSortE2E({ browser, ORIGIN, PAGE_URL, check }) {
       await page.click('#tabs [data-view="seen"]');
       await page.waitForSelector("#seen-sort-field:not([hidden])");
       const seenOk = await noHScroll() && await selectFits("seen-sort");
-      check(`Sortieren: ${width} px ohne horizontales Scrollen, Select 44 px und im Bild`, listOk && seenOk);
+      check(`Sortieren: ${width} px ohne horizontales Scrollen, Sortier-Knopf 44 px und im Bild`, listOk && seenOk);
     }
 
     check("Sortieren: keine Konsolenfehler, keine ungemockten Anfragen", problems.length === 0, problems.join(" | "));

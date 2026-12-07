@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "1ad4ba80d825";
+  const VERSION = "c13c88d8609b";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -25,6 +25,7 @@
     "./css/compare.css",
     "./css/story.css",
     "./css/ui.css",
+    "./css/toolbar.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -94,6 +95,7 @@
     "./js/views/storyShare.js",
     "./js/views/storyShareLayout.js",
     "./js/views/suggest.js",
+    "./js/views/tiles.js",
     "./js/views/tonight.js",
   ];
   const SHELL_SET = new Set(SHELL.map((p) => p.slice(2)));

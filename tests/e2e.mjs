@@ -377,10 +377,17 @@ try {
   const expTotal = MOVIE_RUNTIME + expSeries;
   const expRewatch = seriesOnce * 3;
   check("Erwartete Minuten (Selbsttest der Rechnung)", seriesOnce === 200 && expTotal === 966 && expRewatch === 600);
-  check("Gesehen zeigt Gesamtstunden", (await page.textContent("#seen-hours")) === `${hours(expTotal)} geschaut` && (await page.textContent("#seen-hours")) === "16 Std. geschaut", await page.textContent("#seen-hours"));
-  check("Gesehen zeigt Tage", (await page.textContent("#seen-days")) === days(expTotal), await page.textContent("#seen-days"));
+  check("Gesehen zeigt Gesamtstunden", (await page.textContent("#seen-hours")) === hours(expTotal) && (await page.textContent("#seen-hours")) === "16 Std.", await page.textContent("#seen-hours"));
+  check("Gesehen zeigt „geschaut · Tage“", (await page.textContent("#seen-days")) === `geschaut · ${days(expTotal)}`, await page.textContent("#seen-days"));
   check("Gesehen zeigt Filme/Serien/Folgen", (await page.textContent("#seen-counts")) === "1 Film · 1 Serie · 20 Folgen", await page.textContent("#seen-counts"));
-  check("Gesehen zeigt Aufteilung Filme/Serien", (await page.textContent("#seen-split")) === `Filme ${hours(MOVIE_RUNTIME)} · Serien ${hours(expSeries)}`, await page.textContent("#seen-split"));
+  check("Gesehen zeigt Aufteilung Filme/Serien (Legende)", (await page.textContent("#seen-split-movie")) === `${hours(MOVIE_RUNTIME)} Filme` && (await page.textContent("#seen-split-tv")) === `${hours(expSeries)} Serien`
+    && await page.locator("#seen-split-movie").isVisible() && await page.locator("#seen-split-tv").isVisible(), await page.textContent("#seen-split"));
+  check("Gesehen: geteilter Balken Filme/Serien im Verhältnis der Minuten", await page.evaluate(([m, t]) => {
+    const [a, b] = document.querySelectorAll("#seen-bar span");
+    return Math.abs(a.getBoundingClientRect().width / b.getBoundingClientRect().width - m / t) < 0.15 && !document.getElementById("seen-bar").hidden;
+  }, [MOVIE_RUNTIME, expSeries]));
+  check("Gesehen-Kachel: Hinweis „Statistik ansehen“ mit Icon, ohne Pfeil-Text", (await page.textContent("#insights-open")) === "Statistik ansehen"
+    && (await page.locator("#insights-open svg.icon-chevron-right").count()) === 1);
   check("Gesehen zeigt „davon … Rewatches“", (await page.textContent("#seen-rewatch")) === `davon ${hours(expRewatch)} Rewatches` && await page.locator("#seen-rewatch").isVisible(), await page.textContent("#seen-rewatch"));
   const tvTile = page.locator("#seen-grid .card", { hasText: "Fette" });
   check("Serien-Kachel: Badge „4×“, „★ 8“ und „2 von 3 Staffeln“", (await tvTile.locator(".badge-count").textContent()) === "4×" && (await tvTile.locator(".rating").textContent()) === "★ 8" && (await tvTile.locator(".card-meta").textContent()).includes("2 von 3 Staffeln"), await tvTile.textContent());
@@ -431,7 +438,7 @@ try {
   check("„Aus Gesehen entfernen“ sendet DELETE rating", !!delRating, JSON.stringify(rmLog));
   check("Listeneintrag wird ebenfalls gelöscht", delItem?.body.items[0].media_id === 200 && delItem.body.items[0].media_type === "tv" && !("tv:200" in listComments), JSON.stringify(delItem));
   await page.waitForFunction(() => !document.querySelector("#seen-dialog").open);
-  check("Statistik nach dem Entfernen nur noch Film", (await page.textContent("#seen-hours")) === `${hours(MOVIE_RUNTIME)} geschaut` && await page.locator("#seen-rewatch").isHidden() && (await page.textContent("#seen-counts")) === "1 Film · 0 Serien · 0 Folgen", await page.textContent("#seen-counts"));
+  check("Statistik nach dem Entfernen nur noch Film", (await page.textContent("#seen-hours")) === hours(MOVIE_RUNTIME) && await page.locator("#seen-split-tv").isHidden() && await page.locator("#seen-rewatch").isHidden() && (await page.textContent("#seen-counts")) === "1 Film · 0 Serien · 0 Folgen", await page.textContent("#seen-counts"));
   if (await page.locator("#detail[open]").count()) await page.evaluate(() => document.querySelector("#detail").close());
   await page.click('#tabs [data-view="list"]');
 
@@ -494,7 +501,7 @@ try {
 
   // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock), Screenshot des Dialogs in tests/screenshots
   await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: SHOTS });
-  check("Dienste-Screenshot gespeichert (390 px)", fs.statSync(path.join(SHOTS, "dienste-390.png")).size > 2000);
+  check("Dienste-Screenshots gespeichert (390 und 1280 px)", shotOk("dienste"));
 
   // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
   await runSortE2E({ browser, ORIGIN, PAGE_URL, check });

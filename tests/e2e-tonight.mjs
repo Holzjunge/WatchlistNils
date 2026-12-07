@@ -113,6 +113,16 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.waitForSelector("#tonight-btn:not([hidden])");
     check("Heute: Button in der Kopfzeile der Watchlist", await page.evaluate(() =>
       !!document.querySelector("#list-view .list-head #tonight-btn") && document.getElementById("tonight-btn").textContent.includes("Was schaue ich heute?")));
+    await page.waitForFunction(() => document.querySelectorAll("#tonight-fan .duo img").length > 0);
+    check("Heute: Gel-Kachel (ganze Kachel = Button) mit Fächer aus bis zu 3 Duoton-Postern und rundem Play-Knopf", await page.evaluate(() => {
+      const b = document.getElementById("tonight-btn");
+      const imgs = [...b.querySelectorAll("#tonight-fan .duo img")];
+      const play = b.querySelector(".tonight-play").getBoundingClientRect();
+      return b.tagName === "BUTTON" && b.classList.contains("has-media") && imgs.length >= 1 && imgs.length <= 3
+        && imgs.every((i) => i.src.startsWith("https://image.tmdb.org/t/p/w185/")) && b.querySelector(".tonight-fan").getAttribute("aria-hidden") === "true"
+        && !!b.querySelector(".tonight-play svg.icon-play") && Math.round(play.width) === Math.round(play.height) && play.width >= 44
+        && b.textContent.trim() === "Was schaue ich heute?";
+    }));
     // Meine Dienste aus der Listenbeschreibung abwarten
     await page.waitForFunction(() => document.getElementById("providers-btn").textContent.includes("(1)"));
 
@@ -285,7 +295,7 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.keyboard.press("Escape");
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: width < 600 ? 800 : 900 });
-      const listOk = await noHScroll() && await fits("#tonight-btn") && await fits("#list-select:not([hidden])") && await fits("#list-sort");
+      const listOk = await noHScroll() && await fits("#tonight-btn") && await fits("#list-more") && await fits("#list-sort");
       await page.click("#tonight-btn");
       await page.waitForSelector("#tonight-result .tonight-card");
       const dialogOk = await noHScroll() && await fits("#tonight-dialog .segmented button") && await fits(".tonight-actions .btn:not([hidden])")

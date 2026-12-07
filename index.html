@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./css/compare.css">
   <link rel="stylesheet" href="./css/story.css">
   <link rel="stylesheet" href="./css/ui.css">
+  <link rel="stylesheet" href="./css/toolbar.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -78,31 +79,36 @@
     <main class="content">
       <section id="list-view" aria-labelledby="list-title">
         <div class="list-head">
-          <h2 id="list-title">Meine Liste</h2>
-          <div class="list-head-side">
+          <div class="page-title">
+            <h2 id="list-title">Meine Liste</h2>
             <span id="list-count" class="count" role="status" aria-live="polite"></span>
-            <button type="button" id="tonight-btn" class="btn btn-primary tonight-btn" aria-haspopup="dialog" data-icon="dice" hidden>Was schaue ich heute?</button>
-            <label class="sort-field" id="list-sort-field" hidden>
-              <span class="visually-hidden">Sortieren</span>
-              <select id="list-sort" class="sort-select" title="Sortieren">
-                <option value="added">Zuletzt hinzugefügt</option>
-                <option value="tmdb">TMDB-Bewertung</option>
-                <option value="runtime">Laufzeit</option>
-                <option value="year">Jahr (neu → alt)</option>
-                <option value="az">A–Z</option>
-              </select>
-            </label>
-            <button type="button" id="list-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
           </div>
+          <button type="button" id="tonight-btn" class="tonight-tile scene gel-plum no-media" aria-haspopup="dialog" hidden>
+            <span id="tonight-fan" class="tonight-fan" aria-hidden="true"></span>
+            <span class="tonight-tile-title">Was schaue ich heute?</span>
+            <span class="tonight-play" aria-hidden="true" data-icon="play"></span>
+          </button>
         </div>
-        <div class="filters" id="filters">
+        <div class="toolbar" id="filters">
           <div class="segmented" role="group" aria-label="Art">
             <button type="button" data-type="all" aria-pressed="true">Alle</button>
             <button type="button" data-type="movie" aria-pressed="false">Filme</button>
             <button type="button" data-type="tv" aria-pressed="false">Serien</button>
           </div>
+          <div class="toolbar-actions">
+            <div class="menu-wrap" id="list-sort-field" hidden>
+              <button type="button" id="list-sort" class="icon-btn" data-icon="sort" aria-label="Sortieren"></button>
+              <div id="list-sort-menu" class="menu" role="menu" aria-label="Sortieren" hidden></div>
+            </div>
+            <div class="menu-wrap">
+              <button type="button" id="list-more" class="icon-btn" data-icon="more" aria-label="Weitere Aktionen"></button>
+              <div id="list-more-menu" class="menu" role="menu" aria-label="Weitere Aktionen" hidden>
+                <button type="button" role="menuitemcheckbox" aria-checked="false" id="list-select" class="menu-item" hidden>Auswählen</button>
+                <button type="button" role="menuitem" id="providers-btn" class="menu-item">Meine Dienste</button>
+              </div>
+            </div>
+          </div>
           <div id="provider-chips" class="chips" role="group" aria-label="Anbieter"></div>
-          <button type="button" id="providers-btn" class="chip chip-settings">Meine Dienste</button>
         </div>
         <div id="list-grid" class="grid"></div>
       </section>
@@ -110,37 +116,46 @@
       <section id="seen-view" aria-labelledby="seen-heading" hidden>
         <div id="seen-main">
         <div class="list-head">
-          <h2 id="seen-heading">Gesehen</h2>
-          <div class="list-head-side">
+          <div class="page-title">
+            <h2 id="seen-heading">Gesehen</h2>
             <span id="seen-count" class="count" role="status" aria-live="polite"></span>
-            <label class="sort-field" id="seen-sort-field" hidden>
-              <span class="visually-hidden">Sortieren</span>
-              <select id="seen-sort" class="sort-select" title="Sortieren">
-                <option value="added">Zuletzt hinzugefügt</option>
-                <option value="tmdb">TMDB-Bewertung</option>
-                <option value="mine">Meine Bewertung</option>
-                <option value="runtime">Laufzeit</option>
-                <option value="year">Jahr (neu → alt)</option>
-                <option value="az">A–Z</option>
-              </select>
-            </label>
-            <button type="button" id="seen-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
-            <button type="button" id="import-open" class="btn btn-ghost btn-small">Importieren</button>
           </div>
         </div>
-        <div id="seen-stats" class="stats" hidden>
-          <p class="stats-hours"><span id="seen-hours"></span> <span id="seen-days" class="stats-days"></span></p>
-          <p id="seen-counts" class="stats-line"></p>
-          <p id="seen-split" class="stats-line"></p>
-          <p id="seen-rewatch" class="stats-line stats-rewatch" hidden></p>
-          <p id="seen-note" class="stats-note" hidden></p>
-          <button type="button" id="insights-open" class="stats-more" data-icon="chevron-right" data-icon-end>Statistik ansehen</button>
+        <div id="seen-stats" class="seen-tile scene gel-petrol no-media" hidden>
+          <div class="seen-tile-main">
+            <p id="seen-hours" class="seen-tile-figure"></p>
+            <p id="seen-days" class="seen-tile-sub"></p>
+          </div>
+          <div class="seen-tile-side">
+            <div id="seen-bar" class="split-bar" aria-hidden="true"><span class="type-movie"></span><span class="type-tv"></span></div>
+            <ul id="seen-split" class="type-legend">
+              <li id="seen-split-movie" class="type-movie"></li>
+              <li id="seen-split-tv" class="type-tv"></li>
+              <li id="seen-rewatch" class="type-rewatch" hidden></li>
+            </ul>
+            <p id="seen-counts" class="seen-tile-facts stats-line"></p>
+            <p id="seen-note" class="seen-tile-note" hidden></p>
+            <button type="button" id="insights-open" class="seen-tile-more" data-icon="chevron-right" data-icon-end>Statistik ansehen</button>
+          </div>
         </div>
-        <div class="filters">
+        <div class="toolbar">
           <div id="seen-filters" class="segmented" role="group" aria-label="Art" hidden>
             <button type="button" data-type="all" aria-pressed="true">Alle</button>
             <button type="button" data-type="movie" aria-pressed="false">Filme</button>
             <button type="button" data-type="tv" aria-pressed="false">Serien</button>
+          </div>
+          <div class="toolbar-actions">
+            <div class="menu-wrap" id="seen-sort-field" hidden>
+              <button type="button" id="seen-sort" class="icon-btn" data-icon="sort" aria-label="Sortieren"></button>
+              <div id="seen-sort-menu" class="menu" role="menu" aria-label="Sortieren" hidden></div>
+            </div>
+            <div class="menu-wrap">
+              <button type="button" id="seen-more" class="icon-btn" data-icon="more" aria-label="Weitere Aktionen"></button>
+              <div id="seen-more-menu" class="menu" role="menu" aria-label="Weitere Aktionen" hidden>
+                <button type="button" role="menuitemcheckbox" aria-checked="false" id="seen-select" class="menu-item" hidden>Auswählen</button>
+                <button type="button" role="menuitem" id="import-open" class="menu-item">Importieren</button>
+              </div>
+            </div>
           </div>
         </div>
         <div id="seen-grid" class="grid"></div>
@@ -258,6 +273,7 @@
           <a id="detail-trailer" class="btn btn-ghost" target="_blank" rel="noopener" hidden>Trailer ansehen</a>
           <button type="button" id="detail-seen" class="btn btn-primary">Gesehen ✓</button>
           <button type="button" id="detail-toggle" class="btn btn-ghost"></button>
+          <button type="button" id="detail-unseen" class="btn btn-ghost btn-danger" data-icon="trash" hidden>Aus Gesehen entfernen</button>
         </div>
       </div>
     </div>

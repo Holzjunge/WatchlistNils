@@ -1,10 +1,10 @@
-// End-to-End-Checks für das Löschen auf den Karten: ✕ auf Watchlist und Gesehen mit „Rückgängig“ (Position, Bewertung
+// End-to-End-Checks für das Löschen: im Detail-Fenster („Von der Liste entfernen“, „Aus Gesehen entfernen“) mit „Rückgängig“ (Position, Bewertung
 // mit halben Sternen, Details-Kommentar s/n/a/b, Stunden-Box), zwei Rückgängig in umgekehrter Reihenfolge,
 // Auswahl-Modus (Markieren statt Details, „Alle auswählen“ mit Filter, Fortschritt, Teilfehler 500, Esc, Tab-Wechsel),
 // „Aus Gesehen entfernen“ im Dialog, 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
-import { logout } from "./e2e-menus.mjs";
+import { logout, menuClick, checkMenuKeys } from "./e2e-menus.mjs";
 
 const SETTINGS = { readToken: "READ_DEL", accessToken: "acc_del", sessionId: "sess_del", accountId: 42, accountObjectId: "obj_del", detailsListId: 77 };
 const POST_DELAY = 150; // ms je Watchlist-Antwort, damit der Fortschritt sichtbar ist
@@ -27,8 +27,8 @@ const comments = { "tv:600": JSON.stringify(DARK_COMMENT) };
  * Stunden: Dark bis Staffel 2 = 20 Folgen × 55 = 1100 Min. × 2 Sichtungen = 2200 + Filme 2 × 150 = 300 → 2500 Min. = „42 Std.“
  *          ohne Dark 300 Min. = „5 Std.“
  */
-const HOURS_ALL = "42 Std. geschaut";
-const HOURS_NO_DARK = "5 Std. geschaut";
+const HOURS_ALL = "42 Std.";
+const HOURS_NO_DARK = "5 Std.";
 
 const COLORS = [["#3b2f5c", "#c06c84"], ["#1f4e5f", "#79c2a8"], ["#5c3d2e", "#e0a458"], ["#2b2d42", "#8d99ae"], ["#4a1c40", "#ee6f57"]];
 function img(p) {
@@ -128,19 +128,30 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     const ORDER = await keys("list-grid");
     check("Löschen: Watchlist mit 8 Karten geladen", ORDER.length === 8 && ORDER.includes("tv:150"), ORDER.join());
 
-    // ---------- 1. ✕ auf der Watchlist ----------
+    // ---------- 1. Entfernen im Detail-Fenster der Watchlist ----------
+    check("Karten ohne ✕: kein Lösch-Knopf auf den Postern", (await page.locator(".card-remove, .card-removable").count()) === 0);
+    const removeInDetail = async (grid, key, btn) => {
+      await card(grid, key).locator(".card-poster").click();
+      await page.waitForSelector("#detail[open]");
+      await page.waitForSelector(`#${btn}:not([hidden]):not([disabled])`);
+      await page.click(`#${btn}`);
+    };
     let n0 = log.length;
-    const x101 = card("list-grid", "movie:101").locator(".card-remove");
-    check("✕: aria-label mit Titel", (await x101.getAttribute("aria-label")) === "Oppenheimer von der Watchlist entfernen");
-    await x101.click();
-    check("✕: Karte sofort weg", (await card("list-grid", "movie:101").count()) === 0);
-    check("✕: öffnet nicht die Details", !(await detailOpen()));
-    check("✕: Fokus auf dem ✕ der nächsten Karte", await page.evaluate(() =>
-      document.activeElement?.classList.contains("card-remove") && document.activeElement.closest(".card")?.dataset.key) === ORDER[2]);
+    await card("list-grid", "movie:101").locator(".card-poster").click();
+    await page.waitForSelector("#detail[open]");
+    await page.waitForFunction(() => document.getElementById("detail-toggle").textContent === "Von der Liste entfernen");
+    check("Detail: „Von der Liste entfernen“ rot mit Papierkorb-Icon", await page.evaluate(() => {
+      const b = document.getElementById("detail-toggle");
+      return b.classList.contains("btn-danger") && !!b.querySelector("svg.icon-trash");
+    }));
+    await page.click("#detail-toggle");
+    check("Detail entfernen: Karte sofort weg, Fenster zu", (await card("list-grid", "movie:101").count()) === 0 && !(await detailOpen()));
+    check("Detail entfernen: Fokus auf dem Poster der nächsten Karte", await page.evaluate(() =>
+      document.activeElement?.classList.contains("card-poster") && document.activeElement.closest(".card")?.dataset.key) === ORDER[2]);
     const t101 = undoToast("„Oppenheimer“ entfernt");
     await t101.waitFor();
-    check("✕: Toast „„Oppenheimer“ entfernt“ mit „Rückgängig“", (await t101.locator(".toast-action").textContent()) === "Rückgängig");
-    check("✕: Mock erhält Watchlist-POST mit watchlist:false", await waitFor(() => since(n0, isWatchPost(101, false)).length === 1));
+    check("Detail entfernen: Toast „„Oppenheimer“ entfernt“ mit „Rückgängig“", (await t101.locator(".toast-action").textContent()) === "Rückgängig");
+    check("Detail entfernen: Mock erhält Watchlist-POST mit watchlist:false", await waitFor(() => since(n0, isWatchPost(101, false)).length === 1));
     n0 = log.length;
     await t101.locator(".toast-action").click();
     await card("list-grid", "movie:101").waitFor();
@@ -148,16 +159,16 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     check("Rückgängig: Karte wieder an alter Position", (await keys("list-grid")).join() === ORDER.join(), (await keys("list-grid")).join());
 
     // ---------- 2. Zwei Entfernungen, Rückgängig in umgekehrter Reihenfolge ----------
-    await card("list-grid", "movie:101").locator(".card-remove").click();
-    await card("list-grid", "movie:103").locator(".card-remove").click();
-    check("Zwei ✕: beide Karten weg", (await keys("list-grid")).join() === ORDER.filter((k) => k !== "movie:101" && k !== "movie:103").join());
+    await removeInDetail("list-grid", "movie:101", "detail-toggle");
+    await removeInDetail("list-grid", "movie:103", "detail-toggle");
+    check("Zweimal entfernt: beide Karten weg", (await keys("list-grid")).join() === ORDER.filter((k) => k !== "movie:101" && k !== "movie:103").join());
     await undoToast("„Past Lives“ entfernt").locator(".toast-action").click();
     await card("list-grid", "movie:103").waitFor();
     await undoToast("„Oppenheimer“ entfernt").locator(".toast-action").click();
     await card("list-grid", "movie:101").waitFor();
-    check("Zwei ✕, umgekehrt rückgängig: ursprüngliche Reihenfolge", (await keys("list-grid")).join() === ORDER.join(), (await keys("list-grid")).join());
+    check("Zweimal entfernt, umgekehrt rückgängig: ursprüngliche Reihenfolge", (await keys("list-grid")).join() === ORDER.join(), (await keys("list-grid")).join());
 
-    // ---------- 3. ✕ auf Gesehen: Bewertung + Kommentar, Stunden ----------
+    // ---------- 3. „Aus Gesehen entfernen“ im Detail-Fenster: Bewertung + Kommentar, Stunden ----------
     await page.click('#tabs [data-view="seen"]');
     await page.waitForSelector('#seen-grid .card[data-key="tv:600"]');
     await page.waitForFunction((h) => document.querySelector("#seen-hours")?.textContent === h, HOURS_ALL, { timeout: 10000 });
@@ -165,19 +176,24 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     const countsBefore = await page.textContent("#seen-counts");
     check("Gesehen: Stunden-Box zeigt 42 Std.", true, HOURS_ALL);
     n0 = log.length;
-    const xDark = card("seen-grid", "tv:600").locator(".card-remove");
-    check("Gesehen ✕: aria-label", (await xDark.getAttribute("aria-label")) === "Dark aus Gesehen löschen");
-    await xDark.click();
-    check("Gesehen ✕: Karte weg, Details nicht geöffnet", (await card("seen-grid", "tv:600").count()) === 0 && !(await detailOpen()));
+    await card("seen-grid", "tv:600").locator(".card-poster").click();
+    await page.waitForSelector("#detail[open]");
+    await page.waitForSelector("#detail-unseen:not([hidden])");
+    check("Detail: „Aus Gesehen entfernen“ rot mit Papierkorb-Icon", (await page.textContent("#detail-unseen")) === "Aus Gesehen entfernen"
+      && await page.evaluate(() => document.getElementById("detail-unseen").classList.contains("btn-danger") && !!document.querySelector("#detail-unseen svg.icon-trash")));
+    await page.click("#detail-unseen");
+    check("Gesehen entfernen: Karte weg, Fenster zu", (await card("seen-grid", "tv:600").count()) === 0 && !(await detailOpen()));
+    check("Gesehen entfernen: Fokus auf dem Poster der nächsten Karte", await page.evaluate((k) =>
+      document.activeElement?.classList.contains("card-poster") && document.activeElement.closest(".card")?.dataset.key === k, SEEN_ORDER[SEEN_ORDER.indexOf("tv:600") + 1] || SEEN_ORDER[SEEN_ORDER.indexOf("tv:600") - 1]));
     const tDark = undoToast("„Dark“ aus Gesehen gelöscht · Bewertung gelöscht");
     await tDark.waitFor();
-    check("Gesehen ✕: Toast nennt „Bewertung gelöscht“", true);
-    check("Gesehen ✕: Mock erhält DELETE der Bewertung", await waitFor(() => since(n0, (e) => e.method === "DELETE" && e.path === "/3/tv/600/rating").length === 1));
-    check("Gesehen ✕: Mock erhält Entfernen aus der Details-Liste", await waitFor(() => since(n0, (e) => e.method === "DELETE" && e.path === "/4/list/77/items"
+    check("Gesehen entfernen: Toast nennt „Bewertung gelöscht“", true);
+    check("Gesehen entfernen: Mock erhält DELETE der Bewertung", await waitFor(() => since(n0, (e) => e.method === "DELETE" && e.path === "/3/tv/600/rating").length === 1));
+    check("Gesehen entfernen: Mock erhält Entfernen aus der Details-Liste", await waitFor(() => since(n0, (e) => e.method === "DELETE" && e.path === "/4/list/77/items"
       && e.body.items?.some((it) => it.media_type === "tv" && it.media_id === 600)).length === 1));
     await page.waitForFunction((h) => document.querySelector("#seen-hours")?.textContent === h, HOURS_NO_DARK, { timeout: 5000 }).catch(() => {});
-    check("Gesehen ✕: Stunden-Box ändert sich (42 → 5 Std.)", (await page.textContent("#seen-hours")) === HOURS_NO_DARK, await page.textContent("#seen-hours"));
-    check("Gesehen ✕: Zähler ändern sich", (await page.textContent("#seen-counts")) !== countsBefore, await page.textContent("#seen-counts"));
+    check("Gesehen entfernen: Stunden-Box ändert sich (42 → 5 Std.)", (await page.textContent("#seen-hours")) === HOURS_NO_DARK, await page.textContent("#seen-hours"));
+    check("Gesehen entfernen: Zähler ändern sich", (await page.textContent("#seen-counts")) !== countsBefore, await page.textContent("#seen-counts"));
     n0 = log.length;
     await tDark.locator(".toast-action").click();
     await card("seen-grid", "tv:600").waitFor();
@@ -198,7 +214,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     check("Gesehen Rückgängig: Karte an alter Position", (await keys("seen-grid")).join() === SEEN_ORDER.join(), (await keys("seen-grid")).join());
     check("Gesehen Rückgängig: Sterne 7,5 auf der Karte", (await card("seen-grid", "tv:600").locator(".rating").textContent()) === "★ 7,5");
 
-    // ---------- 4. „Aus Gesehen entfernen“ im Dialog funktioniert weiter ----------
+    // ---------- 4. „Aus Gesehen entfernen“ im Bewertungs-Dialog funktioniert weiter ----------
     n0 = log.length;
     await card("seen-grid", "movie:501").locator(".card-poster").click();
     await page.waitForSelector("#detail[open]");
@@ -215,10 +231,17 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     // ---------- 5. Auswahl-Modus ----------
     await page.click('#tabs [data-view="list"]');
     await page.waitForSelector('#list-grid .card[data-key="movie:100"]');
-    await page.click("#list-select");
-    check("Auswählen: Leiste sichtbar, body.select-mode, Button aria-pressed",
+    check("„…“ auf Meine Liste: Auswählen und Meine Dienste", (await page.$$eval("#list-more-menu [role^=menuitem]", (els) => els.map((e) => e.textContent))).join("|")
+      .startsWith("Auswählen|Meine Dienste") && (await page.getAttribute("#list-more", "aria-label")) === "Weitere Aktionen");
+    await checkMenuKeys({ page, check, trigger: "list-more", menu: "list-more-menu", label: "„…“-Menü Liste" });
+    await page.click('#tabs [data-view="seen"]');
+    check("„…“ auf Gesehen: Auswählen und Importieren", (await page.$$eval("#seen-more-menu [role^=menuitem]", (els) => els.map((e) => e.textContent))).join("|") === "Auswählen|Importieren");
+    await checkMenuKeys({ page, check, trigger: "seen-more", menu: "seen-more-menu", label: "„…“-Menü Gesehen" });
+    await page.click('#tabs [data-view="list"]');
+    await menuClick(page, "list-more", "list-select");
+    check("Auswählen (im „…“-Menü): Leiste sichtbar, body.select-mode, Eintrag angehakt",
       await page.isVisible("#select-bar") && await page.evaluate(() => document.body.classList.contains("select-mode"))
-      && (await page.getAttribute("#list-select", "aria-pressed")) === "true");
+      && (await page.getAttribute("#list-select", "aria-checked")) === "true" && (await page.getAttribute("#list-select", "role")) === "menuitemcheckbox");
     check("Auswählen: „Löschen“ bei 0 gesperrt", await page.isDisabled("#select-delete"));
     await card("list-grid", "movie:100").locator(".card-poster").click();
     await card("list-grid", "movie:102").locator(".card-poster").click();
@@ -252,8 +275,9 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.keyboard.press("Escape");
     check("Esc beendet den Modus, Markierungen weg", await page.isHidden("#select-bar") && !(await page.evaluate(() => document.body.classList.contains("select-mode")))
       && (await page.locator("#list-grid .card.is-selected").count()) === 0 && (await page.locator("#list-grid .card-poster[aria-pressed]").count()) === 0);
-    check("Esc: Fokus zurück auf „Auswählen“", await page.evaluate(() => document.activeElement?.id) === "list-select");
-    await page.click("#list-select");
+    check("Esc: Fokus zurück auf „…“ (dort steht „Auswählen“), nicht mehr angehakt", await page.evaluate(() => document.activeElement?.id) === "list-more"
+      && (await page.getAttribute("#list-select", "aria-checked")) === "false");
+    await menuClick(page, "list-more", "list-select");
     await card("list-grid", "movie:100").locator(".card-poster").click();
     await page.click('#tabs [data-view="seen"]');
     check("Tab-Wechsel beendet den Modus", await page.isHidden("#select-bar") && !(await page.evaluate(() => document.body.classList.contains("select-mode"))));
@@ -269,7 +293,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
 
     // „Alle auswählen“ mit Filter „Filme“, Löschen mit einem 500
     await page.click('#filters .segmented button[data-type="movie"]');
-    await page.click("#list-select");
+    await menuClick(page, "list-more", "list-select");
     await page.click("#select-all");
     check("Alle auswählen beachtet den Filter (6 Filme, keine Serien)", (await page.textContent("#select-count")) === "6 ausgewählt"
       && (await page.locator('#list-grid .card[data-key^="tv:"]').count()) === 0, await page.textContent("#select-count"));
@@ -304,7 +328,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     // Abmelden mitten im Mehrfach-Löschen: kein „Rückgängig“ auf der Anmeldeseite, keine weiteren Schreibzugriffe
     await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
     postDelay = SLOW_DELAY;
-    await page.click("#list-select");
+    await menuClick(page, "list-more", "list-select");
     await page.click("#select-all");
     check("Abmelden-Test: 8 ausgewählt", (await page.textContent("#select-count")) === "8 ausgewählt", await page.textContent("#select-count"));
     n0 = log.length;

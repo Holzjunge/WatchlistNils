@@ -1,0 +1,187 @@
+/* Meine Liste und Gesehen (v12): Seitenkopf mit kleiner Titelzahl, Gel-Kacheln („Was schaue ich heute?“, Gesehen-
+   Stunden) im Stil der Rückblick-Start-Kachel und eine Werkzeugleiste in einer Zeile. Geladen nach ui.css. */
+
+/* Seitenkopf: Überschrift, daneben klein die Zahl der Titel */
+.page-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+#list-view .list-head, #seen-main .list-head { align-items: center; gap: 14px 24px; margin-bottom: 16px; }
+
+/* Werkzeugleiste: links die Art, rechts Sortieren und „…“, darunter die Anbieter (Desktop: alles in einer Zeile) */
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "seg actions" "chips chips";
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 20px;
+}
+.toolbar > .segmented { grid-area: seg; justify-self: start; padding: 0; min-width: 0; }
+.toolbar > .segmented button { min-height: 44px; padding: 0 16px; }
+.toolbar-actions { grid-area: actions; display: flex; gap: 8px; }
+.toolbar .icon-btn { width: 46px; height: 46px; }
+.toolbar .icon-btn.is-active { color: var(--accent); border-color: rgba(242, 180, 82, 0.55); }
+.toolbar > .chips {
+  grid-area: chips;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 2px var(--gutter);
+  scroll-padding-inline: var(--gutter);
+}
+.toolbar > .chips:empty { display: none; }
+.toolbar .chip { min-height: 44px; }
+@media (min-width: 900px) {
+  .toolbar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "seg chips actions"; gap: 10px 16px; }
+  .toolbar > .chips { margin: 0; padding: 2px; scroll-padding-inline: 0; }
+}
+@media (max-width: 380px) {
+  .toolbar > .segmented button { padding: 0 12px; }
+}
+
+/* „Was schaue ich heute?“: kompakte Gel-Kachel, die ganze Kachel ist der Button */
+.tonight-tile {
+  --gel-dark: #301329;
+  --gel-light: #dca051; /* Plum → Bernstein-Licht wie die Start-Kachel */
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 104px;
+  padding: 12px 14px 12px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: linear-gradient(110deg, #3f1936, var(--gel) 70%);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+.tonight-tile::after { /* Korn wie die Rückblick-Kacheln, auch mit Postern */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.035) 0 0.5px, transparent 0.6px 100%) 0 0 / 3px 3px,
+    repeating-radial-gradient(circle, rgba(0, 0, 0, 0.08) 0 0.6px, transparent 0.7px 100%) 1px 2px / 5px 5px;
+}
+.tonight-tile.no-media::before { display: none; }
+.tonight-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tonight-fan { --pw: 50px; --step: 26px; position: relative; z-index: 1; flex: none; width: calc(var(--pw) + (var(--n, 3) - 1) * var(--step) + 10px); height: 80px; }
+.tonight-tile.no-media .tonight-fan { display: none; }
+.tonight-poster-duo {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--i) * var(--step) + 5px);
+  width: var(--pw);
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  transform: translateY(var(--y, 0)) rotate(var(--r, 0deg));
+  box-shadow: 0 12px 20px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: transform 0.25s ease;
+}
+.tonight-poster-duo:nth-child(1) { --r: -9deg; --y: 4px; }
+.tonight-poster-duo:nth-child(2) { --r: 1deg; --y: -4px; }
+.tonight-poster-duo:nth-child(3) { --r: 9deg; --y: 4px; }
+.tonight-tile:hover .tonight-poster-duo:nth-child(1) { --r: -13deg; }
+.tonight-tile:hover .tonight-poster-duo:nth-child(3) { --r: 13deg; }
+.tonight-tile-title {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: 1.4rem;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  color: var(--text);
+  text-wrap: balance;
+}
+.tonight-play {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.9);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.tonight-play .icon { width: 22px; height: 22px; margin-left: 2px; }
+.tonight-tile:hover .tonight-play { transform: scale(1.06); background: #f7c56e; }
+@media (min-width: 900px) {
+  /* Desktop: schmales Band rechts neben der Überschrift, Titel in einer Zeile */
+  .tonight-tile { flex: 0 1 440px; min-height: 76px; padding: 8px 12px 8px 16px; }
+  .tonight-fan { --pw: 36px; --step: 20px; height: 60px; }
+  .tonight-poster-duo { top: 2px; }
+  .tonight-tile-title { font-size: 1.25rem; }
+  .tonight-play { width: 46px; height: 46px; }
+}
+
+/* Gesehen: Stunden-Kachel (ersetzt die Statistik-Box), die ganze Kachel öffnet die Statistik */
+.seen-tile {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 22px 20px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+.seen-tile-main, .seen-tile-side { position: relative; z-index: 2; display: grid; min-width: 0; }
+.seen-tile-main { gap: 6px; }
+.seen-tile-side { gap: 10px; }
+.seen-tile-figure {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(3.2rem, 16vw, 4.4rem);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.seen-tile-sub { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.seen-tile .split-bar { margin-top: 4px; }
+.seen-tile .split-bar span[hidden] { display: none; }
+.seen-tile .split-bar span:only-of-type, .seen-tile .split-bar span:has(+ span[hidden]) { border-radius: 5px; }
+.type-legend li.type-rewatch::before { display: none; }
+.type-legend li.type-rewatch { color: var(--ink); }
+.seen-tile-facts {
+  padding-top: 10px;
+  border-top: 1px solid rgba(241, 235, 223, 0.18);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.seen-tile-note { color: var(--ink-soft); font-size: 0.85rem; }
+.seen-tile-more {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seen-tile-more .icon { width: 18px; height: 18px; transition: transform 0.15s ease; }
+.seen-tile:hover .seen-tile-more .icon { transform: translateX(3px); }
+.seen-tile:hover { box-shadow: inset 0 0 0 1px rgba(242, 180, 82, 0.45), 0 18px 40px -24px rgba(0, 0, 0, 0.9); }
+@media (min-width: 900px) {
+  .seen-tile { grid-template-columns: minmax(0, 1fr) minmax(0, 600px); align-items: end; gap: 32px; padding: 30px 34px 18px; }
+  .seen-tile-main { padding-bottom: 14px; }
+  .seen-tile-figure { font-size: clamp(4.2rem, 6vw, 5.6rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tonight-poster-duo, .tonight-play, .seen-tile-more .icon { transition: none; }
+  .tonight-tile:hover .tonight-play, .seen-tile:hover .seen-tile-more .icon { transform: none; }
+  .tonight-tile:hover .tonight-poster-duo:nth-child(1) { --r: -9deg; }
+  .tonight-tile:hover .tonight-poster-duo:nth-child(3) { --r: 9deg; }
+}

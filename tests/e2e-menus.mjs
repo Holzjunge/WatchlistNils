@@ -54,6 +54,7 @@ export async function runAccountMenuE2E({ page, check }) {
   });
   check("Konto-Menü: Abmelden rot und durch eine Linie abgesetzt", look.red === "rgb(255, 138, 122)" && look.sep === "separator", JSON.stringify(look));
   check("Konto-Menü: liegt ganz im Bild", look.inView);
+  if (process.env.SHOT_DIR) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOT_DIR}/menu-konto-390.png` }); } // nur zur Durchsicht
   await page.mouse.click(5, 400);
   check("Konto-Menü: Klick daneben schließt", !(await menuOpen(page, "account-menu")));
 
@@ -88,3 +89,18 @@ export async function logout(page) {
   await page.click("#account-btn");
   await page.click("#logout-btn");
 }
+
+/** Eintrag eines Menüs wählen: Knopf öffnen, dann klicken (ersetzt den früher sichtbaren Knopf). */
+export async function menuClick(page, trigger, item) {
+  await page.click(`#${trigger}`);
+  await page.click(`#${item}`);
+}
+
+/** Sortierung über das Sortier-Menü wählen (ersetzt selectOption auf dem früheren <select>). */
+export async function sortBy(page, tab, key) {
+  await page.click(`#${tab}-sort`);
+  await page.click(`#${tab}-sort-menu [data-value="${key}"]`);
+}
+
+/** Gewählte Sortierung (data-value des Knopfs, ersetzt inputValue des <select>). */
+export const sortValue = (page, tab) => page.getAttribute(`#${tab}-sort`, "data-value");

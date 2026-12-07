@@ -6,6 +6,18 @@
 import { menuTarget, openTarget } from "../menuKeys.js";
 
 let current = null; // offenes Menü: {trigger, menu, close}
+let outsideBound = false;
+
+/** Klick außerhalb schließt das offene Menü (ohne den Fokus zu verschieben); einmal beim ersten Menü verdrahtet. */
+function bindOutside() {
+  if (outsideBound) return;
+  outsideBound = true;
+  document.addEventListener("pointerdown", (e) => {
+    if (!current) return;
+    if (current.menu.contains(e.target) || current.trigger.contains(e.target)) return;
+    current.close();
+  }, true);
+}
 
 const itemsOf = (menu) => [...menu.querySelectorAll('[role^="menuitem"]')];
 const usable = (items) => items.map((it) => !it.hidden && !it.disabled && !it.closest("[hidden]:not([role=menu])"));
@@ -19,6 +31,7 @@ export function closeMenus({ focus = false } = {}) {
  * Verdrahtet trigger und menu. onOpen(): vor dem Öffnen (z. B. Häkchen setzen). → {open, close}
  */
 export function bindMenu(trigger, menu, { onOpen } = {}) {
+  bindOutside();
   trigger.setAttribute("aria-haspopup", "menu");
   trigger.setAttribute("aria-expanded", "false");
   if (menu.id) trigger.setAttribute("aria-controls", menu.id);
@@ -81,9 +94,3 @@ export function bindMenu(trigger, menu, { onOpen } = {}) {
   return { open, close };
 }
 
-// Klick außerhalb schließt das offene Menü (ohne den Fokus zu verschieben).
-document.addEventListener("pointerdown", (e) => {
-  if (!current) return;
-  if (current.menu.contains(e.target) || current.trigger.contains(e.target)) return;
-  current.close();
-}, true);
