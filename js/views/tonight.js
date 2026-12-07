@@ -124,39 +124,64 @@ function card(item, fresh) {
 
 // ---------- Anzeige ----------
 
+let shownSig = null; // was im Ergebnis steht: nur bei Änderung neu aufbauen (Fokus, Poster, Vorlesen bleiben ruhig)
+
+function setStatus(text, hidden) {
+  const status = $("tonight-status");
+  if (status.textContent !== text) status.textContent = text;
+  status.classList.toggle("visually-hidden", hidden); // leer/lädt: steht schon sichtbar im Ergebnis
+}
+
+function setResult(sig, build) {
+  if (sig === shownSig) return;
+  shownSig = sig;
+  $("tonight-result").replaceChildren(build());
+}
+
 function render({ fresh = false } = {}) {
   syncFilters();
   const filters = filtersNow();
   const pool = candidates(state.items, filters, opts());
   const pending = pendingCount(filters);
-  const status = $("tonight-status");
-  status.classList.remove("visually-hidden");
   const watch = $("tonight-watch");
+  if (fresh) shownSig = null; // neu gezogen: Karte immer neu (auch derselbe Titel nach einer neuen Runde)
   if (!current) {
     const loading = pending > 0;
-    $("tonight-result").replaceChildren(loading
+    setResult(loading ? "loading" : "empty", () => (loading
       ? el("div", { class: "empty tonight-empty" }, el("div", { class: "skeleton tonight-skeleton", "aria-hidden": "true" }), el("p", { text: LOADING_TEXT }))
-      : emptyState(EMPTY_TEXT, "Probier eine andere Zeit oder Art oder schalte den Dienste-Filter aus."));
-    status.textContent = loading ? LOADING_TEXT : EMPTY_TEXT;
-    status.classList.add("visually-hidden"); // steht schon sichtbar im Ergebnis; die Statuszeile sagt es nur an
+      : emptyState(EMPTY_TEXT, "Probier eine andere Zeit oder Art oder schalte den Dienste-Filter aus.")));
+    setStatus(loading ? LOADING_TEXT : EMPTY_TEXT, true);
     watch.hidden = true;
     $("tonight-next").disabled = true;
     $("tonight-details").disabled = true;
+    justReset = false;
     return;
   }
-  $("tonight-result").replaceChildren(card(current, fresh));
+  const item = current;
+  setResult(`card:${keyOf(item)}:${!!item.providers}:${!!item.providersFailed}`, () => card(item, fresh));
   const poolKeys = new Set(pool.map(keyOf));
   const round = [...seen].filter((k) => poolKeys.has(k)).length;
-  status.textContent = [justReset ? "Alle durch – es geht von vorn los." : null,
-    `Vorschlag ${Math.max(1, round)} von ${pool.length}`, pending ? LOADING_TEXT : null].filter(Boolean).join(" · ");
-  const link = watchLinkFor(current);
+  setStatus([justReset ? "Alle durch – es geht von vorn los." : null,
+    `Vorschlag ${Math.max(1, round)} von ${pool.length}`, pending ? LOADING_TEXT : null].filter(Boolean).join(" · "), false);
+  justReset = false; // nur beim Zug selbst ansagen
+  const link = watchLinkFor(item);
   watch.hidden = !link;
   if (link) {
-    watch.href = link.href;
-    watch.textContent = `Anschauen bei ${link.provider.name}`;
+    if (watch.getAttribute("href") !== link.href) watch.href = link.href;
+    const text = `Anschauen bei ${link.provider.name}`;
+    if (watch.textContent !== text) watch.textContent = text;
   } else watch.removeAttribute("href");
   $("tonight-next").disabled = pool.length < 2 && !pending;
   $("tonight-details").disabled = false;
+}
+
+/** Fokus ging verloren (Button gesperrt/versteckt, Element ersetzt): auf den aktiven Zeit-Filter. */
+function keepFocus() {
+  const dialog = $("tonight-dialog");
+  const a = document.activeElement;
+  if (a && a !== document.body && dialog.contains(a) && !a.disabled && !a.hidden) return;
+  if (a && a !== document.body && !dialog.contains(a)) return; // Fokus woanders (nicht unsere Sache)
+  $("tonight-time").querySelector("[aria-pressed=true]")?.focus();
 }
 
 function draw() {
@@ -176,9 +201,8 @@ function refresh() {
     queued = false;
     if (!$("tonight-dialog").open) return;
     const live = current && state.items.find((it) => keyOf(it) === keyOf(current));
-    if (!live || matches(live, filtersNow(), opts()) !== true) { current = null; draw(); return; }
-    current = live;
-    render();
+    if (!live || matches(live, filtersNow(), opts()) !== true) { current = null; draw(); } else { current = live; render(); }
+    keepFocus();
   });
 }
 
@@ -192,6 +216,7 @@ function setPref(partial) {
 
 export function openTonight() {
   if (account !== state.settings.accountId) { account = state.settings.accountId; seen = new Set(); current = null; }
+  shownSig = null;
   prefs = readPrefs();
   if (!$("tonight-dialog").open) $("tonight-dialog").showModal();
   draw();
@@ -204,6 +229,7 @@ export function resetTonight() {
   if ($("tonight-dialog").open) $("tonight-dialog").close();
   seen = new Set();
   current = null;
+  shownSig = null;
   account = null;
 }
 

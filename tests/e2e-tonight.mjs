@@ -130,6 +130,25 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Heute: Statuszeile aria-live polite", await page.evaluate(() => document.getElementById("tonight-status").getAttribute("aria-live") === "polite"));
     check("Heute: während Anbieter laden – „Vorschlag 1 von 4 · Lädt noch Anbieter …“", await waitStatus(/^Vorschlag 1 von 4 · Lädt noch Anbieter …$/), await status());
     check("Heute: Vorschlag ist ein passender Titel", MINE.includes(await shown()), String(await shown()));
+    check("Heute: Zeit-Filter heißen „bis 1,5 / 2 / 2,5 Std.“", (await page.$$eval("#tonight-time button", (bs) => bs.map((b) => b.textContent))).join("|") === "egal|bis 1,5 Std.|bis 2 Std.|bis 2,5 Std.");
+
+    // Nachgeladene Details anderer Titel: Karte bleibt dieselbe, Fokus bleibt, Statuszeile wird nicht neu gesetzt.
+    await page.focus("#tonight-result .tonight-providers a.provider-link");
+    const calm = await page.evaluate(async () => {
+      const card = document.querySelector("#tonight-result .tonight-card");
+      const link = document.activeElement;
+      let changes = 0;
+      const mo = new MutationObserver((list) => { changes += list.length; });
+      mo.observe(document.getElementById("tonight-status"), { childList: true, characterData: true, subtree: true });
+      const { hooks } = await import("./js/state.js");
+      hooks.detailsLoaded();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      hooks.detailsLoaded();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      mo.disconnect();
+      return { same: document.querySelector("#tonight-result .tonight-card") === card, focus: document.activeElement === link, changes };
+    });
+    check("Heute: Nachladen ohne Änderung baut die Karte nicht neu, Fokus und Statuszeile bleiben", calm.same && calm.focus && calm.changes === 0, JSON.stringify(calm));
 
     await setFilter("tonight-time", 90);
     await setFilter("tonight-type", "movie");
@@ -202,6 +221,23 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Heute: „Anschauen“ fehlt ohne eigenen Dienst (Prime, nur Leihen) und zeigt sonst Netflix", ["movie:503", "movie:505"].every((k) => links[k] === null)
       && Object.entries(links).filter(([k]) => MINE.includes(k)).every(([, h]) => h?.startsWith("https://www.netflix.com/search?q=")), JSON.stringify(links));
 
+    // Titel verschwinden, während „Noch einer“ den Fokus hat → Fokus auf den aktiven Zeit-Filter.
+    await page.focus("#tonight-next");
+    const lost = await page.evaluate(async () => {
+      const { state, hooks } = await import("./js/state.js");
+      const saved = state.items;
+      state.items = [];
+      hooks.watchlistChanged();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const out = { empty: !!document.querySelector("#tonight-result .empty"), disabled: document.getElementById("tonight-next").disabled,
+        focus: document.activeElement?.closest("#tonight-time") && document.activeElement.getAttribute("aria-pressed") === "true" };
+      state.items = saved;
+      hooks.watchlistChanged();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return out;
+    });
+    check("Heute: kein Treffer mehr beim Nachladen → Fokus von „Noch einer“ auf den aktiven Zeit-Filter", lost.empty && lost.disabled && lost.focus, JSON.stringify(lost));
+
     // ---------- 4. Leerer Zustand ----------
     await setMine(true);
     await setFilter("tonight-type", "tv");
@@ -267,6 +303,23 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       }
       await page.keyboard.press("Escape");
     }
+
+    // Kleines Handy: Dialog bis unten scrollen, „Schließen“ bleibt sichtbar und anklickbar.
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.click("#tonight-btn");
+    await page.waitForSelector("#tonight-result .tonight-card");
+    const sticky = await page.evaluate(async () => {
+      const d = document.getElementById("tonight-dialog");
+      d.scrollTop = d.scrollHeight;
+      await new Promise((r) => requestAnimationFrame(r));
+      const b = document.getElementById("tonight-close").getBoundingClientRect();
+      const dr = d.getBoundingClientRect();
+      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return { scrolled: d.scrollTop > 0, inView: b.top >= dr.top && b.bottom <= dr.bottom, hit: hit?.id === "tonight-close" };
+    });
+    check("Heute: 360×640 – nach dem Scrollen im Dialog bleibt „Schließen“ sichtbar", sticky.scrolled && sticky.inView && sticky.hit, JSON.stringify(sticky));
+    await page.click("#tonight-close");
+    check("Heute: „Schließen“ schließt den Dialog", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
 
     check("Heute: keine Konsolenfehler, keine ungemockten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

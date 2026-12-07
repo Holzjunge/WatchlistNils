@@ -25,7 +25,7 @@ const items = [
 ];
 const keys = (list) => list.map((x) => `${x.mediaType}:${x.id}`).join(",");
 
-test("TIME_LIMITS: egal, 1,5 / 2 / 2,5 Std.", () => {
+test("TIME_LIMITS: egal, bis 1,5 / 2 / 2,5 Std. (≤, die Grenze selbst passt)", () => {
   assert.deepEqual(TIME_LIMITS, [null, 90, 120, 150]);
 });
 
@@ -36,6 +36,8 @@ test("matches/candidates: Zeit – ohne Grenze zählt jede Laufzeit, mit Grenze 
   assert.equal(matches(items[3], { maxMinutes: 120 }), "unknown");
   assert.equal(matches(items[1], { maxMinutes: 150 }), false);
   assert.equal(matches(items[0], { maxMinutes: 85 }), true, "genau an der Grenze passt");
+  assert.equal(matches({ ...items[0], runtime: 90 }, { maxMinutes: 90 }), true, "„bis 1,5 Std.“ schließt 90 Min. ein");
+  assert.equal(matches({ ...items[0], runtime: 91 }, { maxMinutes: 90 }), false);
 });
 
 test("matches: runtimeOf ersetzt item.runtime (Serien = Folgenlänge)", () => {

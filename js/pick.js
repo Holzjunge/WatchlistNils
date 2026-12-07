@@ -1,7 +1,8 @@
 // „Was schaue ich heute?“: reine Auswahl-Logik (kein DOM). Filter nach Zeit, Art und Diensten, gewichteter Zufall
 // (leicht nach TMDB-Bewertung) und keine Wiederholung, bis jeder passende Titel einmal dran war.
 
-/** Zeit-Grenzen in Minuten; null = egal. Bei Serien zählt die Folgenlänge (runtimeOf liefert sie). */
+/** Zeit-Grenzen in Minuten („bis 1,5 Std.“ = höchstens 90 Min., die Grenze zählt mit); null = egal.
+ *  Bei Serien zählt die Folgenlänge (runtimeOf liefert sie). */
 export const TIME_LIMITS = [null, 90, 120, 150];
 export const PICK_TYPES = ["all", "movie", "tv"];
 

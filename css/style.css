@@ -1240,7 +1240,8 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .tonight-btn { order: 10; flex: 1 1 100%; }
 }
 .tonight-dialog { width: min(640px, calc(100vw - 24px)); }
-.tonight-dialog .detail-close { position: absolute; top: 8px; right: 8px; float: none; margin: 0; } /* kein float: das Raster bleibt voll breit */
+/* Schließen bleibt beim Scrollen sichtbar (sticky), ohne float: das Raster bleibt voll breit; -52 px = keine eigene Zeile */
+.tonight-dialog .detail-close { position: sticky; top: 8px; display: block; float: none; margin: 8px 8px -52px auto; }
 .tonight-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px; }
 .tonight-body h2 { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.15; margin: -8px 48px 0 0; }
 .tonight-filters { display: grid; gap: 10px; }
@@ -1284,5 +1285,8 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .tonight-filter { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tonight-seg { justify-self: stretch; }
   .tonight-seg button { padding: 0 4px; font-size: 0.85rem; }
+}
+@media (max-width: 380px) {
+  .tonight-seg button { white-space: normal; line-height: 1.15; } /* „bis 2,5 Std.“ darf zweizeilig werden */
   .tonight-actions .btn { flex: 1 1 100%; }
 }
