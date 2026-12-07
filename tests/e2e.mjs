@@ -11,6 +11,7 @@ import { runImportE2E } from "./e2e-import.mjs";
 import { runInsightsE2E } from "./e2e-insights.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
+import { runSortE2E } from "./e2e-sort.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -470,6 +471,9 @@ try {
 
   // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock). Screenshot nur mit SHOT_DIR=… (Ordner außerhalb des Repos).
   await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
+
+  // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
+  await runSortE2E({ browser, ORIGIN, PAGE_URL, check });
 
   check("Keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));
   console.log(`\nAlle ${passed} Checks bestanden.`);

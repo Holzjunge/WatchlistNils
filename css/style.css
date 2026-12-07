@@ -1219,3 +1219,16 @@ body.select-mode .toasts { bottom: calc(16px + var(--select-bar-h, 120px)); }
   .select-actions .btn { flex: 1 1 auto; min-width: 0; padding: 0 10px; }
   body.select-mode .toasts { bottom: calc(72px + var(--select-bar-h, 120px)); }
 }
+
+/* Sortieren (Kopfzeile von Watchlist und Gesehen): natives Select, 44 px hoch, schrumpft auf schmalen Bildschirmen */
+.sort-field { display: inline-flex; min-width: 0; max-width: 100%; }
+.sort-field[hidden] { display: none; }
+.sort-select {
+  min-height: 44px; min-width: 0; max-width: 14rem; padding: 0 32px 0 14px; border-radius: var(--radius-pill);
+  border: 1px solid var(--line); background-color: transparent; color: var(--text); font-size: 0.9rem; cursor: pointer;
+  text-overflow: ellipsis; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 16px center, right 11px center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+.sort-select:hover { border-color: var(--accent); }
+.sort-select option { background: var(--surface); color: var(--text); }

@@ -60,6 +60,16 @@
           <h2 id="list-title">Meine Liste</h2>
           <div class="list-head-side">
             <span id="list-count" class="count" role="status" aria-live="polite"></span>
+            <label class="sort-field" id="list-sort-field" hidden>
+              <span class="visually-hidden">Sortieren</span>
+              <select id="list-sort" class="sort-select" title="Sortieren">
+                <option value="added">Zuletzt hinzugefügt</option>
+                <option value="tmdb">TMDB-Bewertung</option>
+                <option value="runtime">Laufzeit</option>
+                <option value="year">Jahr (neu → alt)</option>
+                <option value="az">A–Z</option>
+              </select>
+            </label>
             <button type="button" id="list-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
           </div>
         </div>
@@ -81,6 +91,17 @@
           <h2 id="seen-heading">Gesehen</h2>
           <div class="list-head-side">
             <span id="seen-count" class="count" role="status" aria-live="polite"></span>
+            <label class="sort-field" id="seen-sort-field" hidden>
+              <span class="visually-hidden">Sortieren</span>
+              <select id="seen-sort" class="sort-select" title="Sortieren">
+                <option value="added">Zuletzt hinzugefügt</option>
+                <option value="tmdb">TMDB-Bewertung</option>
+                <option value="mine">Meine Bewertung</option>
+                <option value="runtime">Laufzeit</option>
+                <option value="year">Jahr (neu → alt)</option>
+                <option value="az">A–Z</option>
+              </select>
+            </label>
             <button type="button" id="seen-select" class="btn btn-ghost btn-small" hidden>Auswählen</button>
             <button type="button" id="import-open" class="btn btn-ghost btn-small">Importieren</button>
           </div>

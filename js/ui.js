@@ -120,3 +120,15 @@ export function skeletonCards(n) {
 export function emptyState(title, text, action) {
   return el("div", { class: "empty" }, el("h3", { text: title }), el("p", { text }), action);
 }
+
+/**
+ * Kinder von box auf nodes setzen, aber nur wenn sich etwas ändert (vorhandene Kacheln werden wiederverwendet).
+ * Beim Umordnen bleibt der Fokus auf dem Element, das ihn hatte (ohne Scrollen).
+ */
+export function syncChildren(box, nodes) {
+  const current = box.children;
+  if (current.length === nodes.length && nodes.every((n, i) => n === current[i])) return;
+  const focused = box.contains(document.activeElement) ? document.activeElement : null;
+  box.replaceChildren(...nodes);
+  if (focused && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+}

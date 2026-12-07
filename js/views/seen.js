@@ -5,11 +5,12 @@ import {
 } from "../stats.js";
 import { state, hooks, keyOf } from "../state.js";
 import { getRuntimeInfo, putRuntimeInfo } from "../runtimeCache.js";
-import { $, el, posterImg, skeletonCards, emptyState, toast } from "../ui.js";
+import { $, el, posterImg, skeletonCards, emptyState, toast, syncChildren } from "../ui.js";
 import { handleError, fetchDetails, pooled, today, withDetailsList } from "../actions.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
 import { removeButton, removeSeenCard } from "./cardRemove.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
+import { sortedFor, sortNeedsRuntime } from "./sort.js";
 
 const SEASON_CACHE_KEY = "watchlist.seasonCache";
 const SEASON_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -160,7 +161,12 @@ let statsQueued = false;
 function scheduleStats() {
   if (statsQueued) return;
   statsQueued = true;
-  requestAnimationFrame(() => { statsQueued = false; renderStats(); });
+  requestAnimationFrame(() => {
+    statsQueued = false;
+    // Laufzeit-Sortierung: nachgeladene Laufzeiten ordnen das Raster neu (Kacheln werden wiederverwendet).
+    if (sortNeedsRuntime("seen") && !$("seen-view").hidden) renderSeen();
+    else renderStats();
+  });
 }
 
 /** Gesehen-Statistik wie auf der Gesehen-Seite: Summen plus Ladezustand der Laufzeiten. */
@@ -242,6 +248,7 @@ function renderSeenGrid() {
   const n = state.seen.length;
   $("seen-count").textContent = state.seenLoaded ? plural(n, "Titel", "Titel") : "";
   $("seen-filters").hidden = !state.seenLoaded || n === 0;
+  $("seen-sort-field").hidden = !state.seenLoaded || n === 0;
   renderStats();
   if (state.seenFailed) {
     grid.replaceChildren(emptyState("Gesehen konnte nicht geladen werden", "Prüfe deine Verbindung und versuche es noch einmal.",
@@ -260,7 +267,8 @@ function renderSeenGrid() {
       el("button", { type: "button", class: "btn btn-ghost", text: "Alle zeigen", onclick: () => setSeenFilter("all") })));
     return;
   }
-  grid.replaceChildren(...shown.map((s) => {
+  // Anzeige-Reihenfolge = Filter, dann Sortierung; state.seen bleibt in Grundreihenfolge (Rückgängig-Anker).
+  syncChildren(grid, sortedFor("seen", shown).map((s) => {
     const c = cards.get(s.key);
     return c && c.entry === s ? c.card : seenCard(s);
   }));

@@ -1,11 +1,12 @@
 import { groupProviders, normalizeResult, applyFilters, providerOptions } from "../logic.js";
 import { state, hooks, keyOf } from "../state.js";
-import { $, el, toast, skeletonCards, emptyState } from "../ui.js";
+import { $, el, toast, skeletonCards, emptyState, syncChildren } from "../ui.js";
 import { handleError, fetchDetails, pooled } from "../actions.js";
 import { listCard, updateCard } from "./cards.js";
 import { syncDetailToggle } from "./detail.js";
 import { showView } from "./nav.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
+import { sortedFor, sortNeedsRuntime } from "./sort.js";
 
 export function showListView() {
   showView("list");
@@ -50,6 +51,7 @@ function renderListGrid() {
   const n = state.items.length;
   $("list-count").textContent = n === 1 ? "1 Titel" : `${n} Titel`;
   $("filters").hidden = n === 0;
+  $("list-sort-field").hidden = n === 0;
   if (!n) {
     grid.replaceChildren(emptyState("Deine Liste ist leer", "Suche oben nach einem Film oder einer Serie und tippe auf „+ Watchlist“.",
       el("button", { type: "button", class: "btn btn-primary", text: "Titel suchen", onclick: () => $("search-input").focus() })));
@@ -61,10 +63,10 @@ function renderListGrid() {
       el("button", { type: "button", class: "btn btn-ghost", text: "Filter zurücksetzen", onclick: () => setFilter({ type: "all", provider: null }) })));
     return;
   }
-  const next = shown.map((it) => state.cards.get(keyOf(it)) || listCard(it));
-  const current = [...grid.children];
+  // Anzeige-Reihenfolge = Filter, dann Sortierung; state.items bleibt in Grundreihenfolge (Rückgängig-Anker).
+  const next = sortedFor("list", shown).map((it) => state.cards.get(keyOf(it)) || listCard(it));
   // Nur umbauen, wenn sich die sichtbaren Kacheln wirklich ändern (Fokus bleibt erhalten).
-  if (current.length !== next.length || next.some((c, i) => c !== current[i])) grid.replaceChildren(...next);
+  syncChildren(grid, next);
 }
 
 function renderChips() {
@@ -104,8 +106,9 @@ function scheduleRender() {
   requestAnimationFrame(() => {
     renderQueued = false;
     if ($("list-view").hidden) return;
-    // Anbieter-Bereiche werden in updateCard direkt aktualisiert; das Raster nur bei aktivem Anbieter-Filter neu ordnen.
-    if (state.filter.provider != null) renderList();
+    // Anbieter-Bereiche werden in updateCard direkt aktualisiert; das Raster nur bei aktivem Anbieter-Filter
+    // oder Sortierung nach Laufzeit (kommt mit den Details) neu ordnen.
+    if (state.filter.provider != null || sortNeedsRuntime("list")) renderList();
     else renderChips();
   });
 }

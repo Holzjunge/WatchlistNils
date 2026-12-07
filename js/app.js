@@ -3,11 +3,12 @@ import { loadSettings, saveSettings, clearSession } from "./store.js";
 import { state, hooks, onList } from "./state.js";
 import { $, toast, closeActionToasts } from "./ui.js";
 import { toggleWatchlist } from "./actions.js";
-import { loadWatchlist, setFilter } from "./views/list.js";
+import { loadWatchlist, setFilter, renderList } from "./views/list.js";
 import { runSearch } from "./views/search.js";
 import { syncDetailToggle } from "./views/detail.js";
 import { showView } from "./views/nav.js";
-import { loadSeen, setSeenFilter } from "./views/seen.js";
+import { loadSeen, setSeenFilter, renderSeen } from "./views/seen.js";
+import { bindSort } from "./views/sort.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { bindImport, resetImport } from "./views/importView.js";
 import { bindInsights, resetInsights } from "./views/insights.js";
@@ -200,6 +201,7 @@ function bindEvents() {
   for (const b of document.querySelectorAll("#seen-filters button")) {
     b.addEventListener("click", () => setSeenFilter(b.dataset.type));
   }
+  bindSort((tab) => (tab === "list" ? renderList() : renderSeen()));
   for (const b of document.querySelectorAll("#suggest-filters button")) {
     b.addEventListener("click", () => setSuggestFilter(b.dataset.type));
   }

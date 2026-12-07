@@ -107,3 +107,57 @@ export function createKeyChain() {
     return p;
   };
 }
+
+// ---------- Sortieren ----------
+
+/** Sortierschlüssel je Reiter; der erste ist der Standard (Grundreihenfolge = „Zuletzt hinzugefügt“). */
+export const SORT_KEYS = {
+  list: ["added", "tmdb", "runtime", "year", "az"],
+  seen: ["added", "tmdb", "mine", "runtime", "year", "az"],
+};
+
+/** Gespeicherten Wert prüfen: unbekannt/fremd → Standard „added“. */
+export const validSortKey = (tab, key) => (SORT_KEYS[tab]?.includes(key) ? key : "added");
+
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const positive = (v) => (num(v) != null && v > 0 ? v : null);
+
+/**
+ * Laufzeit in Minuten aus TMDB-Details (voll oder schlank aus runtimeCache) oder null.
+ * Filme: runtime. Serien: Folgenlänge (episode_run_time[0], sonst Länge der letzten/nächsten Folge).
+ */
+export function runtimeFromDetails(mediaType, d) {
+  if (!d || typeof d !== "object") return null;
+  if (mediaType === "movie") return positive(d.runtime);
+  const ert = Array.isArray(d.episode_run_time) ? d.episode_run_time.find((x) => positive(x) != null) : null;
+  return positive(ert) ?? positive(d.last_episode_to_air?.runtime) ?? positive(d.next_episode_to_air?.runtime);
+}
+
+// Wert je Schlüssel (null = kein Wert → ans Ende) und Richtung (1 aufsteigend, -1 absteigend).
+const SORTERS = {
+  tmdb: { dir: -1, value: (it) => positive(it.rating) },
+  mine: { dir: -1, value: (it) => num(it.userRating) },
+  runtime: { dir: 1, value: (it, ctx) => positive(ctx.runtimeOf?.(it)) },
+  year: { dir: -1, value: (it) => (/^\d{4}$/.test(it.year ?? "") ? Number(it.year) : null) },
+  az: { dir: 1, value: (it) => (typeof it.title === "string" && it.title.trim() ? it.title.trim() : null) },
+};
+
+/**
+ * Reine, stabile Sortierung für Watchlist und Gesehen. items in Grundreihenfolge (zuletzt hinzugefügt zuerst);
+ * key aus SORT_KEYS; ctx.runtimeOf(item) → Minuten|null. Gleiche Werte behalten die Grundreihenfolge,
+ * Titel ohne Wert stehen am Ende (ebenfalls in Grundreihenfolge). „added“/unbekannt → Kopie in Grundreihenfolge.
+ */
+export function sortItems(items, key, ctx = {}) {
+  const list = [...(items || [])];
+  const s = SORTERS[key];
+  if (!s) return list;
+  const rows = list.map((it, i) => ({ it, i, v: s.value(it, ctx) }));
+  const cmp = key === "az"
+    ? (a, b) => a.localeCompare(b, "de", { sensitivity: "base" })
+    : (a, b) => (a - b) * s.dir;
+  rows.sort((a, b) => {
+    if (a.v == null || b.v == null) return (a.v == null) - (b.v == null) || a.i - b.i;
+    return cmp(a.v, b.v) || a.i - b.i;
+  });
+  return rows.map((r) => r.it);
+}

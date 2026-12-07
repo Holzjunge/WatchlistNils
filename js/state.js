@@ -21,6 +21,7 @@ export const state = {
   seenComments: {}, // Rohkommentare der Details-Liste: "tv:1100" → '{"s":2,"n":4}'
   seenRuntime: new Map(), // key → {minutes, episodes, totalSeasons, forSeasons, noRuntime, info: {genres, countries, created_by}} bzw. {failed:true}
   seenFilter: "all",
+  sort: { list: "added", seen: "added" }, // Sortierung je Reiter (views/sort.js, localStorage watchlist.sort.<tab>)
   // Freigegebenes Profil (öffentliche TMDB-Liste „Watchlist-App: Profil“).
   share: { listId: null, name: null, syncing: false, lastSync: null, checking: false },
   friends: [], // listIds der Freunde (Beschreibung der privaten Details-Liste)
