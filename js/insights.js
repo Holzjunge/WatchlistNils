@@ -303,6 +303,9 @@ export function summarize({ entries = [], minutesByKey = new Map(), info = new M
     countries: countries(rows, info),
     topShows: tvRows.filter((r) => r.minutes > 0).sort((a, b) => b.minutes - a.minutes || String(a.e.title).localeCompare(String(b.e.title), "de"))
       .slice(0, TOP_LIST).map(item),
+    // Filme und Serien gemeinsam nach Stunden im Zeitraum (Start-Kachel, Story-Hintergrund)
+    topTitles: rows.filter((r) => r.minutes > 0).sort((a, b) => b.minutes - a.minutes || String(a.e.title).localeCompare(String(b.e.title), "de"))
+      .slice(0, TOP_LIST).map(item),
     rewatchChamps: rows.filter((r) => r.count > 1).sort((a, b) => b.count - a.count || b.minutes - a.minutes)
       .slice(0, TOP_LIST).map(item),
     longestMovies: movieRows.filter((r) => r.runtime > 0).sort((a, b) => b.runtime - a.runtime)

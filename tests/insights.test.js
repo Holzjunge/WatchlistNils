@@ -220,6 +220,16 @@ test("Top-Listen: Serien, Rewatches, längste Filme", () => {
   assert.deepEqual(y.longestMovies.map((x) => x.key), ["movie:2"]);
 });
 
+test("Top-Titel: Filme und Serien gemeinsam nach Minuten im Zeitraum", () => {
+  const all = run(null).topTitles;
+  assert.ok(all.length > 0 && all.every((x, i) => x.minutes > 0 && (i === 0 || all[i - 1].minutes >= x.minutes)));
+  assert.equal(all[0].key, "tv:5");
+  assert.ok(all.some((x) => x.mediaType === "movie") && all.some((x) => x.mediaType === "tv"));
+  const y = run(2025).topTitles;
+  assert.ok(y.every((x) => x.minutes > 0));
+  assert.deepEqual(new Set(y.map((x) => x.key)).size, y.length);
+});
+
 // ---------- Personen ----------
 
 test("Schauspieler: erst ab 2 Titeln, nach Titeln, dann Minuten; doppelt im selben Titel zählt einmal", () => {

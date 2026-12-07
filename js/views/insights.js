@@ -10,7 +10,7 @@ import { $, el, emptyState } from "../ui.js";
 import { handleError, pooled, today } from "../actions.js";
 import { currentTotals } from "./seen.js";
 import { openDetail } from "./detail.js";
-import { recap, actorCard, updateCard, trackBusy } from "./insightsCards.js";
+import { recap, startTile, actorCard, updateCard, trackBusy } from "./insightsCards.js";
 import { columnChart, barList, topList, expandable, fmtTime, num } from "./insightsCharts.js";
 import { renderUndated } from "./insightsUndated.js";
 
@@ -378,7 +378,6 @@ function draw(resetScroll) {
   if (ui.year === undefined) ui.year = years.includes(current) ? current : null;
   if (ui.year != null && !years.includes(ui.year)) ui.year = null;
   yearChips(years);
-  $("insights-heading").textContent = ui.year != null ? `Dein Jahr ${ui.year}` : "Alle Zeiten";
 
   const s = compute();
   renderUndated(note, state.seen, ui);
@@ -386,7 +385,8 @@ function draw(resetScroll) {
   const busyLine = $("insights-busy");
   busyLine.hidden = !busy;
   if (busy && busyLine.textContent !== busy.line) busyLine.textContent = busy.line; // nur bei Änderung setzen
-  target.replaceChildren(recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), sections(s, ui.year));
+  target.replaceChildren(...[startTile({ s, year: ui.year, busy: busy?.mark }), // Zeitraum steht im Titel der Kachel
+    recap(s, { year: ui.year, busy: busy?.mark, onOpen: openTitle, scrollLeft }), sections(s, ui.year)].filter(Boolean));
 }
 
 export function bindInsights() {

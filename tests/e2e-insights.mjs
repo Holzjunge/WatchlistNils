@@ -1,8 +1,9 @@
 // End-to-End-Checks für die Statistik-Seite (Rückblick): Öffnen über die Stunden-Box, Besetzung nachladen und
 // Abbruch, Jahr-Wähler mit aus dem Mock berechneten Zahlen (inkl. Serie über die Jahresgrenze), Titel ohne Datum,
-// Genre-Umschalter, Top-Liste → Detail, Liste der Titel ohne Datum (Datum nachtragen), 360 px, Screenshots.
+// Start-Kachel und Duoton-Karten, Genre-Umschalter, Top-Liste → Detail, Liste der Titel ohne Datum (Datum nachtragen), 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
+import { recapHelpers, tmdbOnly, playStubChecks } from "./e2e-insightsRecap.mjs";
 
 const READ = "READ_IN";
 const ACC = "acc_in";
@@ -76,11 +77,16 @@ const res = (key, extra = {}) => {
     ...(type === "movie" ? { title: t.title, release_date: `${t.year}-05-01` } : { name: t.title, first_air_date: `${t.year}-05-01` }), ...extra };
 };
 const COLORS = [["#3b2f5c", "#c06c84"], ["#1f4e5f", "#79c2a8"], ["#5c3d2e", "#e0a458"], ["#2b2d42", "#8d99ae"], ["#4a1c40", "#ee6f57"]];
+// Poster-Attrappe mit vollem Tonwertumfang (heller Himmel, dunkle Silhouette, Titelzeilen), damit das Duoton prüfbar aussieht.
 function img(p) {
   let h = 0;
   for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const [a, b] = COLORS[h % COLORS.length];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="300" height="450" fill="url(#g)"/><circle cx="${80 + (h % 140)}" cy="160" r="70" fill="#fff" opacity=".13"/></svg>`;
+  const x = 70 + (h % 160), y = 230 + (h % 60);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${b}"/><stop offset=".7" stop-color="${a}"/><stop offset="1" stop-color="#000"/></linearGradient></defs><rect width="300" height="450" fill="url(#g)"/>`
+    + `<circle cx="${x}" cy="130" r="${48 + (h % 30)}" fill="#fff" opacity=".85"/><path d="M0 ${y} Q${x} ${y - 90} 300 ${y + 20} V450 H0Z" fill="#0a0a0a"/>`
+    + `<ellipse cx="${300 - x}" cy="${y - 10}" rx="26" ry="34" fill="#0a0a0a"/><rect x="${300 - x - 34}" y="${y + 20}" width="68" height="120" rx="20" fill="#0a0a0a"/>`
+    + `<rect x="40" y="370" width="220" height="22" fill="#fff" opacity=".9"/><rect x="80" y="402" width="140" height="8" fill="#fff" opacity=".6"/></svg>`;
 }
 
 export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) {
@@ -174,6 +180,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     return Object.fromEntries([...(box?.querySelectorAll("table tbody tr") || [])].map((r) => [...r.cells].map((c) => c.textContent.trim())));
   });
   const year = async (label) => { await page.click(`#insights-years .chip:has-text("${label}")`); await page.waitForTimeout(50); };
+  const { tile, duo } = recapHelpers(page);
   const imgsReady = () => page.waitForFunction(() => [...document.querySelectorAll("img")]
     .filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })
     .every((i) => i.complete));
@@ -207,13 +214,26 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     check("Statistik: Besetzung vollständig, je Titel genau eine Anfrage", creditCalls === 13, String(creditCalls));
     check("Statistik: höchstens 3 Besetzungs-Anfragen gleichzeitig", maxInFlight <= 3 && maxInFlight >= 1, String(maxInFlight));
     const nowYear = new Date().getFullYear();
-    const expDefault = [2025, 2026].includes(nowYear) ? `Dein Jahr ${nowYear}` : "Alle Zeiten";
-    check("Statistik: Standard ist das aktuelle Jahr (falls mit Daten)", (await text("#insights-heading")) === expDefault, await text("#insights-heading"));
+    const expDefault = [2025, 2026].includes(nowYear) ? `Dein Jahr ${nowYear}` : "Deine Watchlist-Geschichte";
+    check("Statistik: Standard ist das aktuelle Jahr (falls mit Daten)", (await tile()).title === expDefault, (await tile()).title);
+    check("Statistik: Überschrift „Statistik“", (await text("#insights-heading")) === "Statistik", await text("#insights-heading"));
     const chips = await texts("#insights-years .chip");
     check("Statistik: Jahr-Chips „2026 · 2025 · Alle Zeiten“", chips.join(" · ") === "2026 · 2025 · Alle Zeiten", chips.join(" · "));
 
     // ---------- 3. Jahr 2026 (Rechnung oben im Kommentar) ----------
     await year("2026");
+    let t = await tile();
+    check("2026: Start-Kachel zuerst, „Dein Jahr 2026“, „Rückblick ansehen“ mit Play-Icon", t.first && t.title === "Dein Jahr 2026" && t.play === "Rückblick ansehen" && t.icon, JSON.stringify(t));
+    // meiste Stunden 2026: Dark 999, Babylon Berlin 800, Der Pass 400, Oppenheimer 360, Schuh des Manitu 261, Anatomie 151
+    check("2026: Collage aus 6 TMDB-Postern, meistgeschaute zuerst", t.posters.length === 6 && tmdbOnly(t.posters)
+      && ["/tv10.jpg", "/tv11.jpg", "/tv13.jpg", "/movie1.jpg", "/movie6.jpg", "/movie4.jpg"].every((f, i) => t.posters[i].endsWith(f)), t.posters.join());
+    let d = await duo("Meistgeschaute Serie");
+    check("2026: Serien-Karte im Duoton (TMDB-Poster, Graustufen, Text auf dem Boden)", d && /has-media/.test(d.cls) && tmdbOnly([d.src]) && d.src.endsWith("/tv10.jpg")
+      && /grayscale\(1\)/.test(d.filter) && d.floor, JSON.stringify(d));
+    d = await duo("Lieblingsschauspieler");
+    check("2026: Schauspieler-Karte mit Foto im Duoton", d && /has-media/.test(d.cls) && tmdbOnly([d.src]) && d.src.endsWith("/louis.jpg"), JSON.stringify(d));
+    d = await duo("Lieblingsgenre");
+    check("2026: Karte ohne Bild = Gel-Fläche (kein img)", d && /no-media/.test(d.cls) && d.src === null, JSON.stringify(d));
     check("2026: 53 Stunden", (await hours()) === "53", await hours());
     check("2026: 5 Filme, 3 Serien, 42 Folgen", (await facts()) === "5 Filme, 3 Serien, 42 Folgen", await facts());
     check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
@@ -232,16 +252,24 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
 
     // ---------- 4. Jahr 2025: Dezember-Anteil von Dark ----------
     await year("2025");
+    t = await tile();
+    check("2025: Start-Kachel „Dein Jahr 2025“ mit den 4 Postern des Jahres", t.title === "Dein Jahr 2025" && t.posters.length === 4 && tmdbOnly(t.posters)
+      && t.posters[0].endsWith("/tv10.jpg"), JSON.stringify(t));
     check("2025: 18 Stunden", (await hours()) === "18", await hours());
     check("2025: 2 Filme, 2 Serien, 20 Folgen", (await facts()) === "2 Filme, 2 Serien, 20 Folgen", await facts());
     check("2025: stärkster Monat Dezember (Dark 431 Min.)", (await card("Stärkster Monat", "figure")) === "Dezember" && (await card("Stärkster Monat", "sub")) === "7 Std. in einem Monat", await card("Stärkster Monat", "sub"));
     tbl = await chartTable();
     check("2025: Dezember 7 Std., August 6 Std.", tbl["Dezember 2025"] === "7 Std." && tbl["August 2025"] === "6 Std.", JSON.stringify(tbl));
     check("2025: Lieblingsschauspielerin Lisa Vicari (2 Titel)", (await card("Lieblingsschauspieler", "name")) === "Lisa Vicari" && (await card("Lieblingsschauspieler", "sub")).startsWith("in 2 deiner Titel"), await card("Lieblingsschauspieler", "name"));
+    d = await duo("Lieblingsschauspieler");
+    check("2025: Lisa Vicari ohne Foto → Karte ohne Bild (Gel-Fläche, Initialen)", d && /no-media/.test(d.cls) && d.src === null
+      && (await page.textContent(".scene-actor .scene-initials")) === "LV", JSON.stringify(d));
 
     // ---------- 5. Alle Zeiten: Titel ohne Datum zählt mit ----------
     await year("Alle Zeiten");
-    check("Alle Zeiten: Überschrift", (await text("#insights-heading")) === "Alle Zeiten");
+    t = await tile();
+    check("Alle Zeiten: Start-Kachel „Deine Watchlist-Geschichte“ mit 6 TMDB-Postern", t.title === "Deine Watchlist-Geschichte" && t.posters.length === 6
+      && tmdbOnly(t.posters) && t.posters[0].endsWith("/tv10.jpg"), JSON.stringify(t));
     check("Alle Zeiten: 73 Stunden (= Gesehen)", (await hours()) === "73", await hours());
     check("Alle Zeiten: 9 Filme, 4 Serien, 62 Folgen", (await facts()) === "9 Filme, 4 Serien, 62 Folgen", await facts());
     check("Alle Zeiten: Hinweis „2 Titel ohne Datum anzeigen“, fehlen in den Jahren", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
@@ -282,15 +310,16 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     check("Statistik: kein horizontales Scrollen bei 360 px (Alle Zeiten)", await noHScroll(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     await year("2026");
     check("Statistik: kein horizontales Scrollen bei 360 px (2026)", await noHScroll(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
+    await playStubChecks(page, check, 2026);
 
-    // ---------- 9. Screenshot 1280 (Karten und Beginn der Diagramme) ----------
+    // ---------- 9. Screenshot 1280 (Start-Kachel und erste Kartenreihe) ----------
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(200);
-    // so weit scrollen, dass unter den Karten noch der Anfang der Diagramme zu sehen ist
-    await page.evaluate(() => {
-      const r = document.querySelector("#insights-body .recap").getBoundingClientRect();
-      window.scrollTo(0, Math.max(0, r.bottom + window.scrollY - (window.innerHeight - 300)));
-    });
+    check("1280: Start-Kachel zweispaltig (Titel links, Collage rechts)", await page.evaluate(() => {
+      const [c, h] = [".recap-start .intro-collage", ".recap-start .intro-title"].map((q) => document.querySelector(q).getBoundingClientRect());
+      return h.right <= c.left && document.documentElement.scrollWidth <= innerWidth;
+    }));
+    await page.evaluate(() => window.scrollTo(0, document.querySelector(".recap-start").getBoundingClientRect().top + window.scrollY - 92));
     await page.waitForTimeout(100);
     await imgsReady();
     await page.screenshot({ path: path.join(SHOTS, "statistik-1280.png") });
