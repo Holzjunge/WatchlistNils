@@ -87,6 +87,8 @@ Screenshots: `tests/screenshots/statistik-390.png` (Statistik mit Start-Kachel).
 
 **„Rückblick ansehen“** auf der Start-Kachel spielt deinen Rückblick für den gewählten Zeitraum **im Vollbild** ab, wie eine Story: nach einem kurzen Vorfilm (Countdown 3-2-1) der Vorspann „Dein Jahr …“, dann je eine Szene für Stunden, Lieblingsgenre, Serie, Monat, Schauspieler, Jahrzehnt, Land und Rewatch-Champion (Szenen ohne Daten fallen weg) und am Ende die **Eintrittskarte** mit allen Zahlen. Jede Szene steht etwa 6 Sekunden; die Balken oben zeigen den Fortschritt.
 
+Das **Lieblingsgenre** erscheint als Wand aus Postern dieses Genres mit einem Anteilsbalken der Top-Genres, das **Lieblingsjahrzehnt** als Filmstreifen mit Zeitstrahl über alle Jahrzehnte und deinem ältesten Titel. Das **Top-Land** zeigt bis zu drei Länder als Stempel auf einer Reisepass-Seite; dieselben Motive stehen auch in der Kartenreihe der Statistik.
+
 - **Tippen:** rechts oder in der Mitte weiter, im linken Drittel zurück (Tippen während des Countdowns beendet ihn).
 - **Gedrückt halten** pausiert, solange der Finger liegt.
 - **Nach unten wischen** schließt die Story, ebenso **✕** oben rechts.

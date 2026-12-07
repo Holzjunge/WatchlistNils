@@ -4,10 +4,9 @@
 //   Jahrzehnt: Filmstreifen mit bis zu 3 Postern, auf dem Boden ein lückenloser Zeitstrahl und der älteste Titel.
 //   Land:      Reisepass-Seite (Guilloche in CSS) mit bis zu 3 Stempeln als Text (Flagge, Name), darunter „+ N weitere“.
 // Fällt ein Poster aus, wird das Raster neu verteilt; ohne Poster bleibt die Gel-Fläche. Nur textContent.
-// Nur Funktionsdeklarationen auf oberster Ebene: recapScenes.js importiert diese Datei (zyklisch, siehe dort).
 import { el } from "../ui.js";
 import { num, fmtTime } from "./insightsCharts.js";
-import { frame, duo, tmdbImage, plural, pct, label, name, sub, figure } from "./recapScenes.js";
+import { frame, duo, tmdbImage, plural, pct, label, name, sub, figure } from "./recapFrame.js";
 
 /** Poster der Raster: w342 in Karten (wie überall, offline gecacht), w500 in der Story. Nur TMDB. */
 function gridUrls(list, size, n) {
