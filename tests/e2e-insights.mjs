@@ -72,8 +72,7 @@ const T = {
  *         Genre Serien: Drama (333+400+133 = 867 von 2199 = 39 %), danach Krimi
  *         Jahrzehnte: 2010er = Dark, Babylon Berlin, Der Pass (3 Serien, 2199 Min.) vor 2020er (3 Filme, 609 Min.)
  *         Länder: DE 41 Std. mit 3 Filmen und 3 Serien (Oppenheimer US/GB, Anatomie FR fehlen dort)
- *   2025: Lieblingsfilm Im Westen nichts Neues (8,5 > Toni Erdmann 7,5) · je Art 2 Titel mit Genre → beide Genre-Szenen
- *   Alle Zeiten: Oppenheimer (9, 2×) vor Anatomie (9, 1×)
+ *   2025: Lieblingsfilm Im Westen nichts Neues (8,5 > Toni Erdmann 7,5) · je Art 2 Titel mit Genre → beide Genre-Szenen · Alle Zeiten: Oppenheimer (9, 2×) vor Anatomie (9, 1×)
  * Datum nachtragen (Abschnitt 10, Jahr 2026): Balance → 2026-06-01: 6 Filme, 3150 + 7 = 3157 Min. → „53“;
  *        Das Boot → 2026-01-05: 7 Filme, 3157 + 149 = 3306 Min. → „55“, kein Hinweis mehr.
  */
@@ -242,7 +241,6 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
       && /grayscale\(1\)/.test(d.filter) && d.floor, JSON.stringify(d));
     d = await duo("Lieblingsschauspieler");
     check("2026: Schauspieler-Karte mit Foto im Duoton", d && /has-media/.test(d.cls) && tmdbOnly([d.src]) && d.src.endsWith("/louis.jpg"), JSON.stringify(d));
-    // v10: Genre je Art (Filme plum, Serien violet), keine Gesamt-Genre-Karte
     d = await duo("Lieblingsgenre bei Filmen");
     check("2026: Genre-Karte Filme = Wand aus den 3 Drama-Filmen (nach Stunden), plum, Text auf dem Boden", d && /has-media/.test(d.cls) && /gel-plum/.test(d.cls)
       && d.wall.length === 3 && tmdbOnly(d.wall) && ["/movie1.jpg", "/movie4.jpg", "/movie2.jpg"].every((f, i) => d.wall[i].endsWith(f)) && d.floor, JSON.stringify(d));
