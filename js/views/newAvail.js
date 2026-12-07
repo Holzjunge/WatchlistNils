@@ -4,7 +4,7 @@
 //
 // „Meine Dienste“ geändert: es wird NICHT neu verglichen, nur die vorhandenen Marken werden neu gefiltert
 // (activeMarks). Der Snapshot merkt sich alle Streaming-Dienste, darum entstehen aus alten Daten nie Marken.
-import { state, hooks, keyOf, onDetailsLoaded, onMyProvidersChanged } from "../state.js";
+import { state, hooks, keyOf, onDetailsLoaded, onMyProvidersChanged, onWatchlistChanged } from "../state.js";
 import { toast } from "../ui.js";
 import { myProviders } from "../myProviders.js";
 import { diffSnapshot, activeMarks, parseSnapshot, shrinkSnapshot, localDay } from "../newProviders.js";
@@ -12,6 +12,7 @@ import { diffSnapshot, activeMarks, parseSnapshot, shrinkSnapshot, localDay } fr
 export const SNAP_KEY = "watchlist.providerSnap."; // + Konto
 export const TOAST_KEY = "watchlist.newToast."; // + Konto (sessionStorage)
 const RUN_DELAY = 250;
+const FALLBACK_MS = 15000; // hängt ein Titel, wird danach trotzdem verglichen (er zählt als „nicht geladen“)
 
 let account = null; // Konto, zu dem snap/marks gehören
 let ready = false; // „Meine Dienste“ für dieses Konto gelesen
@@ -19,6 +20,7 @@ let snap = null; // zuletzt verglichener Snapshot (null = noch kein Lauf in dies
 let marks = new Map(); // key → [Provider-IDs] (heute gültig, passend zu Meine Dienste)
 const lastLabel = new Map(); // key|IDs → letzter Text mit Dienstname (Rückgängig lädt die Anbieter neu)
 let timer = null;
+let fallbackTimer = null;
 let onShow = () => {};
 
 const isQuota = (err) => err?.name === "QuotaExceededError" || err?.name === "NS_ERROR_DOM_QUOTA_REACHED" || err?.code === 22;
@@ -79,14 +81,21 @@ export function decorateNew(card, item) {
     }
     badge.textContent = label;
   }
-  poster.setAttribute("aria-label", label ? `Details zu ${item.title} – ${label}` : `Details zu ${item.title}`);
+  const text = label ? `Details zu ${item.title} – ${label}` : `Details zu ${item.title}`;
+  // Im Auswahl-Modus steht dort „… auswählen“; das Original liegt in dataset.label (selection.js stellt es wieder her).
+  if (poster.dataset.label != null) poster.dataset.label = text;
+  else poster.setAttribute("aria-label", text);
 }
 
-function refresh() {
+function syncBadges() {
   for (const it of state.items) {
     const card = state.cards.get(keyOf(it));
     if (card) decorateNew(card, it);
   }
+}
+
+function refresh() {
+  syncBadges();
   hooks.renderList();
 }
 
@@ -107,10 +116,14 @@ function maybeToast() {
   toast(`${n} Titel neu bei deinen Diensten`, "info", { action: { label: "Zeigen", onClick: () => onShow() }, ms: 8000 });
 }
 
-function run() {
+/** force: nach FALLBACK_MS auch mit noch ladenden Titeln (die behalten ihren alten Stand). */
+function run({ force = false } = {}) {
   timer = null;
-  if (!ready || account !== state.settings.accountId || !state.loaded || !state.items.length) return;
-  if (!state.items.every(settled)) return; // erst, wenn alle Anbieter da sind (oder fehlgeschlagen)
+  if (!ready || account !== state.settings.accountId || !state.loaded) return;
+  if (!force && !state.items.every(settled)) return; // erst, wenn alle Anbieter da sind (oder fehlgeschlagen)
+  clearTimeout(fallbackTimer);
+  fallbackTimer = null;
+  // Leere Watchlist: Snapshot leeren, sonst würde ein später wieder hinzugefügter Titel mit alten Daten verglichen.
   const current = new Map(state.items.map((it) => [keyOf(it), it.providersFailed || !it.providers ? null : streamIds(it.providers)]));
   const today = localDay();
   const res = diffSnapshot(snap || readSnap(account), current, myProviders(), today);
@@ -126,6 +139,19 @@ function schedule() {
   timer = setTimeout(run, RUN_DELAY);
 }
 
+function detailsLoaded() {
+  syncBadges(); // Dienstnamen im Badge, sobald die Anbieter eines Titels da sind
+  schedule();
+}
+
+/** Gespeicherte Marken sofort zeigen (vor dem Vergleich, der auf alle Anbieter wartet). */
+function applyStored() {
+  const s = snap || readSnap(account);
+  if (!s) return;
+  setMarks(activeMarks(s, myProviders(), localDay()));
+  refresh();
+}
+
 function myProvidersChanged() {
   if (account !== state.settings.accountId) return;
   const s = snap || readSnap(account);
@@ -137,7 +163,9 @@ function myProvidersChanged() {
 /** Start/Kontowechsel (vor dem Laden der Watchlist): Zustand des bisherigen Kontos vergessen. */
 export function resetNewAvailable() {
   clearTimeout(timer);
+  clearTimeout(fallbackTimer);
   timer = null;
+  fallbackTimer = null;
   account = state.settings.accountId;
   ready = false;
   snap = null;
@@ -149,6 +177,9 @@ export function resetNewAvailable() {
 export function newAvailableReady(acc) {
   if (acc !== account || acc !== state.settings.accountId) return;
   ready = true;
+  applyStored();
+  clearTimeout(fallbackTimer);
+  fallbackTimer = setTimeout(() => { fallbackTimer = null; run({ force: true }); }, FALLBACK_MS);
   schedule();
 }
 
@@ -157,6 +188,8 @@ export function bindNewAvailable({ show }) {
   onShow = show;
   // Nur nach geladenen Anbietern vergleichen, nicht beim Entfernen: so übersteht eine Marke „Rückgängig“
   // (entfernte Titel fallen beim nächsten Lauf aus dem Snapshot).
-  onDetailsLoaded(schedule);
+  onDetailsLoaded(detailsLoaded);
+  // Geladene leere Watchlist (kein detailsLoaded): Snapshot leeren. Entfernen des letzten Titels zählt auch.
+  onWatchlistChanged(() => { if (state.loaded && !state.items.length) schedule(); });
   onMyProvidersChanged(myProvidersChanged);
 }

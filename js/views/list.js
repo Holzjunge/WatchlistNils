@@ -96,7 +96,7 @@ function renderChips() {
       b.chipId = "new";
       return b;
     };
-    box.replaceChildren(...(options.length
+    box.replaceChildren(...(options.length || fresh
       ? [chip(null, "Alle Anbieter"), ...(fresh ? [newChip()] : []), ...options.map((o) => chip(o.id, o.name))] : []));
   }
   for (const b of box.children) {

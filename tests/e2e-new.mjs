@@ -209,11 +209,18 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
     check("Neu: Netflix bei Alpha wieder weg → Marke weg", (await badges()).length === 0 && !s5.marks["movie:901"]);
     fail500.clear();
 
-    // ---------- 6. Löschen mit Marke ----------
+    // ---------- 6. Netflix kommt nach einem Tag Pause zurück: keine Marke ----------
     phase = "B";
+    check("Neu: weggefallener Dienst im Snapshot gemerkt (gone)", await page.evaluate((k) => !!JSON.parse(localStorage.getItem(k)).titles["movie:901"].gone?.["8"], SNAP));
+    await page.reload();
+    await load();
+    await waitRun(4);
+    check("Neu: Netflix wieder da nach kurzem Wegfall → keine Marke", (await badges()).length === 0 && (await chipNew()) === null, JSON.stringify(await badges()));
+
+    // ---------- 7. Löschen mit Marke ----------
     await page.evaluate((k) => {
       const s = JSON.parse(localStorage.getItem(k));
-      s.titles["movie:901"].p = [9]; // Netflix bei Alpha wieder „neu“
+      s.titles["movie:901"] = { p: [9], seen: s.titles["movie:901"].seen }; // Netflix bei Alpha wirklich neu
       localStorage.setItem(k, JSON.stringify(s));
     }, SNAP);
     await page.reload();
@@ -228,7 +235,7 @@ export async function runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR = n
     check("Neu: Rückgängig – Badge (gleich mit Dienstname) und Chip wieder da",
       (await chipNew()) === "Neu verfügbar (1)|false" && JSON.stringify(await badges()) === '["movie:901=Neu bei Netflix"]', JSON.stringify(await badges()));
 
-    // ---------- 7. 360 px ----------
+    // ---------- 8. 360 px ----------
     await page.setViewportSize({ width: 360, height: 740 });
     await page.click("#provider-chips .chip-new");
     check("Neu: 360 px – kein horizontales Scrollen, Badge passt aufs Poster", await noHScroll() && await page.evaluate(() => {

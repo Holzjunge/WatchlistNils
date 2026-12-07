@@ -157,3 +157,45 @@ test("shrinkSnapshot verwirft Titel ohne Marke, Marken bleiben", () => {
   assert.deepEqual(small.marks, snap.marks);
   assert.equal(shrinkSnapshot({ ...snap, titles: { "movie:1": snap.titles["movie:1"] } }), null);
 });
+
+test("Dienst fällt kurz weg und kommt zurück ([8] → [] → [8]): keine Marke", () => {
+  const s0 = base({ "movie:1": [NF] }, null, "2026-12-01");
+  const s1 = diffSnapshot(s0, { "movie:1": [] }, null, "2026-12-02").snap;
+  assert.deepEqual(s1.titles["movie:1"], { p: [], seen: "2026-12-02", gone: { [NF]: "2026-12-02" } });
+  const s2 = diffSnapshot(s1, { "movie:1": [NF] }, null, "2026-12-03");
+  assert.deepEqual(s2.newly, []);
+  assert.deepEqual(s2.snap.marks, {});
+  assert.deepEqual(s2.snap.titles["movie:1"], { p: [NF], seen: "2026-12-03" }); // zurück: nicht mehr in gone
+  // auch nach mehreren Läufen ohne den Dienst
+  const a = diffSnapshot(s0, { "movie:1": [] }, null, "2026-12-02").snap;
+  const b = diffSnapshot(a, { "movie:1": [] }, null, "2026-12-20").snap;
+  assert.deepEqual(diffSnapshot(b, { "movie:1": [NF] }, null, "2026-12-25").newly, []);
+});
+
+test("weggefallener Dienst nach mehr als 30 Tagen zurück → wieder neu", () => {
+  const s0 = base({ "movie:1": [NF] }, null, "2026-10-01");
+  const s1 = diffSnapshot(s0, { "movie:1": [] }, null, "2026-10-02").snap;
+  const s2 = diffSnapshot(s1, { "movie:1": [] }, null, "2026-11-10").snap; // gone vom 02.10. abgelaufen
+  assert.equal(s2.titles["movie:1"].gone, undefined);
+  assert.deepEqual(diffSnapshot(s2, { "movie:1": [NF] }, null, "2026-11-11").newly.map((m) => m.key), ["movie:1"]);
+});
+
+test("veralteter Eintrag (seen älter als 30 Tage oder fehlt): nur Grundlinie", () => {
+  const old = base({ "movie:1": [] }, null, "2026-10-01");
+  const r = diffSnapshot(old, { "movie:1": [NF] }, null, "2026-11-15");
+  assert.deepEqual(r.newly, []);
+  assert.deepEqual(r.snap.titles["movie:1"], { p: [NF], seen: "2026-11-15" });
+  const noSeen = { v: 1, titles: { "movie:1": { p: [] } }, marks: {} };
+  assert.deepEqual(diffSnapshot(noSeen, { "movie:1": [NF] }, null, D2).newly, []);
+  // genau 30 Tage: noch vergleichbar
+  assert.equal(diffSnapshot(base({ "movie:1": [] }, null, "2026-11-01"), { "movie:1": [NF] }, null, "2026-12-01").newly.length, 1);
+});
+
+test("gone wird beim Lesen geprüft und begrenzt", () => {
+  const gone = { 8: D1, x: D1, 9: "nie", 0: D1 };
+  for (let i = 100; i < 200; i++) gone[i] = D1;
+  const s = parseSnapshot({ v: 1, titles: { "movie:1": { p: [], seen: D1, gone } }, marks: {} });
+  const ids = Object.keys(s.titles["movie:1"].gone);
+  assert.equal(ids.length, MAX_IDS);
+  assert.ok(ids.includes("8") && !ids.includes("x") && !ids.includes("9") && !ids.includes("0"));
+});
