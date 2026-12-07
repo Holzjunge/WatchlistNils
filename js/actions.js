@@ -1,16 +1,15 @@
 // Gemeinsame Helfer für alle Ansichten: Fehlerbehandlung, Detail-Cache, Watchlist ändern.
-import { loadSettings, saveSettings, clearSession } from "./store.js";
+import { loadSettings, saveSettings } from "./store.js";
 import { state, hooks, keyOf, onList } from "./state.js";
 import { $, toast } from "./ui.js";
 import { reinsertAt, createKeyChain } from "./logic.js";
 import { isOfflineError, OFFLINE_ERROR } from "./pwa.js";
+import { handleAuthError } from "./authCheck.js";
 
 export function handleError(err, context) {
   console.warn(context, err);
-  if (err?.status === 401) {
-    clearSession();
-    state.settings = loadSettings();
-    hooks.showSetup("Deine Anmeldung ist abgelaufen oder der Lesezugriffstoken ist ungültig. Bitte melde dich neu an.");
+  if (err?.status === 401) { // erst Gegenprobe (authCheck.js), abgemeldet wird nur bei wirklich ungültiger Anmeldung
+    handleAuthError(err, context);
     return;
   }
   if (isOfflineError(err)) {

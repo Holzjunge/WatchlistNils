@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "6884939c6193";
+  const VERSION = "b25e451dc1d4";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -30,6 +30,7 @@
     "./img/icons/icon-maskable-512.png",
     "./js/actions.js",
     "./js/app.js",
+    "./js/authCheck.js",
     "./js/compare.js",
     "./js/creditsCache.js",
     "./js/importCsv.js",

@@ -32,6 +32,7 @@ export const state = {
 // Helfer keine Imports aus Ansichten (keine Zirkelimporte).
 export const hooks = {
   showSetup: () => {},
+  startSession: () => {}, // mit den gespeicherten Einstellungen neu starten (app.js)
   renderList: () => {},
   loadDetails: () => {},
   renderSeen: () => {},

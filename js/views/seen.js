@@ -60,9 +60,12 @@ export async function loadSeen() {
   const loadFailed = !!commentsError;
   if (commentsError) {
     if (seq !== loadSeq) return;
-    if (commentsError.status === 401) { handleError(commentsError, "Gesehen laden"); return; }
-    console.warn("Gesehen-Details", commentsError);
-    toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
+    // 401 nur auf der Details-Liste: Gegenprobe in handleError; die Bewertungen trotzdem zeigen (wie bei anderen Fehlern).
+    if (commentsError.status === 401) handleError(commentsError, "Gesehen-Details laden");
+    else {
+      console.warn("Gesehen-Details", commentsError);
+      toast("Staffeln und Anzahl der Sichtungen konnten nicht geladen werden.", "error");
+    }
   }
   if (seq !== loadSeq) return;
   state.seenComments = comments;

@@ -17,6 +17,7 @@ import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runNewE2E } from "./e2e-new.mjs";
 import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
+import { runAuthE2E } from "./e2e-auth.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -145,7 +146,7 @@ async function mockNetwork(context) {
       const b = JSON.parse(route.request().postData() || "{}");
       return b.access_token === "acc_1" ? json(route, 200, { success: true, session_id: "sess_1" }) : json(route, 401, { status_message: "Invalid token" });
     }
-    if (p === "/account") return json(route, 200, { id: 42 });
+    if (p === "/account") return failSearchWith401 ? json(route, 401, { status_code: 3, status_message: "Authentication failed" }) : json(route, 200, { id: 42 });
     let m;
     if ((m = p.match(/^\/account\/42\/watchlist\/(movies|tv)$/))) {
       const list = watchlist[m[1] === "movies" ? "movie" : "tv"];
@@ -184,7 +185,7 @@ async function mockNetwork(context) {
       return json(route, 200, { success: true, status_code: 1 });
     }
     if (p === "/search/multi") {
-      if (failSearchWith401) return json(route, 401, { status_message: "Invalid API key" });
+      if (failSearchWith401) return json(route, 401, { status_code: 7, status_message: "Invalid API key" });
       return json(route, 200, { page: 1, total_pages: 1, results: [{ id: 999, media_type: "person", name: "Dune Person" }, searchHit] });
     }
     if ((m = p.match(/^\/(movie|tv)\/(\d+)$/))) {
@@ -427,7 +428,7 @@ try {
   if (await page.locator("#detail[open]").count()) await page.evaluate(() => document.querySelector("#detail").close());
   await page.click('#tabs [data-view="list"]');
 
-  // 7. 401 führt zurück zur Einrichtung
+  // 7. 401 führt zurück zur Einrichtung (auch die Gegenprobe /account antwortet 401)
   expect401 = true;
   failSearchWith401 = true;
   await page.fill("#search-input", "matrix");
@@ -437,6 +438,8 @@ try {
   check("Meldung zur abgelaufenen Anmeldung", (await page.textContent("#setup-message")).includes("abgelaufen"));
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
   check("Session gelöscht, Lesezugriffstoken bleibt", after.sessionId === null && after.accessToken === null && after.readToken === READ_TOKEN);
+  check("Technische Info nennt Kontext, Pfad und Code", (await page.textContent("#setup-tech")) === "Technische Info: Suche – /3/search/multi – Code 7", await page.textContent("#setup-tech"));
+  failSearchWith401 = false;
 
   // 8. Altes v3-Setup (nur API-Schlüssel) → Hinweis zum neuen Anmelden
   await page.evaluate(() => localStorage.setItem("watchlist.settings", JSON.stringify({ apiKey: "OLD", sessionId: "s", accountId: 1 })));
@@ -456,6 +459,7 @@ try {
   await tab.waitForSelector("#app:not([hidden])");
   const tabSettings = await tab.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")));
   check("Login im neuen Tab über localStorage-Token abgeschlossen", tabSettings.accessToken === "acc_1" && tabSettings.sessionId === "sess_1", JSON.stringify(tabSettings));
+  check("Technische Info nach erfolgreicher Anmeldung gelöscht", await tab.evaluate(() => localStorage.getItem("watchlist.lastAuthError") === null));
   check("Gemerkter Login-Token nach Gebrauch gelöscht", await tab.evaluate(() => localStorage.getItem("watchlist.pendingLogin") === null && sessionStorage.getItem("watchlist.pendingToken") === null));
 
   // 10. Bereits angemeldet + fremde Rückkehr-Parameter: App zeigen, URL bereinigen
@@ -494,6 +498,9 @@ try {
 
   // 18. „Neu verfügbar“ (eigener Kontext und Mock, Anbieter ändern sich zwischen zwei Ladevorgängen). Screenshot nur mit SHOT_DIR=….
   await runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });
+
+  // 18b. 401 auf einem Nebenpfad meldet nicht ab; echte Abmeldung mit Technischer Info (eigener Kontext und Mock)
+  await runAuthE2E({ browser, ORIGIN, PAGE_URL, check });
 
   // 19. App fürs Handy: Manifest, Service Worker, Offline-Neuladen, Abmelden leert Caches (einziger Kontext mit SW)
   await runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, ROOT });

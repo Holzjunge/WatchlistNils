@@ -21,6 +21,7 @@ import { bindProvidersDialog, initMyProviders } from "./views/providersDialog.js
 import { bindTonight, resetTonight } from "./views/tonight.js";
 import { bindNewAvailable, resetNewAvailable, newAvailableReady } from "./views/newAvail.js";
 import { registerServiceWorker, clearDataCaches, bindOfflineBanner } from "./pwa.js";
+import { renderAuthInfo, clearAuthError } from "./authCheck.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -46,6 +47,7 @@ function showSetup(message, kind = "error") {
   msg.hidden = !message;
   msg.textContent = message || "";
   msg.className = kind === "info" ? "notice info" : "notice";
+  renderAuthInfo(); // „Technische Info“ zum letzten Abmelden wegen 401
   setLoginBusy(false);
 }
 
@@ -121,6 +123,7 @@ async function handlePendingFriend() {
 }
 
 hooks.showSetup = showSetup;
+hooks.startSession = () => startSession();
 
 // ---------- Anmeldung ----------
 
@@ -157,6 +160,7 @@ async function finishLogin(token) {
     const accountId = await createClient({ readToken, sessionId }).getAccountId();
     saveSettings({ accessToken, accountObjectId, sessionId, accountId, detailsListId: null, shareListId: null, shareName: null });
     state.settings = loadSettings();
+    clearAuthError();
     return true;
   } catch (err) {
     showSetup(err?.status === 401 || err?.status === 403
@@ -205,6 +209,7 @@ function bindEvents() {
   }
 
   $("logout-btn").addEventListener("click", () => {
+    clearAuthError();
     clearSession();
     state.settings = loadSettings();
     showSetup("Du bist abgemeldet.", "info");

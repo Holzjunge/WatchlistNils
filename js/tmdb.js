@@ -5,11 +5,22 @@ const BASE_V4 = "https://api.themoviedb.org/4";
 const LANGUAGE = "de-DE";
 
 export class TmdbError extends Error {
-  constructor(message, status) {
+  /** extra: {code: TMDB status_code, path: Endpunkt (maskiert, ohne Query), client: Client der Anfrage} */
+  constructor(message, status, { code = null, path = null, client = null } = {}) {
     super(message);
     this.name = "TmdbError";
     this.status = status;
+    this.code = code;
+    this.path = path;
+    // nicht aufzählbar: taucht nicht in JSON/Logs als ganzes Objekt auf
+    Object.defineProperty(this, "client", { value: client, enumerable: false, writable: true });
   }
+}
+
+/** Endpunkt für Diagnose: v3/v4-Präfix, Konto-IDs maskiert, nie Query (Session) oder Token. */
+export function maskPath(path, v4 = false) {
+  const clean = String(path || "").split("?")[0].replace(/\/account\/[^/]+/, "/account/…");
+  return (v4 ? "/4" : "/3") + clean;
 }
 
 const DETAILS_LIST_NAME = "Watchlist-App: Gesehen-Details";
@@ -17,6 +28,7 @@ const DETAILS_LIST_NAME = "Watchlist-App: Gesehen-Details";
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createClient({ readToken, accessToken, sessionId, fetchFn = (...a) => fetch(...a), sleep = defaultSleep }) {
+  let api = null; // der zurückgegebene Client: hängt an jedem Fehler (alte Session erkennen)
   // v3: Bearer readToken, language + session_id. v4: Bearer readToken (Auth) oder accessToken (Listen).
   async function request(method, path, { params = {}, body, session = false, v4 = false, token } = {}) {
     const url = new URL((v4 ? BASE_V4 : BASE_V3) + path);
@@ -40,7 +52,9 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     let data = null;
     try { data = await res.json(); } catch { /* leerer oder ungültiger Body */ }
     if (!res.ok) {
-      throw new TmdbError(data?.status_message || `TMDB-Fehler ${res.status}`, res.status);
+      throw new TmdbError(data?.status_message || `TMDB-Fehler ${res.status}`, res.status, {
+        code: Number.isInteger(data?.status_code) ? data.status_code : null, path: maskPath(path, v4), client: api,
+      });
     }
     return data;
   }
@@ -100,7 +114,7 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     return ok;
   }
 
-  return {
+  api = {
     async createRequestTokenV4(redirectTo) {
       const data = await request("POST", "/auth/request_token", { v4: true, body: { redirect_to: redirectTo } });
       return data.request_token;
@@ -257,4 +271,5 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
       });
     },
   };
+  return api;
 }
