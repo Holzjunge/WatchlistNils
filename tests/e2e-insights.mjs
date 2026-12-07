@@ -1,6 +1,6 @@
 // End-to-End-Checks für die Statistik-Seite (Rückblick): Öffnen über die Stunden-Box, Besetzung nachladen und
 // Abbruch, Jahr-Wähler mit aus dem Mock berechneten Zahlen (inkl. Serie über die Jahresgrenze), Titel ohne Datum,
-// Genre-Umschalter, Top-Liste → Detail, 360 px, Screenshots.
+// Genre-Umschalter, Top-Liste → Detail, Liste der Titel ohne Datum (Datum nachtragen), 360 px, Screenshots.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 
@@ -13,7 +13,7 @@ const CREDIT_DELAY = 400; // ms je Besetzungs-Antwort, damit Fortschritt und Abb
 const G = {
   drama: { id: 18, name: "Drama" }, hist: { id: 36, name: "Historie" }, krieg: { id: 10752, name: "Kriegsfilm" }, krimi: { id: 80, name: "Krimi" },
   kom: { id: 35, name: "Komödie" }, western: { id: 37, name: "Western" }, thr: { id: 53, name: "Thriller" },
-  scifi: { id: 10765, name: "Sci-Fi & Fantasy" }, myst: { id: 9648, name: "Mystery" },
+  scifi: { id: 10765, name: "Sci-Fi & Fantasy" }, myst: { id: 9648, name: "Mystery" }, anim: { id: 16, name: "Animation" },
 };
 const P = {
   louis: { id: 900, name: "Louis Hofmann", profile_path: "/louis.jpg" }, volker: { id: 901, name: "Volker Bruch", profile_path: "/volker.jpg" },
@@ -31,6 +31,7 @@ const T = {
   "movie:6": { title: "Der Schuh des Manitu", year: 2001, runtime: 87, genres: [G.kom, G.western], countries: ["DE"], c: { a: "2026-10-03", n: 3 }, cast: [P.bully], dir: [P.bully] },
   "movie:7": { title: "Lola rennt", year: 1998, runtime: 81, genres: [G.thr], countries: ["DE"], c: { a: "2026-02-14" }, cast: [], dir: [P.tykwer] },
   "movie:8": { title: "Das Boot", year: 1981, runtime: 149, genres: [G.krieg, G.drama], countries: ["DE"], c: null, cast: [], dir: [] },
+  "movie:9": { title: "Balance", year: 1989, runtime: 7, genres: [G.anim], countries: ["DE"], c: null, cast: [], dir: [] },
   "tv:10": { title: "Dark", year: 2017, seasons: [10, 8, 8], ep: 55, genres: [G.scifi, G.drama, G.myst], countries: ["DE"], c: { s: 3, a: "2025-12-10", b: "2026-02-20" }, cast: [P.louis, P.lisa],
     created_by: [{ id: 906, name: "Baran bo Odar", profile_path: "/baran.jpg" }, { id: 907, name: "Jantje Friese", profile_path: null }] },
   "tv:11": { title: "Babylon Berlin", year: 2017, seasons: [8, 8], ep: 50, genres: [G.krimi, G.drama], countries: ["DE"], c: { s: 2, a: "2026-04-01", b: "2026-05-15" }, cast: [P.volker], created_by: [P.tykwer] },
@@ -41,6 +42,7 @@ const T = {
  * Erwartete Zahlen (Laufzeit je Sichtung × Anzahl; Serien ohne „s“ zählen alle Staffeln, alle Folgen sind erschienen):
  *   Filme:  Oppenheimer 180×2 = 360 (2026-03) · Lehrerzimmer 98 (2026-02) · Im Westen 148 (2025-11) · Anatomie 151 (2026-07)
  *           Toni Erdmann 162 (2025-05) · Schuh des Manitu 87×3 = 261 (2026-10) · Lola rennt 81 (2026-02) · Das Boot 149 (OHNE Datum)
+ *           Balance 7 (Kurzfilm, OHNE Datum)
  *   Serien: Dark 26 Folgen × 55 = 1430 · Babylon Berlin 16 × 50 = 800 (2026-04-01…05-15)
  *           How to Sell Drugs 12 × 30 = 360 (2025-08) · Der Pass 8 × 50 = 400 (2026-09)
  *
@@ -56,13 +58,15 @@ const T = {
  * 2025:  Filme 148+162 = 310, Serien 431+360 = 791 → 1101 Min. = 18,35 Std. → „18“
  *        2 Filme, 2 Serien, Folgen 7,84 + 12 = 19,84 → 20
  *        stärkster Monat Dezember (431 Min. aus Dark ≈ 7 Std.); Lisa Vicari (Dark, How to Sell Drugs) 2 Titel, Louis nur 1
- * Alle Zeiten: 1101 + 3150 + Das Boot 149 = 4400 Min. = 73,3 Std. → „73“ (gleich der Gesamtsumme auf Gesehen)
- *        8 Filme, 4 Serien, 26+16+12+8 = 62 Folgen; Stunden pro Jahr 2025 = 18 Std., 2026 = 53 Std. (Das Boot fehlt dort)
+ * Alle Zeiten: 1101 + 3150 + Das Boot 149 + Balance 7 = 4407 Min. = 73,5 Std. → „73“ (gleich der Gesamtsumme auf Gesehen)
+ *        9 Filme, 4 Serien, 26+16+12+8 = 62 Folgen; Stunden pro Jahr 2025 = 18 Std., 2026 = 53 Std. (Das Boot, Balance fehlen dort)
  *        Louis und Lisa je 3 Titel; Minuten Louis 98+1430+400 = 1928 > Lisa 98+1430+360 = 1888 → Louis Hofmann
- *        Jahrzehnt 1980er nur hier (Das Boot, 1981, ohne Datum)
+ *        Jahrzehnt 1980er nur hier (Das Boot 1981, Balance 1989, ohne Datum)
  * Genres „Alle Zeiten“ (Minuten auf die Genres eines Titels geteilt):
  *        Stunden/Alle: Drama 180+98+74+75,5+81+74,5+476,7+400+180+133,3 = 1773 → 30 Std., Krimi 75,5+400+133,3 = 608,8 → 10 Std.
- *        Titel/Alle: Drama 10 · Titel/Serien: Drama 4, Krimi 2 · Titel/Filme: Drama 6, Komödie 2, Kriegsfilm 2
+ *        Titel/Alle: Drama 10 · Titel/Serien: Drama 4, Krimi 2 · Titel/Filme: Drama 6, Komödie 2, Kriegsfilm 2 (Animation 1)
+ * Datum nachtragen (Abschnitt 10, Jahr 2026): Balance → 2026-06-01: 6 Filme, 3150 + 7 = 3157 Min. → „53“;
+ *        Das Boot → 2026-01-05: 7 Filme, 3157 + 149 = 3306 Min. → „55“, kein Hinweis mehr.
  */
 
 const res = (key, extra = {}) => {
@@ -84,6 +88,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
   let creditCalls = 0;
   let inFlight = 0; // gleichzeitig offene Besetzungs-Anfragen
   let maxInFlight = 0;
+  const ratings = []; // gespeicherte Bewertungen (Gesehen-Dialog)
   const json = (route, status, body, delay = 0) => (delay ? new Promise((r) => setTimeout(r, delay)) : Promise.resolve())
     .then(() => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })).catch(() => {});
 
@@ -107,6 +112,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
       return json(route, 200, { page: 1, total_pages: 1, results: [] });
     }
     const q = p.replace(/^\/3/, "");
+    if (/^\/(movie|tv)\/\d+\/rating$/.test(q)) { ratings.push(q); return json(route, 201, { success: true }); }
     if (q === "/account") return json(route, 200, { id: 42, username: "nils" });
     if (/^\/account\/42\/watchlist\/(movies|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = q.match(/^\/account\/42\/rated\/(movies|tv)$/))) {
@@ -176,7 +182,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await page.goto(PAGE_URL);
     await page.waitForSelector("#app:not([hidden])");
     await page.click('#tabs [data-view="seen"]');
-    // Gesamtsumme auf Gesehen: 4400 Min. → 73 Std. (alle Laufzeiten geladen)
+    // Gesamtsumme auf Gesehen: 4407 Min. → 73 Std. (alle Laufzeiten geladen)
     await page.waitForFunction(() => /\b73 Std\./.test(document.querySelector("#seen-stats")?.textContent || ""), null, { timeout: 15000 });
     check("Statistik: Laufzeiten geladen, Gesehen zeigt 73 Std.", true);
 
@@ -184,21 +190,21 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await page.click("#seen-stats .stats-line");
     await page.waitForSelector("#insights-view:not([hidden])");
     check("Statistik: Tippen auf die Stunden-Box öffnet die Seite", await page.isHidden("#seen-main"));
-    await page.waitForFunction(() => /Lade Besetzung \d+ \/ 12 …/.test(document.querySelector("#insights-progress")?.textContent || ""), null, { timeout: 5000 });
-    check("Statistik: Fortschritt „Lade Besetzung x / 12 …“", true, await text("#insights-progress"));
+    await page.waitForFunction(() => /Lade Besetzung \d+ \/ 13 …/.test(document.querySelector("#insights-progress")?.textContent || ""), null, { timeout: 5000 });
+    check("Statistik: Fortschritt „Lade Besetzung x / 13 …“", true, await text("#insights-progress"));
     await page.click("#insights-back");
     check("Statistik: „Zurück“ zeigt wieder Gesehen", await page.isVisible("#seen-main") && await page.isHidden("#insights-view"));
     await page.waitForTimeout(100); // schon vor dem Klick gestartete Anfragen kommen noch an
     const afterBack = creditCalls;
     await page.waitForTimeout(CREDIT_DELAY * 3);
-    check("Statistik: nach „Zurück“ keine weiteren Besetzungs-Anfragen", creditCalls === afterBack && afterBack < 12, `${afterBack} → ${creditCalls}`);
+    check("Statistik: nach „Zurück“ keine weiteren Besetzungs-Anfragen", creditCalls === afterBack && afterBack < 13, `${afterBack} → ${creditCalls}`);
 
     // ---------- 2. Wieder öffnen: Rest nachladen, jeder Titel genau einmal ----------
     await page.click("#insights-open");
     await page.waitForFunction(() => /Lade Besetzung \d+ \/ \d+ …/.test(document.querySelector("#insights-progress")?.textContent || ""), null, { timeout: 5000 });
     await page.waitForSelector("#insights-progress[hidden]", { state: "attached", timeout: 15000 });
     await page.waitForTimeout(700); // gedrosseltes Neuzeichnen
-    check("Statistik: Besetzung vollständig, je Titel genau eine Anfrage", creditCalls === 12, String(creditCalls));
+    check("Statistik: Besetzung vollständig, je Titel genau eine Anfrage", creditCalls === 13, String(creditCalls));
     check("Statistik: höchstens 3 Besetzungs-Anfragen gleichzeitig", maxInFlight <= 3 && maxInFlight >= 1, String(maxInFlight));
     const nowYear = new Date().getFullYear();
     const expDefault = [2025, 2026].includes(nowYear) ? `Dein Jahr ${nowYear}` : "Alle Zeiten";
@@ -210,7 +216,9 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await year("2026");
     check("2026: 53 Stunden", (await hours()) === "53", await hours());
     check("2026: 5 Filme, 3 Serien, 42 Folgen", (await facts()) === "5 Filme, 3 Serien, 42 Folgen", await facts());
-    check("2026: Hinweis „1 Titel ohne Datum zählt hier nicht mit“", (await text("#insights-note")).startsWith("1 Titel ohne Datum zählt hier nicht mit – nachtragen über Import oder im Gesehen-Dialog"), await text("#insights-note"));
+    check("2026: Hinweis „2 Titel ohne Datum anzeigen“, zugeklappt", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
+      && (await page.getAttribute(".undated-toggle", "aria-expanded")) === "false" && await page.isHidden("#insights-undated"), await text(".undated-toggle"));
+    check("2026: Erklärung „Sie zählen hier nicht mit“", (await text(".undated-why")).startsWith("Sie zählen hier nicht mit, nur unter „Alle Zeiten“."), await text(".undated-why"));
     check("2026: stärkster Monat Januar (Dark-Anteil 607 Min.)", (await card("Stärkster Monat", "figure")) === "Januar" && (await card("Stärkster Monat", "sub")) === "10 Std. in einem Monat", await card("Stärkster Monat", "sub"));
     check("2026: Lieblingsschauspieler Louis Hofmann (3 Titel)", (await card("Lieblingsschauspieler", "name")) === "Louis Hofmann" && (await card("Lieblingsschauspieler", "sub")).startsWith("in 3 deiner Titel"), await card("Lieblingsschauspieler", "name"));
     let tbl = await chartTable();
@@ -235,8 +243,9 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await year("Alle Zeiten");
     check("Alle Zeiten: Überschrift", (await text("#insights-heading")) === "Alle Zeiten");
     check("Alle Zeiten: 73 Stunden (= Gesehen)", (await hours()) === "73", await hours());
-    check("Alle Zeiten: 8 Filme, 4 Serien, 62 Folgen", (await facts()) === "8 Filme, 4 Serien, 62 Folgen", await facts());
-    check("Alle Zeiten: Hinweis „1 Titel ohne Datum – nachtragen …“", (await text("#insights-note")) === "1 Titel ohne Datum – nachtragen über Import oder im Gesehen-Dialog.", await text("#insights-note"));
+    check("Alle Zeiten: 9 Filme, 4 Serien, 62 Folgen", (await facts()) === "9 Filme, 4 Serien, 62 Folgen", await facts());
+    check("Alle Zeiten: Hinweis „2 Titel ohne Datum anzeigen“, fehlen in den Jahren", (await text(".undated-toggle")) === "2 Titel ohne Datum anzeigen▾"
+      && (await text(".undated-why")).startsWith("In den einzelnen Jahren fehlen sie."), await text("#insights-note"));
     tbl = await chartTable();
     check("Alle Zeiten: Stunden pro Jahr 2025 = 18, 2026 = 53", Object.keys(tbl).join() === "2025,2026" && tbl["2025"] === "18 Std." && tbl["2026"] === "53 Std.", JSON.stringify(tbl));
     check("Alle Zeiten: 1980er (Das Boot ohne Datum) zählt mit", (await texts(".bars[aria-label=Jahrzehnte] .bars-label")).includes("1980er"));
@@ -287,11 +296,51 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }
     await page.screenshot({ path: path.join(SHOTS, "statistik-1280.png") });
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // ---------- 10. Erneut öffnen: Besetzung kommt aus dem Cache ----------
+    // ---------- 10. Titel ohne Datum: aufklappen, Datum nachtragen (2026, 360 px) ----------
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.waitForTimeout(150);
+    await year("2026");
+    const undated = () => texts(".undated-item .toplist-title");
+    const focusFid = () => page.evaluate(() => document.activeElement?.dataset?.fid ?? document.activeElement?.id ?? "");
+    await page.click(".undated-toggle");
+    check("Ohne Datum: Knopf klappt auf (aria-expanded, aria-controls)", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
+      && (await page.getAttribute(".undated-toggle", "aria-controls")) === "insights-undated" && await page.isVisible("#insights-undated"));
+    check("Ohne Datum: genau Balance und Das Boot (nach Titel)", (await undated()).join() === "Balance,Das Boot", (await undated()).join());
+    check("Ohne Datum: Art und Jahr", (await texts(".undated-item .toplist-meta")).join() === "Film · 1989,Film · 1981");
+    check("Ohne Datum: Poster von TMDB", (await page.$$eval(".undated-item img", (i) => i.map((x) => x.getAttribute("src")))).every((u) => u.startsWith("https://image.tmdb.org/")));
+    await imgsReady();
+    check("Ohne Datum: kein horizontales Scrollen bei 360 px (Liste offen)", await noHScroll(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
+    await page.click('.undated-item:has-text("Balance")');
+    await page.waitForSelector("#seen-dialog[open]");
+    check("Ohne Datum: Antippen öffnet den Gesehen-Dialog, Fokus im Datumsfeld", (await text("#seen-title")) === "Balance" && (await focusFid()) === "seen-from", await focusFid());
+    await page.fill("#seen-from", "2026-06-01");
+    await page.click("#seen-save");
+    await page.waitForSelector("#seen-dialog", { state: "hidden" });
+    await page.waitForFunction(() => document.querySelectorAll(".undated-item").length === 1, null, { timeout: 5000 });
+    await page.waitForTimeout(50);
+    check("Ohne Datum: Balance gespeichert (Bewertung) und aus der Liste", ratings.includes("/movie/9/rating") && (await undated()).join() === "Das Boot", (await undated()).join());
+    check("Ohne Datum: Liste bleibt offen, Zahl aktualisiert", (await page.getAttribute(".undated-toggle", "aria-expanded")) === "true"
+      && (await text(".undated-toggle")) === "1 Titel ohne Datum anzeigen▾" && (await text(".undated-why")).startsWith("Er zählt hier nicht mit"), await text(".undated-toggle"));
+    check("Ohne Datum: Fokus auf dem nächsten Titel (Das Boot)", (await focusFid()) === "undated-movie:8", await focusFid());
+    check("Ohne Datum: 2026 zählt jetzt 6 Filme, 53 Stunden", (await facts()).startsWith("6 Filme, 3 Serien") && (await hours()) === "53", await facts());
+    await page.keyboard.press("Enter"); // Tastatur: der fokussierte Titel öffnet den Dialog
+    await page.waitForSelector("#seen-dialog[open]");
+    check("Ohne Datum: Enter öffnet Das Boot, Fokus im Datumsfeld", (await text("#seen-title")) === "Das Boot" && (await focusFid()) === "seen-from", await focusFid());
+    await page.fill("#seen-from", "2026-01-05");
+    await page.click("#seen-save");
+    await page.waitForSelector("#seen-dialog", { state: "hidden" });
+    await page.waitForSelector("#insights-note", { state: "hidden", timeout: 5000 });
+    await page.waitForTimeout(50);
+    check("Ohne Datum: letzter Titel datiert → Hinweis verschwindet, Fokus auf der Überschrift", (await focusFid()) === "insights-heading", await focusFid());
+    check("Ohne Datum: 2026 zählt jetzt 7 Filme, 55 Stunden", (await facts()).startsWith("7 Filme, 3 Serien") && (await hours()) === "55", `${await facts()} / ${await hours()}`);
+    check("Ohne Datum: kein horizontales Scrollen bei 360 px (danach)", await noHScroll());
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // ---------- 11. Erneut öffnen: Besetzung kommt aus dem Cache ----------
     await page.click("#insights-back");
     await page.click("#insights-open");
     await page.waitForTimeout(CREDIT_DELAY);
-    check("Statistik: erneutes Öffnen lädt keine Besetzung (Cache)", creditCalls === 12 && await page.isHidden("#insights-progress"), String(creditCalls));
+    check("Statistik: erneutes Öffnen lädt keine Besetzung (Cache)", creditCalls === 13 && await page.isHidden("#insights-progress"), String(creditCalls));
     await page.click("#insights-back");
 
     check("Statistik: keine Konsolenfehler, keine unerwarteten Anfragen", problems.length === 0, problems.join(" | "));

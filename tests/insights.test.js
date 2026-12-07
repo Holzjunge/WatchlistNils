@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  allocate, yearsWithData, summarize, flagEmoji, countryName, OTHER_GENRES,
+  allocate, yearsWithData, summarize, flagEmoji, countryName, OTHER_GENRES, undatedEntries,
 } from "../js/insights.js";
 import { seenTotals, currentRuntimes } from "../js/stats.js";
 
@@ -313,4 +313,25 @@ test("Genres ohne Namen werden übersprungen", () => {
   const none = summarize({ entries, minutesByKey: new Map([["movie:1", { minutes: 100 }]]),
     info: new Map([["movie:1", { genres: [{ id: 99, name: "" }] }]]), year: null }).genres.all;
   assert.deepEqual(none, { hours: [], titles: [] });
+});
+
+test("undatedEntries: genau die Titel ohne gültiges Datum, nach Titel (de) sortiert", () => {
+  const entries = [
+    E({ key: "movie:1", mediaType: "movie", title: "Zoolander", from: null }),
+    E({ key: "movie:2", mediaType: "movie", title: "Oppenheimer", from: "2026-03-14" }),
+    E({ key: "tv:3", mediaType: "tv", title: "Ärzte", from: null, to: null }),
+    E({ key: "movie:4", mediaType: "movie", title: "Alt", from: "1850-01-01" }), // vor 1900 = ohne Datum
+    E({ key: "tv:5", mediaType: "tv", title: "Dark", from: null, to: "2026-02-20" }), // nur „bis“ zählt als Datum
+    E({ key: "movie:6", mediaType: "movie", title: "Babylon", from: "kaputt" }),
+    E({ key: "movie:7", mediaType: "movie", title: "Zukunft", from: "2099-01-01" }), // Zukunft hat ein Datum
+  ];
+  const list = undatedEntries(entries);
+  assert.deepEqual(list.map((e) => e.title), ["Alt", "Ärzte", "Babylon", "Zoolander"]);
+  assert.equal(list[1], entries[2]); // dieselben Objekte, Eingabe unverändert
+  assert.equal(entries[0].title, "Zoolander");
+  // gleiche Anzahl wie der Hinweis aus summarize – in „Alle Zeiten“ und in jedem Jahr
+  for (const year of [null, 2026]) {
+    assert.equal(summarize({ entries, year, today: "2026-12-07" }).undated, list.length);
+  }
+  assert.deepEqual(undatedEntries(undefined), []);
 });

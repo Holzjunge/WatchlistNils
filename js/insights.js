@@ -92,6 +92,15 @@ export function yearsWithData(entries, today = null) {
   return [...years].sort((a, b) => b - a);
 }
 
+/**
+ * Gesehen-Einträge ohne gültiges Datum (dieselbe Regel wie summarize().undated): Sie zählen nur unter
+ * „Alle Zeiten“ und fehlen in jedem Jahr. Neue Liste, nach Titel sortiert (deutsche Sortierung).
+ */
+export function undatedEntries(entries) {
+  return (entries || []).filter((e) => !period(e))
+    .sort((a, b) => String(a?.title ?? "").localeCompare(String(b?.title ?? ""), "de"));
+}
+
 // Historische Codes, die TMDB noch nutzt: eigener Name, keine Flagge.
 const HISTORIC = {
   SU: "Sowjetunion", XC: "Tschechoslowakei", XG: "DDR", YU: "Jugoslawien",

@@ -12,6 +12,7 @@ import { currentTotals } from "./seen.js";
 import { openDetail } from "./detail.js";
 import { recap, actorCard, updateCard, trackBusy } from "./insightsCards.js";
 import { columnChart, barList, topList, expandable, fmtTime, num } from "./insightsCharts.js";
+import { renderUndated } from "./insightsUndated.js";
 
 // year: undefined = noch nicht gewählt, null = Alle Zeiten. expanded/tables: aufgeklappte Listen bzw. Tabellen.
 const ui = { year: undefined, weight: "hours", type: "all", expanded: new Set(), tables: new Set() };
@@ -201,14 +202,16 @@ function busyState() {
 
 // ---------- Darstellung: Hilfen ----------
 
-/** Fokus über ein Neuzeichnen retten (alle Bedienelemente haben eine stabile data-fid). */
+/** Fokus über ein Neuzeichnen retten (stabile data-fid). Fehlt ein Gruppen-Element (data-fid-group/-index, z. B. Titel
+ * ohne Datum), bekommt ihn dieselbe Stelle der Gruppe, sonst „<Gruppe>-toggle“, zuletzt die Überschrift. */
 function keepFocus(fn) {
-  const fid = document.activeElement?.dataset?.fid;
+  const { fid, fidGroup: group, fidIndex } = document.activeElement?.dataset || {};
   fn();
-  const lost = !document.activeElement?.isConnected || document.activeElement === document.body;
-  if (fid && lost) {
-    document.querySelector(`[data-fid="${CSS.escape(fid)}"]`)?.focus({ preventScroll: true });
-  }
+  if (!fid || (document.activeElement?.isConnected && document.activeElement !== document.body)) return;
+  const byFid = (f) => document.querySelector(`[data-fid="${CSS.escape(f)}"]`);
+  const peers = group ? document.querySelectorAll(`[data-fid-group="${CSS.escape(group)}"]`) : [];
+  (byFid(fid) || peers[Math.min(Number(fidIndex) || 0, peers.length - 1)]
+    || (group && (byFid(`${group}-toggle`) || $("insights-heading"))))?.focus({ preventScroll: true });
 }
 
 function replaceBox(next) {
@@ -378,12 +381,7 @@ function draw(resetScroll) {
   $("insights-heading").textContent = ui.year != null ? `Dein Jahr ${ui.year}` : "Alle Zeiten";
 
   const s = compute();
-  if (s.undated > 0) {
-    note.hidden = false;
-    note.textContent = ui.year != null
-      ? `${plural(s.undated, "Titel", "Titel")} ohne Datum ${s.undated === 1 ? "zählt" : "zählen"} hier nicht mit – nachtragen über Import oder im Gesehen-Dialog.`
-      : `${plural(s.undated, "Titel", "Titel")} ohne Datum – nachtragen über Import oder im Gesehen-Dialog.`;
-  }
+  renderUndated(note, state.seen, ui);
   const busy = busyState();
   const busyLine = $("insights-busy");
   busyLine.hidden = !busy;
