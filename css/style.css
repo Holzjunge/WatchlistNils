@@ -866,59 +866,6 @@ button.toplist-item:hover { background: var(--surface-2); }
 .toplist-value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toplist-more { justify-self: start; padding-left: 0; margin-top: 4px; min-height: 36px; }
 
-/* „Was schaue ich heute?“: Dialog (die Kachel auf Meine Liste: css/toolbar.css) */
-.tonight-dialog { width: min(640px, calc(100vw - 24px)); }
-/* Schließen bleibt beim Scrollen sichtbar (sticky), ohne float: das Raster bleibt voll breit; -52 px = keine eigene Zeile */
-.tonight-dialog .detail-close { position: sticky; top: 8px; display: block; float: none; margin: 8px 8px -52px auto; }
-.tonight-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 22px; }
-.tonight-body h2 { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.15; margin: -8px 48px 0 0; }
-.tonight-filters { display: grid; gap: 10px; }
-.tonight-filter { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); align-items: center; gap: 8px; }
-.tonight-label { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
-.tonight-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 14px; justify-self: start; min-width: 0; }
-.tonight-seg-4 { justify-self: stretch; }
-.tonight-seg button { min-height: 44px; min-width: 0; padding: 0 10px; border-radius: 11px; font-size: 0.9rem; white-space: nowrap; }
-.tonight-mine { justify-self: start; font-weight: 600; font-size: 0.95rem; }
-.tonight-result { min-height: 180px; display: grid; }
-.tonight-card {
-  display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: start;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 14px;
-}
-.tonight-pop { animation: tonight-pop 0.25s ease-out; }
-@keyframes tonight-pop { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
-.tonight-poster { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-card); background: var(--surface-2); }
-.tonight-info { display: grid; gap: 6px; min-width: 0; }
-.tonight-name { font-family: var(--font-display); font-size: 1.45rem; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
-.tonight-facts, .tonight-rating { margin: 0; color: var(--muted); font-size: 0.92rem; }
-.tonight-rating { color: var(--accent); font-weight: 600; }
-.tonight-overview {
-  margin: 4px 0 0; font-size: 0.95rem; overflow: hidden;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5;
-}
-.tonight-providers { margin-top: 6px; gap: 4px; }
-.tonight-providers .provider-link { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
-.tonight-providers .logo { width: 36px; height: 36px; border-radius: 9px; }
-.tonight-empty { padding: 32px 12px; }
-.tonight-empty h3 { font-size: 1.2rem; }
-.tonight-skeleton { width: 120px; height: 180px; border-radius: var(--radius-card); }
-.tonight-status { margin: 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
-.tonight-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.tonight-actions .btn { flex: 1 1 auto; }
-#tonight-next { flex-grow: 2; }
-@media (max-width: 640px) {
-  .tonight-body { padding: 16px; gap: 12px; }
-  .tonight-card { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 10px; }
-  .tonight-name { font-size: 1.2rem; }
-  .tonight-overview { -webkit-line-clamp: 4; line-clamp: 4; font-size: 0.9rem; }
-  .tonight-filter { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .tonight-seg { justify-self: stretch; }
-  .tonight-seg button { padding: 0 4px; font-size: 0.85rem; }
-  .tonight-actions .btn { flex: 1 1 100%; }
-}
-@media (max-width: 380px) {
-  .tonight-seg button { white-space: normal; line-height: 1.15; } /* „bis 2,5 Std.“ darf zweizeilig werden */
-}
-
 /* „Neu verfügbar“: Badge unten links auf dem Poster (Bewertung oben links) und Chip */
 .new-badge {
   position: absolute;

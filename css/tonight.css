@@ -1,0 +1,173 @@
+/* „Was schaue ich heute?“ als Poster-Szene (js/views/tonight.js), gebaut wie die Story (css/story.css): randloser
+   Dialog auf 100dvh, ab 700 px eine zentrierte 9:16-Bühne. Oben Filter-Chips und Schließen über dem Poster, das
+   Duoton-Poster (Plum-Gel) füllt den Raum, Titel und Eckdaten stehen auf dem festen Boden, nie auf dem Bild. */
+.tonight {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: hidden;
+}
+.tonight[open] { display: grid; place-items: center; }
+.tonight::backdrop { background: #0b0810; }
+.tonight-stage {
+  --gel: #57234b;
+  --floor: #3d1834;
+  --gel-dark: #301329;
+  --gel-light: #dbcfca;
+  --ink-soft: rgba(241, 235, 223, 0.84);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--floor);
+  container-type: size;
+}
+.tonight :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Oben: Filter-Chips und Schließen über dem Poster ---------- */
+.tonight-top {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: calc(10px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 36px calc(10px + env(safe-area-inset-left));
+  background: linear-gradient(rgba(12, 8, 14, 0.7), transparent);
+  pointer-events: none;
+}
+.tonight-top > * { pointer-events: auto; }
+.tonight-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tonight-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 10px 0 12px;
+  border-color: rgba(241, 235, 223, 0.3);
+  background: rgba(21, 17, 29, 0.78);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.tonight-chip .icon { width: 16px; height: 16px; transition: transform 0.15s ease; }
+.tonight-chip[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.tonight-chip:hover { border-color: var(--accent); }
+.tonight-chip.is-set, .tonight-chip[aria-pressed="true"], .tonight-chip[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); background: rgba(21, 17, 29, 0.88); }
+.tonight-chips .menu { left: 0; right: auto; min-width: 190px; }
+.tonight-close { border-color: rgba(241, 235, 223, 0.3); background: rgba(21, 17, 29, 0.78); }
+.tonight-close .icon { width: 22px; height: 22px; }
+
+/* ---------- Poster und Boden ---------- */
+.tonight-result { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tonight-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tonight-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--gel);
+  cursor: pointer;
+}
+.tonight-art .duo { position: absolute; inset: 0; }
+.tonight-art:focus-visible { outline-offset: -6px; }
+.tonight-card.no-media .tonight-art .duo { display: none; }
+.tonight-card.no-media .tonight-art::after, .tonight-result > .empty::after { /* Gel mit Korn statt Bild */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(255, 255, 255, 0.1), transparent 60%),
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.035) 0 0.5px, transparent 0.6px 100%) 0 0 / 3px 3px,
+    repeating-radial-gradient(circle, rgba(0, 0, 0, 0.08) 0 0.6px, transparent 0.7px 100%) 1px 2px / 5px 5px;
+}
+.tonight-info {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  gap: 4px;
+  margin-top: -72px; /* Verlauf über die Unterkante des Posters, der Text selbst steht auf dem festen Boden */
+  padding: 72px 20px 4px;
+  background: linear-gradient(to bottom, transparent, var(--floor) 68px);
+  pointer-events: none;
+}
+.tonight-info p { margin: 0; }
+.tonight-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 10cqi, 3rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.tonight-facts { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tonight-rating { color: var(--accent); font-weight: 700; }
+.tonight-pop .tonight-art .duo, .tonight-pop .tonight-info { animation: tonight-in 0.32s ease both; }
+@keyframes tonight-in { from { opacity: 0; } }
+
+/* Leer bzw. lädt: Gel-Fläche mit Hinweis in der Mitte */
+.tonight-result > .empty { position: relative; flex: 1; justify-content: center; margin: 0; padding: 96px 28px 24px; border: 0; border-radius: 0; background: var(--gel); color: var(--ink-soft); }
+.tonight-result > .empty > * { position: relative; z-index: 1; }
+.tonight-skeleton { width: 120px; height: 180px; border-radius: var(--radius-card); }
+
+/* ---------- Unten: Status, „Noch einer“, Anbieter ---------- */
+.tonight-floor { position: relative; z-index: 1; flex: none; display: grid; gap: 10px; padding: 6px 16px calc(16px + env(safe-area-inset-bottom)); }
+.tonight-status { margin: 0 4px; color: var(--ink-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.tonight-actions { display: flex; gap: 10px; }
+.tonight-next { flex: 1 1 auto; min-width: 0; min-height: 56px; font-size: 1.05rem; font-weight: 700; }
+.tonight-next .icon { width: 22px; height: 22px; }
+.tonight-next:disabled { cursor: not-allowed; }
+.tonight-watch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  max-width: 55%;
+  padding: 0 18px 0 8px;
+  border: 1px solid rgba(241, 235, 223, 0.28);
+  border-radius: var(--radius-pill);
+  background: rgba(21, 17, 29, 0.4);
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tonight-watch span { overflow: hidden; text-overflow: ellipsis; }
+.tonight-watch:hover { border-color: var(--accent); }
+.tonight-watch-logo { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); }
+
+@media (min-width: 700px) {
+  .tonight-stage {
+    width: min(calc(100vw - 160px), calc(100dvh * 9 / 16));
+    height: min(100dvh, calc((100vw - 160px) * 16 / 9));
+    box-shadow: 0 0 0 1px rgba(241, 235, 223, 0.06), 0 40px 120px -30px #000;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tonight-pop .tonight-art .duo, .tonight-pop .tonight-info { animation: none; }
+  .tonight-chip .icon { transition: none; }
+}

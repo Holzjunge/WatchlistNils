@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "997351239798";
+  const VERSION = "95744973275a";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -27,6 +27,7 @@
     "./css/ui.css",
     "./css/toolbar.css",
     "./css/friends.css",
+    "./css/tonight.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",

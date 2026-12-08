@@ -1,14 +1,18 @@
-// „Was schaue ich heute?“ (Button in der Kopfzeile der Watchlist): Dialog mit Filtern (Zeit, Art, nur eigene Dienste),
-// einer großen Karte mit Zufallsvorschlag und „Noch einer“ / „Anschauen“ / „Details“. Die Auswahl-Logik liegt in
-// js/pick.js; die Filter merkt sich das Gerät (localStorage „watchlist.tonight“). Gezogene Titel gelten für die Sitzung
-// des Kontos: kein Titel kommt doppelt, bis alle passenden dran waren.
+// „Was schaue ich heute?“ (Gel-Kachel auf Meine Liste): Vollbild-Szene wie die Story (css/tonight.css) – großes
+// Duoton-Poster (w780), darunter auf festem Boden Titel, Eckdaten und TMDB-Bewertung; oben Filter-Chips (Zeit und Art
+// als Menü, „Nur meine Dienste“ als Umschalter) und Schließen; unten „Noch einer“ und der Anbieter als Logo-Knopf.
+// Ein Tipp aufs Poster öffnet die Details. Die Auswahl-Logik liegt in js/pick.js; die Filter merkt sich das Gerät
+// (localStorage „watchlist.tonight“). Gezogene Titel gelten für die Sitzung des Kontos: kein Titel kommt doppelt,
+// bis alle passenden dran waren.
 import { state, keyOf, onDetailsLoaded, onWatchlistChanged, onMyProvidersChanged } from "../state.js";
-import { $, el, posterImg, safeHttps, streamable, formatRuntime, emptyState } from "../ui.js";
+import { $, el, safeHttps, streamable, formatRuntime, emptyState } from "../ui.js";
 import { pick, matches, candidates, TIME_LIMITS, PICK_TYPES } from "../pick.js";
 import { myProviders } from "../myProviders.js";
 import { providerLink } from "../providerLinks.js";
 import { watchlistRuntime } from "./sort.js";
 import { openDetail } from "./detail.js";
+import { duo, tmdbImage } from "./recapFrame.js";
+import { bindMenu, closeMenus } from "./menu.js";
 
 export const TONIGHT_STORAGE = "watchlist.tonight";
 const EMPTY_TEXT = "Nichts passt – lockere die Filter.";
@@ -51,11 +55,32 @@ function pendingCount(filters) {
   return state.items.filter((it) => stillLoading(it) && matches(it, filters, opts()) === "unknown").length;
 }
 
+const TIME_TEXT = { 0: "Jede Länge", 90: "bis 1,5 Std.", 120: "bis 2 Std.", 150: "bis 2,5 Std." };
+const TYPE_TEXT = { all: "Filme und Serien", movie: "Filme", tv: "Serien" };
+
+/**
+ * Chip-Beschriftung: ohne Filter kurz („Länge“, „Art“), sonst die Wahl („bis 2 Std.“). Der Name nennt beides
+ * („Zeit: Jede Länge“) und enthält den sichtbaren Text.
+ */
+function setChip(btn, label, value, shown) {
+  const svg = btn.querySelector("svg");
+  if (btn.firstChild?.nodeType !== Node.TEXT_NODE) btn.prepend("");
+  if (btn.firstChild.textContent !== shown) btn.firstChild.textContent = shown;
+  if (svg && btn.lastChild !== svg) btn.append(svg);
+  btn.setAttribute("aria-label", `${label}: ${value}`);
+}
+
 function syncFilters() {
-  for (const b of $("tonight-time").children) b.setAttribute("aria-pressed", String(Number(b.dataset.value) === prefs.time));
-  for (const b of $("tonight-type").children) b.setAttribute("aria-pressed", String(b.dataset.value === prefs.type));
-  $("tonight-mine").checked = onlyMine();
-  $("tonight-mine-label").textContent = myProviders() ? "nur bei meinen Diensten" : "nur Streaming-Flatrate";
+  setChip($("tonight-time-btn"), "Zeit", TIME_TEXT[prefs.time], prefs.time ? TIME_TEXT[prefs.time] : "Länge");
+  setChip($("tonight-type-btn"), "Art", TYPE_TEXT[prefs.type], prefs.type === "all" ? "Art" : TYPE_TEXT[prefs.type]);
+  for (const b of $("tonight-time").children) b.setAttribute("aria-checked", String(Number(b.dataset.value) === prefs.time));
+  for (const b of $("tonight-type").children) b.setAttribute("aria-checked", String(b.dataset.value === prefs.type));
+  $("tonight-time-btn").classList.toggle("is-set", prefs.time !== 0);
+  $("tonight-type-btn").classList.toggle("is-set", prefs.type !== "all");
+  const mine = $("tonight-mine");
+  mine.setAttribute("aria-pressed", String(onlyMine()));
+  const text = myProviders() ? "Nur meine Dienste" : "Nur Flatrate";
+  if (mine.textContent !== text) mine.textContent = text;
 }
 
 // ---------- Karte ----------
@@ -65,14 +90,6 @@ function factsOf(item) {
   const tv = item.mediaType === "tv";
   const runtime = rt ? (tv ? `Folgen ca. ${rt} Min.` : formatRuntime(rt)) : null;
   return [tv ? "Serie" : "Film", item.year, runtime].filter(Boolean).join(" · ");
-}
-
-/** Eigene Dienste zuerst (ohne Auswahl: alle Streaming-Dienste in TMDB-Reihenfolge). */
-function servicesOf(item) {
-  if (!item.providers) return [];
-  const list = streamable(item.providers);
-  const mine = myProviders();
-  return mine ? [...list.filter((p) => mine.has(p.id)), ...list.filter((p) => !mine.has(p.id))] : list;
 }
 
 /** Link „Anschauen“: erster eigener Dienst (ohne Auswahl: erster Streaming-Dienst), sonst null. */
@@ -87,39 +104,33 @@ export function watchLinkFor(item) {
   return null;
 }
 
-function providerRow(item) {
-  const box = el("div", { class: "tonight-providers card-providers" });
-  if (item.providersFailed || !item.providers) {
-    box.append(el("span", { class: "status", text: item.providersFailed ? "Anbieter nicht geladen" : LOADING_TEXT }));
-    return box;
-  }
-  const list = servicesOf(item);
-  if (!list.length) {
-    box.append(el("span", { class: "status", text: item.providers.rent.length || item.providers.buy.length ? "Leihen/Kaufen" : "Derzeit nicht im Streaming" }));
-    return box;
-  }
-  for (const p of list.slice(0, 6)) {
-    const logo = safeHttps(p.logo);
-    const face = logo ? el("img", { class: "logo", src: logo, alt: p.name, title: p.name, loading: "lazy" })
-      : el("span", { class: "status status-rent", text: p.name });
-    const link = providerLink(p, item.title, item.providers.link);
-    box.append(link ? el("a", { class: "provider-link", href: link.href, target: "_blank", rel: "noopener noreferrer",
-      "aria-label": link.label, title: link.label }, face) : face);
-  }
-  if (list.length > 6) box.append(el("span", { class: "more", text: `+${list.length - 6}` }));
-  return box;
+/** Szene: Duoton-Poster (Button: Details), darunter auf dem Boden Titel, Eckdaten und Bewertung. */
+function card(item, fresh) {
+  const src = tmdbImage(item.poster, "w780");
+  const root = el("article", { class: `tonight-card ${src ? "has-media" : "no-media"}${fresh ? " tonight-pop" : ""}`, "data-key": keyOf(item) });
+  const art = el("button", { type: "button", class: "tonight-art", id: "tonight-poster", "aria-label": `Details zu ${item.title}`, onclick: showDetails },
+    src ? duo(src, { cls: "tonight-duo", eager: true, onFail: () => root.classList.replace("has-media", "no-media") }) : null);
+  root.append(art, el("div", { class: "tonight-info" },
+    el("h3", { class: "tonight-name", text: item.title }),
+    el("p", { class: "tonight-facts", text: factsOf(item) }),
+    item.rating ? el("p", { class: "tonight-rating", text: `★ ${item.rating.toLocaleString("de-DE")} bei TMDB` }) : null));
+  return root;
 }
 
-function card(item, fresh) {
-  const overview = item.overview || state.details.get(keyOf(item))?.overview || "";
-  return el("article", { class: `tonight-card${fresh ? " tonight-pop" : ""}`, "data-key": keyOf(item) },
-    posterImg(item.poster, "tonight-poster"),
-    el("div", { class: "tonight-info" },
-      el("h3", { class: "tonight-name", text: item.title }),
-      el("p", { class: "tonight-facts", text: factsOf(item) }),
-      item.rating ? el("p", { class: "tonight-rating", text: `★ ${item.rating.toLocaleString("de-DE")} bei TMDB` }) : null,
-      overview ? el("p", { class: "tonight-overview", text: overview }) : null,
-      providerRow(item)));
+/** Anbieter-Knopf: Logo und „Ansehen“; Name „Bei Netflix ansehen“ (ohne Logo steht der Dienst als Text da). */
+function syncWatch(link) {
+  const watch = $("tonight-watch");
+  watch.hidden = !link;
+  if (!link) { watch.removeAttribute("href"); watch.dataset.sig = ""; return; }
+  const sig = `${link.href}|${link.provider.id}`;
+  if (watch.dataset.sig === sig) return;
+  watch.dataset.sig = sig;
+  watch.href = link.href;
+  const logo = safeHttps(link.provider.logo);
+  watch.setAttribute("aria-label", `Bei ${link.provider.name} ansehen`);
+  watch.title = `Bei ${link.provider.name} ansehen`;
+  watch.replaceChildren(logo ? el("img", { class: "tonight-watch-logo", src: logo, alt: "" }) : null,
+    el("span", { text: logo ? "Ansehen" : `Bei ${link.provider.name} ansehen` }));
 }
 
 // ---------- Anzeige ----------
@@ -143,7 +154,6 @@ function render({ fresh = false } = {}) {
   const filters = filtersNow();
   const pool = candidates(state.items, filters, opts());
   const pending = pendingCount(filters);
-  const watch = $("tonight-watch");
   if (fresh) shownSig = null; // neu gezogen: Karte immer neu (auch derselbe Titel nach einer neuen Runde)
   if (!current) {
     const loading = pending > 0;
@@ -151,37 +161,29 @@ function render({ fresh = false } = {}) {
       ? el("div", { class: "empty tonight-empty" }, el("div", { class: "skeleton tonight-skeleton", "aria-hidden": "true" }), el("p", { text: LOADING_TEXT }))
       : emptyState(EMPTY_TEXT, "Probier eine andere Zeit oder Art oder schalte den Dienste-Filter aus.")));
     setStatus(loading ? LOADING_TEXT : EMPTY_TEXT, true);
-    watch.hidden = true;
+    syncWatch(null);
     $("tonight-next").disabled = true;
-    $("tonight-details").disabled = true;
     justReset = false;
     return;
   }
   const item = current;
-  setResult(`card:${keyOf(item)}:${!!item.providers}:${!!item.providersFailed}`, () => card(item, fresh));
+  setResult(`card:${keyOf(item)}`, () => card(item, fresh));
   const poolKeys = new Set(pool.map(keyOf));
   const round = [...seen].filter((k) => poolKeys.has(k)).length;
   setStatus([justReset ? "Alle durch – es geht von vorn los." : null,
     `Vorschlag ${Math.max(1, round)} von ${pool.length}`, pending ? LOADING_TEXT : null].filter(Boolean).join(" · "), false);
   justReset = false; // nur beim Zug selbst ansagen
-  const link = watchLinkFor(item);
-  watch.hidden = !link;
-  if (link) {
-    if (watch.getAttribute("href") !== link.href) watch.href = link.href;
-    const text = `Anschauen bei ${link.provider.name}`;
-    if (watch.textContent !== text) watch.textContent = text;
-  } else watch.removeAttribute("href");
+  syncWatch(watchLinkFor(item));
   $("tonight-next").disabled = pool.length < 2 && !pending;
-  $("tonight-details").disabled = false;
 }
 
-/** Fokus ging verloren (Button gesperrt/versteckt, Element ersetzt): auf den aktiven Zeit-Filter. */
+/** Fokus ging verloren (Button gesperrt/versteckt, Element ersetzt): auf den Zeit-Chip. */
 function keepFocus() {
   const dialog = $("tonight-dialog");
   const a = document.activeElement;
   if (a && a !== document.body && dialog.contains(a) && !a.disabled && !a.hidden) return;
   if (a && a !== document.body && !dialog.contains(a)) return; // Fokus woanders (nicht unsere Sache)
-  $("tonight-time").querySelector("[aria-pressed=true]")?.focus();
+  $("tonight-time-btn").focus();
 }
 
 function draw() {
@@ -218,10 +220,10 @@ export function openTonight() {
   if (account !== state.settings.accountId) { account = state.settings.accountId; seen = new Set(); current = null; }
   shownSig = null;
   prefs = readPrefs();
-  if (!$("tonight-dialog").open) $("tonight-dialog").showModal();
+  if (!$("tonight-dialog").open) { $("tonight-dialog").showModal(); document.documentElement.classList.add("story-lock"); }
   draw();
   // Fokus auf die Hauptaktion; ohne Vorschlag auf den ersten Filter (Schließen bleibt per Esc/Tab erreichbar).
-  ($("tonight-next").disabled ? $("tonight-time").querySelector("[aria-pressed=true]") : $("tonight-next")).focus();
+  ($("tonight-next").disabled ? $("tonight-time-btn") : $("tonight-next")).focus();
 }
 
 /** Abmelden/Kontowechsel: Dialog zu, gezogene Titel vergessen. */
@@ -233,25 +235,31 @@ export function resetTonight() {
   account = null;
 }
 
+/** Poster angetippt: Szene schließen, Details öffnen; danach Fokus zurück auf die Kachel. */
+function showDetails() {
+  const item = current;
+  if (!item) return;
+  $("tonight-dialog").close();
+  openDetail(item);
+  // Nach den Details zurück zur Kachel (das Ziel im geschlossenen Dialog ist nicht mehr fokussierbar).
+  $("detail").addEventListener("close", () => {
+    if (!$("tonight-btn").hidden && (document.activeElement === document.body || !document.activeElement)) $("tonight-btn").focus();
+  }, { once: true });
+}
+
 export function bindTonight() {
   const dialog = $("tonight-dialog");
   $("tonight-btn").addEventListener("click", openTonight);
   $("tonight-close").addEventListener("click", () => dialog.close());
+  // Desktop: Klick neben die Bühne (auf den Dialog selbst) schließt
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => { closeMenus(); document.documentElement.classList.remove("story-lock"); });
+  bindMenu($("tonight-time-btn"), $("tonight-time"));
+  bindMenu($("tonight-type-btn"), $("tonight-type"));
   for (const b of $("tonight-time").children) b.addEventListener("click", () => setPref({ time: Number(b.dataset.value) }));
   for (const b of $("tonight-type").children) b.addEventListener("click", () => setPref({ type: b.dataset.value }));
-  $("tonight-mine").addEventListener("change", () => setPref({ onlyMine: $("tonight-mine").checked }));
+  $("tonight-mine").addEventListener("click", () => setPref({ onlyMine: !onlyMine() }));
   $("tonight-next").addEventListener("click", draw);
-  $("tonight-details").addEventListener("click", () => {
-    const item = current;
-    if (!item) return;
-    dialog.close();
-    openDetail(item);
-    // Nach den Details zurück zum Button (das Ziel im geschlossenen Dialog ist nicht mehr fokussierbar).
-    $("detail").addEventListener("close", () => {
-      if (!$("tonight-btn").hidden && (document.activeElement === document.body || !document.activeElement)) $("tonight-btn").focus();
-    }, { once: true });
-  });
   onDetailsLoaded(refresh);
   onWatchlistChanged(refresh);
   onMyProvidersChanged(refresh);

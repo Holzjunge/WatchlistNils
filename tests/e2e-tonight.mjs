@@ -1,6 +1,8 @@
-// End-to-End-Checks für „Was schaue ich heute?“: Button in der Kopfzeile, Dialog (Fokus, Esc, Hintergrund), jeder
-// Filter, „Lädt noch Anbieter …“ mit Nachladen, „Noch einer“ ohne Wiederholung bis alle durch sind, „Anschauen“-Link,
-// „Details“, leerer Zustand, gemerkte Filter, 360/390/1280 px und Screenshots heute-390/1280.png.
+// End-to-End-Checks für „Was schaue ich heute?“: Kachel auf Meine Liste, Poster-Szene im Vollbild (Fokus, Esc, Klick
+// neben die Bühne), Filter-Chips mit Menü (auch per Tastatur), jeder Filter, „Lädt noch Anbieter …“ mit Nachladen,
+// „Noch einer“ ohne Wiederholung bis alle durch sind, Anbieter-Knopf, Poster öffnet die Details, leerer Zustand,
+// gemerkte Filter, 360/390/1280 px und Screenshots heute-390/1280.png.
+import { checkMenuKeys } from "./e2e-menus.mjs";
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, fester Zufall, kein Netzwerk).
 import path from "node:path";
 
@@ -98,8 +100,12 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     try { await page.waitForFunction((src) => new RegExp(src).test(document.getElementById("tonight-status").textContent), re.source, { timeout: 3000 }); } catch { /* unten geprüft */ }
     return re.test(await status());
   };
-  const setFilter = async (group, value) => page.click(`#${group} button[data-value="${value}"]`);
-  const setMine = async (on) => { if ((await page.isChecked("#tonight-mine")) !== on) await page.click("#tonight-mine"); };
+  // Zeit und Art: Chip öffnet ein Menü mit Radio-Einträgen; „Nur meine Dienste“ ist ein Umschalt-Chip.
+  const setFilter = async (group, value) => { await page.click(`#${group}-btn`); await page.click(`#${group} [data-value="${value}"]`); };
+  const mineOn = async () => (await page.getAttribute("#tonight-mine", "aria-pressed")) === "true";
+  const setMine = async (on) => { if ((await mineOn()) !== on) await page.click("#tonight-mine"); };
+  const checked = (group, value) => page.evaluate(([g, v]) => document.querySelector(`#${g} [data-value="${v}"]`).getAttribute("aria-checked") === "true"
+    && [...document.querySelectorAll(`#${g} [role=menuitemradio]`)].filter((b) => b.getAttribute("aria-checked") === "true").length === 1, [group, String(value)]);
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   const fits = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((n) => n.offsetParent || n.getClientRects().length).every((n) => {
     const r = n.getBoundingClientRect();
@@ -128,22 +134,26 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
 
     // ---------- 1. Öffnen: Standard-Filter, natives Modal, Laden mit Nachladen ----------
     await page.click("#tonight-btn");
-    check("Heute: Dialog modal offen, Fokus auf „Noch einer“", await page.evaluate(() => {
+    check("Heute: Szene modal offen, Fokus auf „Noch einer“ (mit Würfel-Icon)", await page.evaluate(() => {
       const d = document.getElementById("tonight-dialog");
-      return d.open && d.matches(":modal") && document.activeElement?.id === "tonight-next";
+      const next = document.getElementById("tonight-next");
+      return d.open && d.matches(":modal") && document.activeElement?.id === "tonight-next" && next.textContent === "Noch einer" && !!next.querySelector("svg.icon-dice");
     }));
-    check("Heute: Standard – Zeit egal, Art Alle, „nur bei meinen Diensten“ an (Dienste gewählt)", await page.evaluate(() =>
-      document.querySelector('#tonight-time [data-value="0"]').getAttribute("aria-pressed") === "true"
-      && document.querySelector('#tonight-type [data-value="all"]').getAttribute("aria-pressed") === "true"
-      && document.getElementById("tonight-mine").checked
-      && document.getElementById("tonight-mine-label").textContent === "nur bei meinen Diensten"));
+    check("Heute: Standard – Zeit egal, Art alle, „Nur meine Dienste“ an (Dienste gewählt)", await checked("tonight-time", 0) && await checked("tonight-type", "all")
+      && await mineOn() && (await page.textContent("#tonight-mine")) === "Nur meine Dienste"
+      && (await page.getAttribute("#tonight-time-btn", "aria-label")) === "Zeit: Jede Länge" && (await page.getAttribute("#tonight-type-btn", "aria-label")) === "Art: Filme und Serien"
+      && (await page.textContent("#tonight-time-btn")) === "Länge" && (await page.textContent("#tonight-type-btn")) === "Art");
+    await checkMenuKeys({ page, check, trigger: "tonight-time-btn", menu: "tonight-time", label: "Heute: Zeit-Menü" });
+    check("Heute: Esc im Menü schließt nur das Menü, nicht die Szene", await page.evaluate(() => document.getElementById("tonight-dialog").open));
     check("Heute: Statuszeile aria-live polite", await page.evaluate(() => document.getElementById("tonight-status").getAttribute("aria-live") === "polite"));
     check("Heute: während Anbieter laden – „Vorschlag 1 von 4 · Lädt noch Anbieter …“", await waitStatus(/^Vorschlag 1 von 4 · Lädt noch Anbieter …$/), await status());
     check("Heute: Vorschlag ist ein passender Titel", MINE.includes(await shown()), String(await shown()));
-    check("Heute: Zeit-Filter heißen „bis 1,5 / 2 / 2,5 Std.“", (await page.$$eval("#tonight-time button", (bs) => bs.map((b) => b.textContent))).join("|") === "egal|bis 1,5 Std.|bis 2 Std.|bis 2,5 Std.");
+    check("Heute: Zeit-Filter heißen „Jede Länge / bis 1,5 / 2 / 2,5 Std.“, Art „Filme und Serien / Filme / Serien“",
+      (await page.$$eval("#tonight-time [role=menuitemradio]", (bs) => bs.map((b) => b.textContent))).join("|") === "Jede Länge|bis 1,5 Std.|bis 2 Std.|bis 2,5 Std."
+      && (await page.$$eval("#tonight-type [role=menuitemradio]", (bs) => bs.map((b) => b.textContent))).join("|") === "Filme und Serien|Filme|Serien");
 
     // Nachgeladene Details anderer Titel: Karte bleibt dieselbe, Fokus bleibt, Statuszeile wird nicht neu gesetzt.
-    await page.focus("#tonight-result .tonight-providers a.provider-link");
+    await page.focus("#tonight-poster");
     const calm = await page.evaluate(async () => {
       const card = document.querySelector("#tonight-result .tonight-card");
       const link = document.activeElement;
@@ -169,17 +179,21 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     release();
     await page.waitForSelector('#tonight-result .tonight-card[data-key="movie:504"]', { timeout: 3000 }).catch(() => {});
     check("Heute: nach dem Nachladen erscheint der Titel von selbst", (await shown()) === "movie:504" && await waitStatus(/^Vorschlag 1 von 1$/), `${await shown()} / ${await status()}`);
-    check("Heute: Karte mit Titel, Jahr, Laufzeit, TMDB-Bewertung und Logo-Link", await page.evaluate(() => {
+    check("Heute: Szene mit Duoton-Poster (w780, Button „Details zu …“), Titel, Jahr, Laufzeit und TMDB-Bewertung auf dem Boden", await page.evaluate(() => {
       const c = document.querySelector("#tonight-result .tonight-card");
-      const a = c.querySelector(".tonight-providers a.provider-link");
+      const art = c.querySelector("button#tonight-poster");
+      const img = art?.querySelector(".duo img");
+      const info = c.querySelector(".tonight-info").getBoundingClientRect();
       return c.querySelector(".tonight-name").textContent === "Spät" && c.querySelector(".tonight-facts").textContent === "Film · 2018 · 1 Std. 20 Min."
-        && c.querySelector(".tonight-rating").textContent === "★ 7,5 bei TMDB" && !!c.querySelector("img.tonight-poster")
-        && a?.getAttribute("href") === "https://www.netflix.com/search?q=Sp%C3%A4t" && a.target === "_blank" && a.rel === "noopener noreferrer";
+        && c.querySelector(".tonight-rating").textContent === "★ 7,5 bei TMDB" && art.getAttribute("aria-label") === "Details zu Spät"
+        && img?.src.startsWith("https://image.tmdb.org/t/p/w780/") && getComputedStyle(img).filter.includes("grayscale")
+        && info.top >= art.getBoundingClientRect().top && !c.querySelector(".tonight-overview, .provider-link");
     }));
-    check("Heute: „Anschauen“ verlinkt die Suche beim eigenen Dienst (kodiert, neuer Tab)", await page.evaluate(() => {
+    check("Heute: Anbieter-Knopf „Bei Netflix ansehen“ mit Logo verlinkt die Suche beim eigenen Dienst (kodiert, neuer Tab)", await page.evaluate(() => {
       const a = document.getElementById("tonight-watch");
       return !a.hidden && a.getAttribute("href") === "https://www.netflix.com/search?q=Sp%C3%A4t" && a.target === "_blank"
-        && a.rel === "noopener noreferrer" && a.textContent === "Anschauen bei Netflix";
+        && a.rel === "noopener noreferrer" && a.getAttribute("aria-label") === "Bei Netflix ansehen"
+        && a.querySelector("img.tonight-watch-logo")?.src.includes("/p8.jpg") && a.textContent.trim() === "Ansehen";
     }));
     check("Heute: nur ein Treffer → „Noch einer“ gesperrt", await page.isDisabled("#tonight-next"));
 
@@ -202,6 +216,8 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     }
     await setFilter("tonight-type", "tv");
     await setFilter("tonight-time", 120);
+    check("Heute: Filter-Chips zeigen die Wahl („Zeit: bis 2 Std.“, „Art: Serien“)", (await page.getAttribute("#tonight-time-btn", "aria-label")) === "Zeit: bis 2 Std."
+      && (await page.getAttribute("#tonight-type-btn", "aria-label")) === "Art: Serien" && (await page.textContent("#tonight-type-btn")) === "Serien");
     check("Heute: Serie zeigt die Folgenlänge („Folgen ca. 95 Min.“)", await page.textContent("#tonight-result .tonight-facts") === "Serie · 2016 · Folgen ca. 95 Min.");
 
     // ---------- 3. „Noch einer“: keine Wiederholung, bis alle durch sind ----------
@@ -228,7 +244,7 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Heute: Statuszeile zählt „Vorschlag 1 … 7 von 7“", rounds.every((s, i) => s.endsWith(`Vorschlag ${i + 1} von 7`)), rounds.join(" | "));
     await page.click("#tonight-next");
     check("Heute: danach neue Runde, nicht derselbe Titel wie zuletzt", (await status()).startsWith("Alle durch") && (await shown()) !== round[round.length - 1]);
-    check("Heute: „Anschauen“ fehlt ohne eigenen Dienst (Prime, nur Leihen) und zeigt sonst Netflix", ["movie:503", "movie:505"].every((k) => links[k] === null)
+    check("Heute: Anbieter-Knopf fehlt ohne eigenen Dienst (Prime, nur Leihen) und zeigt sonst Netflix", ["movie:503", "movie:505"].every((k) => links[k] === null)
       && Object.entries(links).filter(([k]) => MINE.includes(k)).every(([, h]) => h?.startsWith("https://www.netflix.com/search?q=")), JSON.stringify(links));
 
     // Titel verschwinden, während „Noch einer“ den Fokus hat → Fokus auf den aktiven Zeit-Filter.
@@ -240,13 +256,13 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       hooks.watchlistChanged();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const out = { empty: !!document.querySelector("#tonight-result .empty"), disabled: document.getElementById("tonight-next").disabled,
-        focus: document.activeElement?.closest("#tonight-time") && document.activeElement.getAttribute("aria-pressed") === "true" };
+        focus: document.activeElement?.id === "tonight-time-btn" };
       state.items = saved;
       hooks.watchlistChanged();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return out;
     });
-    check("Heute: kein Treffer mehr beim Nachladen → Fokus von „Noch einer“ auf den aktiven Zeit-Filter", lost.empty && lost.disabled && lost.focus, JSON.stringify(lost));
+    check("Heute: kein Treffer mehr beim Nachladen → Fokus von „Noch einer“ auf den Zeit-Chip", lost.empty && lost.disabled && lost.focus, JSON.stringify(lost));
 
     // ---------- 4. Leerer Zustand ----------
     await setMine(true);
@@ -255,7 +271,7 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Heute: leerer Zustand „Nichts passt – lockere die Filter.“", await page.evaluate(() =>
       document.querySelector("#tonight-result .empty h3")?.textContent === "Nichts passt – lockere die Filter."
       && document.getElementById("tonight-status").textContent === "Nichts passt – lockere die Filter."
-      && document.getElementById("tonight-next").disabled && document.getElementById("tonight-details").disabled
+      && document.getElementById("tonight-next").disabled && !document.getElementById("tonight-poster")
       && document.getElementById("tonight-watch").hidden));
 
     // ---------- 5. Gemerkte Filter, Esc, Hintergrund ----------
@@ -267,11 +283,14 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.reload();
     await page.waitForSelector("#tonight-btn:not([hidden])");
     await page.click("#tonight-btn");
-    check("Heute: nach Neuladen dieselben Filter", await page.evaluate(() =>
-      document.querySelector('#tonight-time [data-value="90"]').getAttribute("aria-pressed") === "true"
-      && document.querySelector('#tonight-type [data-value="tv"]').getAttribute("aria-pressed") === "true" && document.getElementById("tonight-mine").checked));
-    await page.mouse.click(5, 5);
-    check("Heute: Klick auf den Hintergrund schließt den Dialog", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
+    check("Heute: nach Neuladen dieselben Filter", await checked("tonight-time", 90) && await checked("tonight-type", "tv") && await mineOn());
+    await page.keyboard.press("Escape");
+    // Handy: die Szene füllt den Bildschirm; Desktop: Klick neben die 9:16-Bühne schließt.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.click("#tonight-btn");
+    await page.mouse.click(5, 450);
+    check("Heute: Klick neben die Bühne schließt die Szene", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
+    await page.setViewportSize({ width: 390, height: 844 });
 
     // ---------- 6. Details ----------
     await page.click("#tonight-btn");
@@ -279,9 +298,9 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await setFilter("tonight-time", 0);
     const pickKey = await shown();
     const pickTitle = await page.textContent("#tonight-result .tonight-name");
-    await page.click("#tonight-details");
+    await page.click("#tonight-poster");
     await page.waitForFunction(() => document.getElementById("detail").open);
-    check("Heute: „Details“ schließt den Dialog und öffnet die Detailansicht des Titels", await page.evaluate((t) =>
+    check("Heute: Tipp aufs Poster schließt die Szene und öffnet die Detailansicht des Titels", await page.evaluate((t) =>
       !document.getElementById("tonight-dialog").open && document.getElementById("detail").open
       && document.getElementById("detail-title").textContent === t, pickTitle), `${pickKey} ${pickTitle}`);
     await page.click("#detail-close");
@@ -298,15 +317,23 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       const listOk = await noHScroll() && await fits("#tonight-btn") && await fits("#list-more") && await fits("#list-sort");
       await page.click("#tonight-btn");
       await page.waitForSelector("#tonight-result .tonight-card");
-      const dialogOk = await noHScroll() && await fits("#tonight-dialog .segmented button") && await fits(".tonight-actions .btn:not([hidden])")
-        && await fits("#tonight-close") && await page.evaluate(() => {
+      const dialogOk = await noHScroll() && await fits(".tonight-chip") && await fits(".tonight-actions > :not([hidden])")
+        && await fits("#tonight-close") && await page.evaluate((w) => {
           const d = document.getElementById("tonight-dialog");
-          const clipped = [...d.querySelectorAll(".segmented button, .tonight-actions .btn")].some((b) => b.scrollWidth > b.clientWidth + 1);
-          return d.scrollWidth <= d.clientWidth && !clipped;
-        });
-      const clip = await page.evaluate(() => [...document.querySelectorAll("#tonight-dialog .segmented button, .tonight-actions .btn")]
+          const stage = d.querySelector(".tonight-stage").getBoundingClientRect();
+          const clipped = [...d.querySelectorAll(".tonight-chip, .tonight-actions > *")].some((b) => b.scrollWidth > b.clientWidth + 1);
+          const shape = w < 700 ? Math.round(stage.width) === innerWidth && Math.round(stage.height) === innerHeight
+            : Math.abs(stage.width / stage.height - 9 / 16) < 0.01 && Math.round(stage.height) === innerHeight;
+          const caps = [...d.querySelectorAll("*")].some((n) => getComputedStyle(n).textTransform === "uppercase");
+          const inView = [".tonight-name", "#tonight-next", "#tonight-close", "#tonight-status"].every((q) => {
+            const r = d.querySelector(q).getBoundingClientRect();
+            return r.top >= stage.top && r.bottom <= stage.bottom + 0.5;
+          });
+          return d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight && !clipped && shape && !caps && inView;
+        }, width);
+      const clip = await page.evaluate(() => [...document.querySelectorAll(".tonight-chip, .tonight-actions > *")]
         .filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => `${b.textContent} ${b.scrollWidth}/${b.clientWidth}`).join(", "));
-      check(`Heute: ${width} px ohne horizontales Scrollen, Buttons 44 px und im Bild`, listOk && dialogOk, `Liste ${listOk}, Dialog ${dialogOk} ${clip}`);
+      check(`Heute: ${width} px Szene (Handy Vollbild, sonst 9:16) ohne Scrollen, ohne Versalien, Knöpfe 44 px und im Bild`, listOk && dialogOk, `Liste ${listOk}, Szene ${dialogOk} ${clip}`);
       if (width === 390 || width === 1280) {
         await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
         await page.screenshot({ path: path.join(SHOTS, `heute-${width}.png`) });
@@ -314,22 +341,22 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       await page.keyboard.press("Escape");
     }
 
-    // Kleines Handy: Dialog bis unten scrollen, „Schließen“ bleibt sichtbar und anklickbar.
+    // Kleines Handy: alles ohne Scrollen sichtbar, „Schließen“ anklickbar.
     await page.setViewportSize({ width: 360, height: 640 });
     await page.click("#tonight-btn");
     await page.waitForSelector("#tonight-result .tonight-card");
-    const sticky = await page.evaluate(async () => {
+    const small = await page.evaluate(() => {
       const d = document.getElementById("tonight-dialog");
-      d.scrollTop = d.scrollHeight;
-      await new Promise((r) => requestAnimationFrame(r));
-      const b = document.getElementById("tonight-close").getBoundingClientRect();
-      const dr = d.getBoundingClientRect();
-      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-      return { scrolled: d.scrollTop > 0, inView: b.top >= dr.top && b.bottom <= dr.bottom, hit: hit?.id === "tonight-close" };
+      const hitOk = (id) => {
+        const b = document.getElementById(id).getBoundingClientRect();
+        return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest(`#${id}`) != null && b.bottom <= innerHeight;
+      };
+      return { noScroll: d.scrollHeight <= d.clientHeight, close: hitOk("tonight-close"), next: hitOk("tonight-next"),
+        poster: document.getElementById("tonight-poster").getBoundingClientRect().height >= 150 };
     });
-    check("Heute: 360×640 – nach dem Scrollen im Dialog bleibt „Schließen“ sichtbar", sticky.scrolled && sticky.inView && sticky.hit, JSON.stringify(sticky));
+    check("Heute: 360×640 – Szene ohne Scrollen, „Schließen“ und „Noch einer“ anklickbar, Poster groß", Object.values(small).every(Boolean), JSON.stringify(small));
     await page.click("#tonight-close");
-    check("Heute: „Schließen“ schließt den Dialog", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
+    check("Heute: „Schließen“ schließt die Szene", !(await page.evaluate(() => document.getElementById("tonight-dialog").open)));
 
     check("Heute: keine Konsolenfehler, keine ungemockten Anfragen", problems.length === 0, problems.join(" | "));
   } finally {

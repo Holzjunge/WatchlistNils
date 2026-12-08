@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="./css/ui.css">
   <link rel="stylesheet" href="./css/toolbar.css">
   <link rel="stylesheet" href="./css/friends.css">
+  <link rel="stylesheet" href="./css/tonight.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -336,37 +337,40 @@
     </form>
   </dialog>
 
-  <dialog id="tonight-dialog" class="detail tonight-dialog" aria-labelledby="tonight-title">
-    <button type="button" class="detail-close" id="tonight-close" aria-label="Schließen" data-icon="close"></button>
-    <div class="tonight-body">
-      <p class="eyebrow">Zufallsvorschlag</p>
-      <h2 id="tonight-title">Was schaue ich heute?</h2>
-      <div class="tonight-filters">
-        <div class="tonight-filter">
-          <span id="tonight-time-label" class="tonight-label">Zeit</span>
-          <div id="tonight-time" class="segmented tonight-seg tonight-seg-4" role="group" aria-labelledby="tonight-time-label">
-            <button type="button" data-value="0" aria-pressed="true">egal</button>
-            <button type="button" data-value="90" aria-pressed="false">bis 1,5 Std.</button>
-            <button type="button" data-value="120" aria-pressed="false">bis 2 Std.</button>
-            <button type="button" data-value="150" aria-pressed="false">bis 2,5 Std.</button>
-          </div>
-        </div>
-        <div class="tonight-filter">
-          <span id="tonight-type-label" class="tonight-label">Art</span>
-          <div id="tonight-type" class="segmented tonight-seg" role="group" aria-labelledby="tonight-type-label">
-            <button type="button" data-value="all" aria-pressed="true">Alle</button>
-            <button type="button" data-value="movie" aria-pressed="false">Film</button>
-            <button type="button" data-value="tv" aria-pressed="false">Serie</button>
-          </div>
-        </div>
-        <label class="check tonight-mine"><input type="checkbox" id="tonight-mine"> <span id="tonight-mine-label">nur bei meinen Diensten</span></label>
-      </div>
+  <!-- „Was schaue ich heute?“ als Poster-Szene wie die Story (js/views/tonight.js, css/tonight.css) -->
+  <dialog id="tonight-dialog" class="tonight" aria-labelledby="tonight-title">
+    <div class="tonight-stage">
       <div id="tonight-result" class="tonight-result"></div>
-      <p id="tonight-status" class="hint tonight-status" role="status" aria-live="polite"></p>
-      <div class="tonight-actions">
-        <button type="button" id="tonight-next" class="btn btn-primary">Noch einer</button>
-        <a id="tonight-watch" class="btn btn-ghost" target="_blank" rel="noopener noreferrer" hidden>Anschauen</a>
-        <button type="button" id="tonight-details" class="btn btn-ghost">Details</button>
+      <div class="tonight-top">
+        <h2 id="tonight-title" class="visually-hidden">Was schaue ich heute?</h2>
+        <div class="tonight-chips" role="group" aria-label="Filter">
+          <div class="menu-wrap">
+            <button type="button" id="tonight-time-btn" class="chip tonight-chip" data-icon="chevron-down" data-icon-end></button>
+            <div id="tonight-time" class="menu" role="menu" aria-label="Zeit" hidden>
+              <button type="button" role="menuitemradio" aria-checked="true" class="menu-item" data-value="0">Jede Länge</button>
+              <button type="button" role="menuitemradio" aria-checked="false" class="menu-item" data-value="90">bis 1,5 Std.</button>
+              <button type="button" role="menuitemradio" aria-checked="false" class="menu-item" data-value="120">bis 2 Std.</button>
+              <button type="button" role="menuitemradio" aria-checked="false" class="menu-item" data-value="150">bis 2,5 Std.</button>
+            </div>
+          </div>
+          <div class="menu-wrap">
+            <button type="button" id="tonight-type-btn" class="chip tonight-chip" data-icon="chevron-down" data-icon-end></button>
+            <div id="tonight-type" class="menu" role="menu" aria-label="Art" hidden>
+              <button type="button" role="menuitemradio" aria-checked="true" class="menu-item" data-value="all">Filme und Serien</button>
+              <button type="button" role="menuitemradio" aria-checked="false" class="menu-item" data-value="movie">Filme</button>
+              <button type="button" role="menuitemradio" aria-checked="false" class="menu-item" data-value="tv">Serien</button>
+            </div>
+          </div>
+          <button type="button" id="tonight-mine" class="chip tonight-chip" aria-pressed="false">Nur meine Dienste</button>
+        </div>
+        <button type="button" id="tonight-close" class="icon-btn tonight-close" aria-label="Schließen" data-icon="close"></button>
+      </div>
+      <div class="tonight-floor">
+        <p id="tonight-status" class="tonight-status" role="status" aria-live="polite"></p>
+        <div class="tonight-actions">
+          <button type="button" id="tonight-next" class="btn btn-primary tonight-next" data-icon="dice">Noch einer</button>
+          <a id="tonight-watch" class="tonight-watch" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
       </div>
     </div>
   </dialog>
