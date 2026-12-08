@@ -27,13 +27,14 @@ Auf jedem weiteren Gerät (Handy, Tablet, Laptop) wiederholst du diese vier Schr
 - **Hinzufügen:** Bei einem Treffer auf **„+ Watchlist“** tippen. Der Titel erscheint sofort in „Meine Liste“.
 - **Filtern:** Über der Liste kannst du nach **Alle / Filme / Serien** und nach **Anbieter** filtern (z. B. nur Netflix).
 - **Details:** Auf ein Poster tippen. Dort siehst du Beschreibung, Genre, Laufzeit bzw. Staffeln, alle Anbieter (Abo, kostenlos, Leihen, Kaufen) und einen Trailer-Link.
-- **Abmelden:** Oben rechts. Beim nächsten Mal ist nur die TMDB-Anmeldung nötig, der Token bleibt gespeichert.
+- **Konto-Menü:** Der runde Knopf oben rechts öffnet **Meine Dienste**, **„Seh-Verlauf importieren“** und **Abmelden** (rot, ganz unten). Nach dem Abmelden ist beim nächsten Mal nur die TMDB-Anmeldung nötig, der Token bleibt gespeichert.
+- **Menüs:** Alle Menüs (Konto, Sortieren, „…“) lassen sich auch per Tastatur bedienen: Enter oder Pfeiltaste öffnet, die Pfeiltasten wählen, Esc schließt und der Fokus springt zurück auf den Knopf. Ein Tipp daneben schließt das Menü ebenfalls.
 
 Wenn die Anmeldung abläuft oder der Token ungültig ist, zeigt die Seite automatisch wieder die Einrichtung.
 
 ### Gesehen
 
-Im Detailfenster auf **„Gesehen ✓“** tippen. Es öffnet sich ein Fenster, in dem du
+Im Detailfenster auf **„Gesehen“** (mit Häkchen) tippen. Es öffnet sich ein Fenster, in dem du
 
 - mit **Sternen (1 bis 10)** bewertest,
 - bei Serien unter **„Bis Staffel …“** wählst, wie weit du gekommen bist, und
@@ -41,20 +42,22 @@ Im Detailfenster auf **„Gesehen ✓“** tippen. Es öffnet sich ein Fenster, 
 
 Mit „Speichern“ verschwindet der Titel von der Liste und landet im Tab **Gesehen**. Dort zeigt jede Kachel Sterne, Staffelstand und bei Rewatches ein Zähler-Abzeichen (z. B. „4×“). Über das Detailfenster kannst du Angaben ändern oder den Titel mit **„Aus Gesehen entfernen“** wieder zurücknehmen.
 
-Oben auf der Gesehen-Seite steht die **Statistik**: wie viele Stunden (und ungefähr Tage) du insgesamt geschaut hast, die Aufteilung auf Filme und Serien, die Zahl der Folgen und „davon … Rewatches“. Die Stunden werden aus den Laufzeiten bei TMDB berechnet; bei Serien zählen nur die Folgen bis zu deiner gewählten Staffel, die schon erschienen sind, jeweils mal die Anzahl deiner Sichtungen.
+Oben auf der Gesehen-Seite steht die **Statistik-Kachel**: groß die Stunden, die du insgesamt geschaut hast (und ungefähr Tage), ein geteilter Balken Filme/Serien mit Legende, die Rewatch-Stunden und die Zahl der Filme, Serien und Folgen. Die Stunden werden aus den Laufzeiten bei TMDB berechnet; bei Serien zählen nur die Folgen bis zu deiner gewählten Staffel, die schon erschienen sind, jeweils mal die Anzahl deiner Sichtungen.
 
 Im Fenster gibt es außerdem **„Gesehen am“**, vorbelegt mit heute. Bei Serien sind es zwei Felder **„von“** und **„bis“** (leeres „bis“ = derselbe Tag). Ein leeres Feld heißt „ohne Datum“. Das Datum steht nur in deiner privaten Liste „Watchlist-App: Gesehen-Details“, nie im freigegebenen Profil.
 
 ### Löschen
 
-- **Einzeln:** Jede Karte auf „Meine Liste“ und unter „Gesehen“ hat oben rechts ein **✕** (am Handy immer sichtbar, am Computer beim Darüberfahren oder per Tastatur). Der Titel verschwindet sofort. Danach erscheint 5 Sekunden lang ein Hinweis mit **„Rückgängig“**.
-- **Mehrere:** Mit **„Auswählen“** in der Kopfzeile tippst du Karten an, statt ihre Details zu öffnen. In der Leiste unten stehen „Alle auswählen“ (nur die gerade gefilterten), **„Löschen“** und „Abbrechen“. Esc, ein Tab-Wechsel oder ein anderer Filter beenden den Modus. Nach dem Löschen bleibt „Rückgängig“ 8 Sekunden lang verfügbar. Konnte ein Titel nicht gelöscht werden, kommt er zurück, und ein Hinweis nennt, wie viele es waren.
+Auf den Karten gibt es kein ✕ mehr. Gelöscht wird so:
+
+- **Einzeln:** Poster antippen und im Detailfenster **„Von der Liste entfernen“** bzw. **„Aus Gesehen entfernen“** wählen. Der Titel verschwindet sofort. Danach erscheint 5 Sekunden lang ein Hinweis mit **„Rückgängig“**.
+- **Mehrere:** Im „…“-Menü über dem Raster auf **„Auswählen“** tippen. Die Kopfzeile wird zur Auswahl-Leiste mit **Abbrechen** (Schließen-Icon), der Anzahl („2 ausgewählt“), **„Alle“** (nur die gerade gefilterten Karten, erneut tippen hebt die Auswahl auf) und einem roten **Papierkorb**. Karten antippen markiert sie, statt ihre Details zu öffnen. Die Reiterleiste unten bleibt frei. Esc, ein Tab-Wechsel, die Suche oder Abmelden beenden den Modus. Nach dem Löschen bleibt „Rückgängig“ 8 Sekunden lang verfügbar. Konnte ein Titel nicht gelöscht werden, kommt er zurück, und ein Hinweis nennt, wie viele es waren.
 - **Bei Gesehen** wird auch deine **Bewertung** bei TMDB gelöscht. „Rückgängig“ stellt sie wieder her, zusammen mit Staffel, Anzahl und Datum.
 - **Abmelden:** Meldest du dich ab, solange der Hinweis noch zu sehen ist, geht „Rückgängig“ nicht mehr.
 
 ### Statistik
 
-Tippe auf der Gesehen-Seite auf die **Stunden-Box** („Statistik ansehen →“). Es öffnet sich dein Rückblick; mit **„← Zurück“** kommst du wieder zu Gesehen.
+Tippe auf der Gesehen-Kachel auf **„Statistik ansehen“**. Es öffnet sich dein Rückblick; mit **„Zurück“** kommst du wieder zu Gesehen.
 
 **Jahr wählen:** Oben stehen die Jahre, in denen du etwas gesehen hast (z. B. „2026 · 2025“), und **„Alle Zeiten“**. Voreingestellt ist das aktuelle Jahr, wenn es dafür Daten gibt, sonst „Alle Zeiten“.
 
@@ -104,7 +107,7 @@ Screenshots: `tests/screenshots/story-intro-390.png` (Vorspann), `tests/screensh
 
 ### Seh-Verlauf importieren
 
-Im Tab **Gesehen** holst du mit **„Importieren“** deinen bisherigen Verlauf aus Netflix, Prime Video oder Disney+ in die App, statt jeden Titel einzeln einzutragen.
+Im Konto-Menü oben rechts mit **„Seh-Verlauf importieren“** (oder im Tab **Gesehen** im „…“-Menü mit **„Importieren“**) holst du deinen bisherigen Verlauf aus Netflix, Prime Video oder Disney+ in die App, statt jeden Titel einzeln einzutragen.
 
 **Datei holen:**
 
@@ -138,13 +141,15 @@ Der Tab **Vorschläge** hat zwei Bereiche:
 - **Für dich:** Empfehlungen von TMDB, ausgehend von deinen gut bewerteten Titeln unter „Gesehen“ und den Titeln auf deiner Liste. Bei jedem Vorschlag steht, warum er auftaucht („Weil du … mochtest“).
 - **Gerade angesagt:** Was diese Woche bei TMDB im Trend liegt.
 
-Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen. Mit **„+ Watchlist“** setzt du einen Vorschlag direkt auf deine Liste.
+Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen. Mit dem runden **„+“** unten rechts auf dem Poster setzt du einen Vorschlag direkt auf deine Liste. Danach zeigt der Knopf ein Häkchen, und die Karte bleibt stehen, bis die Vorschläge neu laden; erneut tippen nimmt den Titel wieder von der Liste.
 
 ### Freunde
 
 Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutzen.
 
-**Profil freigeben:** Unter „Dein Profil“ gibst du einen Anzeigenamen ein (vorbelegt mit deinem TMDB-Benutzernamen), setzt das Häkchen bei „Verstanden“ und tippst auf **„Profil freigeben“**. Die App legt dafür bei TMDB eine **öffentliche** Liste „Watchlist-App: Profil“ an und hält sie automatisch aktuell (wenige Sekunden nach jeder Änderung; mit „Jetzt aktualisieren“ auch sofort).
+**Dein Profil** steht oben als Visitenkarte. Solange es nicht freigegeben ist, steht dort das Formular mit dem Hauptknopf **„Profil freigeben“**. Danach zeigt die Karte deinen Namen groß und darunter „Freigegeben · aktualisiert 21:03“, dazu den Hauptknopf **„Link teilen“**. Seltenes liegt im **„…“-Menü** der Karte: **„Jetzt aktualisieren“** und **„Freigabe beenden“** (rot).
+
+**Profil freigeben:** Auf der Karte gibst du einen Anzeigenamen ein (vorbelegt mit deinem TMDB-Benutzernamen), setzt das Häkchen bei „Verstanden“ und tippst auf **„Profil freigeben“**. Die App legt dafür bei TMDB eine **öffentliche** Liste „Watchlist-App: Profil“ an und hält sie automatisch aktuell (wenige Sekunden nach jeder Änderung; mit „Jetzt aktualisieren“ im „…“-Menü auch sofort).
 
 > **Datenschutz:** Die Profil-Liste ist öffentlich. Jeder mit dem Link sieht deine gesehenen Titel, deine Sterne und deine Watchlist. Die Liste erscheint auch in deinem TMDB-Profil. Mit veröffentlicht werden außerdem deine Summen (Stunden, Filme, Serien, Folgen, Rewatch-Stunden, Anzahl auf der Watchlist) sowie gewählte Staffeln und Rewatch-Anzahlen je Titel.
 >
@@ -161,33 +166,37 @@ Im Tab **Freunde** vergleichst du dich mit Freunden, die die App ebenfalls nutze
 - **Stunden-Duell:** geschaute Stunden (mit Tagen), Filme, Serien, Folgen, Rewatch-Stunden und Titel auf der Watchlist, jeweils mit Gewinner. Die Werte des Freundes stammen von seiner letzten Aktualisierung („Stand: …“).
 - **Geschmacks-Match:** Für alle Titel, die ihr beide mit Sternen bewertet habt, zählt der Unterschied eurer Sterne. Match = 100 % × (1 − durchschnittlicher Unterschied ÷ 9). Ab 3 gemeinsamen Titeln gibt es eine Prozentzahl. Dazu kommen Listen, wo ihr euch einig seid und wo eure Meinungen auseinandergehen.
 - **Ihr beide:** Im Look des Jahresrückblicks zeigen Karten euren gemeinsamen Favoriten (höchste Sternsumme), den größten Streitfall (ab 3 Sternen Unterschied) und alle Titel, die ihr beide gesehen habt, und das Duell endet mit einem Spielstand wie „Lena gewinnt 4:2“.
-- **Tipps:** Titel, die dein Freund mit mindestens 7 Sternen bewertet hat und die du weder gesehen noch auf deiner Liste hast. Mit „+ Watchlist“ übernimmst du einen Tipp direkt.
+- **Tipps:** Titel, die dein Freund mit mindestens 7 Sternen bewertet hat und die du weder gesehen noch auf deiner Liste hast. Mit dem runden **„+“** auf dem Poster übernimmst du einen Tipp direkt.
 
 Ist das Profil eines Freundes nicht mehr freigegeben, zeigt die App „Dieses Profil ist nicht mehr freigegeben“. Du kannst ihn dann entfernen.
 
-**Freigabe beenden:** **„Freigabe beenden“** löscht deine Profil-Liste bei TMDB, nachdem du bestätigt hast. Freunde sehen dein Profil danach nicht mehr. Du kannst später jederzeit neu freigeben.
+**Freigabe beenden:** **„Freigabe beenden“** im „…“-Menü der Profil-Karte löscht deine Profil-Liste bei TMDB, nachdem du bestätigt hast. Freunde sehen dein Profil danach nicht mehr. Du kannst später jederzeit neu freigeben.
 
 Bitte die Liste „Watchlist-App: Profil“ **nicht von Hand bei TMDB ändern**. Die App überschreibt sie beim nächsten Abgleich, und fehlerhafte Einträge stören den Vergleich.
 
 ### Meine Dienste und Links zu den Diensten
 
-Mit **„Meine Dienste“** (über der Liste, neben den Anbieter-Filtern) wählst du einmal deine Abos aus, z. B. Netflix und Disney+. Die Auswahl steht in deiner privaten Liste „Watchlist-App: Gesehen-Details“ und gilt damit auf allen Geräten. Ohne Auswahl gelten alle Streaming-Dienste. Die Auswahl nutzen „Was schaue ich heute?“ („nur bei meinen Diensten“) und „Neu verfügbar“.
+Mit **„Meine Dienste“** (im Konto-Menü oben rechts oder im „…“-Menü über der Liste) wählst du einmal deine Abos aus, z. B. Netflix und Disney+. Die Auswahl steht in deiner privaten Liste „Watchlist-App: Gesehen-Details“ und gilt damit auf allen Geräten. Ohne Auswahl gelten alle Streaming-Dienste. Die Auswahl nutzen „Was schaue ich heute?“ („Nur meine Dienste“) und „Neu verfügbar“.
 
 **Antippen eines Dienst-Logos** (auf der Karte oder in den Details) öffnet die **Suche dieses Dienstes** mit dem Titel, z. B. die Netflix-Suche nach „Dune“. Das klappt bei Netflix, Prime Video, Disney+, Apple TV+, WOW, RTL+, Joyn, Paramount+, MagentaTV, ARD und ZDF. Bei Diensten ohne bekannte Suche (z. B. Sky Go) öffnet sich stattdessen die Angebotsseite von TMDB/JustWatch zum Titel. Das Logo öffnet nie die Details, ein Tipp aufs Poster schon.
 
 ### Sortieren
 
-Über „Meine Liste“ und „Gesehen“ steht ein Auswahlfeld zum **Sortieren**: Zuletzt hinzugefügt (Standard), TMDB-Bewertung, Laufzeit, Jahr (neu → alt) und A–Z, bei Gesehen zusätzlich **Meine Bewertung**. Titel ohne Wert (z. B. ohne Laufzeit) stehen am Ende. Die Wahl merkt sich das Gerät pro Reiter.
+Über „Meine Liste“ und „Gesehen“ öffnet der **Sortier-Knopf** (Pfeile-Icon) ein Menü; die aktuelle Wahl hat ein Häkchen. Zur Wahl stehen Zuletzt hinzugefügt (Standard), TMDB-Bewertung, Laufzeit, **„Neueste zuerst“**, **„Älteste zuerst“** und A–Z, bei Gesehen zusätzlich **Meine Bewertung**.
+
+„Neueste zuerst“ und „Älteste zuerst“ sortieren nach dem **genauen Erscheinungsdatum** (Kinostart bzw. erste Folge), nicht nur nach dem Jahr. Kennt TMDB nur das Jahr, zählt das Jahr. Noch nicht erschienene Titel stehen bei „Neueste zuerst“ oben, ihre Karte zeigt dann „ab 14.03.2027“ statt des Jahres. Titel ohne Wert (z. B. ohne Datum oder Laufzeit) stehen am Ende. Die Wahl merkt sich das Gerät pro Reiter; eine früher gewählte Sortierung „Jahr“ wird zu „Neueste zuerst“.
 
 ### „Was schaue ich heute?“
 
-Der Knopf **🎲 Was schaue ich heute?** auf „Meine Liste“ zieht einen zufälligen Titel aus deiner Watchlist und zeigt ihn als große Karte. Filter:
+Die Kachel **„Was schaue ich heute?“** auf „Meine Liste“ (mit einem Fächer aus Postern deiner Watchlist) öffnet eine **Vollbild-Szene** wie die Story: am Handy über den ganzen Bildschirm, am Computer als hochkantige Bühne. Sie zieht einen zufälligen Titel aus deiner Watchlist und zeigt ihn als großes Poster, darunter Titel, Eckdaten (z. B. „Film · 2020 · 1 Std. 35 Min.“) und die TMDB-Bewertung. Ein Tipp aufs Poster öffnet die Details.
 
-- **Zeit:** egal, „bis 1,5 Std.“, „bis 2 Std.“, „bis 2,5 Std.“. Bei Serien zählt die Länge einer Folge.
-- **Art:** Alle, Film oder Serie.
-- **„nur bei meinen Diensten“:** nur Titel, die bei einem deiner Dienste im Abo oder kostenlos laufen (ohne Leihen/Kaufen).
+Oben stehen die Filter als Chips:
 
-**„Noch einer“** zieht den nächsten. Kein Titel kommt doppelt, bis alle passenden einmal dran waren. Gut bewertete Titel kommen etwas öfter. **„Anschauen“** öffnet den Titel direkt beim Dienst, **„Details“** das Detailfenster.
+- **Länge:** Jede Länge, „bis 1,5 Std.“, „bis 2 Std.“, „bis 2,5 Std.“. Bei Serien zählt die Länge einer Folge.
+- **Art:** Filme und Serien, Filme oder Serien.
+- **„Nur meine Dienste“** (ohne gewählte Dienste „Nur Flatrate“): Umschalter, nur Titel, die bei einem deiner Dienste im Abo oder kostenlos laufen (ohne Leihen/Kaufen).
+
+Unten zieht **„Noch einer“** den nächsten. Kein Titel kommt doppelt, bis alle passenden einmal dran waren. Gut bewertete Titel kommen etwas öfter. Daneben öffnet der Logo-Knopf (z. B. **„Bei Netflix ansehen“**) den Titel direkt beim Dienst; ohne passenden Dienst fehlt er. Der Schließen-Knopf oben rechts oder Esc schließt die Szene.
 
 ### Neu verfügbar
 
