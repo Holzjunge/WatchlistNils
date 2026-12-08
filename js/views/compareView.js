@@ -6,7 +6,7 @@ import { formatDays } from "../stats.js";
 import { state, keyOf } from "../state.js";
 import { el } from "../ui.js";
 import { icon } from "../icons.js";
-import { addCard, loadProviders, providerSlot } from "./cards.js";
+import { addCard, syncAddCard, loadProviders, providerSlot } from "./cards.js";
 import { openDetail } from "./detail.js";
 import { currentTotals } from "./seen.js";
 import { headTile, matchSection, cardsRow, CALC } from "./compareScenes.js";
@@ -14,6 +14,7 @@ import { headTile, matchSection, cardsRow, CALC } from "./compareScenes.js";
 const GONE = "Dieses Profil ist nicht mehr freigegeben";
 
 const tipCards = new Map(); // key → {card, item}; Kacheln bleiben beim Neuzeichnen erhalten
+const tipsKept = new Set(); // hier auf die Watchlist gesetzt: bleiben mit Häkchen stehen (bis zum nächsten Freund)
 const providersAsked = new WeakSet();
 
 /** "2026-12-04" → "04.12.2026" (anything else → ""). */
@@ -94,7 +95,8 @@ function tipsSection(rec, name) {
     box.append(el("p", { class: "hint", text: state.listFailed || state.seenFailed ? "Deine Liste konnte nicht geladen werden." : "Tipps werden vorbereitet …" }));
     return box;
   }
-  const tips = tipsFrom(rec.entries, new Set(state.seen.map((s) => s.key)), new Set(state.items.map(keyOf)));
+  const watchKeys = new Set(state.items.map(keyOf).filter((k) => !tipsKept.has(k)));
+  const tips = tipsFrom(rec.entries, new Set(state.seen.map((s) => s.key)), watchKeys);
   if (!tips.length) {
     box.append(el("p", { class: "hint", id: "tips-empty", text: `Gerade keine Tipps: Was ${name} mit 7 oder mehr Sternen gesehen hat, kennst du schon.` }));
     return box;
@@ -103,9 +105,9 @@ function tipsSection(rec, name) {
   for (const t of tips) {
     let c = tipCards.get(t.key);
     if (!c || c.item !== t.item) {
-      c = { item: t.item, card: addCard(t.item, el("p", { class: "card-reason", text: `${name} ★ ${t.rating}` })) };
+      c = { item: t.item, card: addCard(t.item, el("p", { class: "card-reason", text: `${name} ★ ${t.rating}` }), tipsKept) };
       tipCards.set(t.key, c);
-    }
+    } else syncAddCard(c.card);
     grid.append(c.card);
   }
   const ask = tips.map((t) => t.item).filter((it) => !it.providers && !providersAsked.has(it));
@@ -119,7 +121,7 @@ function tipsSection(rec, name) {
 
 /** Renders the comparison into root. ctx: {id, rec, name, removing, onBack, onRefresh, onRemove}. */
 export function renderCompare(root, { id, rec, name, removing, onBack, onRefresh, onRemove }) {
-  if (root.dataset.friend !== id) { tipCards.clear(); root.dataset.friend = id; }
+  if (root.dataset.friend !== id) { tipCards.clear(); tipsKept.clear(); root.dataset.friend = id; }
   const loading = !rec || rec.status === "loading";
   const hasData = !!rec?.profile && rec.status !== "gone" && rec.status !== "invalid";
   const shownName = hasData ? name : "Freund";

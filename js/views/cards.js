@@ -5,6 +5,7 @@ import { toggleWatchlist, pooled, fetchDetails, handleError, today } from "../ac
 import { groupProviders, releaseLabel } from "../logic.js";
 import { openDetail } from "./detail.js";
 import { decorateNew } from "./newAvail.js";
+import { icon } from "../icons.js";
 
 export function cardPoster(item) {
   const btn = el("button", { type: "button", class: "card-poster", "aria-label": `Details zu ${item.title}` },
@@ -80,7 +81,8 @@ export function searchCard(item) {
       return;
     }
     const on = onList(item);
-    btn.textContent = on ? "✓ Auf der Liste" : "+ Watchlist";
+    if (on) btn.replaceChildren(icon("check"), "Auf der Liste");
+    else btn.textContent = "+ Watchlist";
     btn.className = on ? "btn btn-on" : "btn btn-primary";
     btn.setAttribute("aria-pressed", String(on));
   };
@@ -98,19 +100,51 @@ export function searchCard(item) {
     cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), btn);
 }
 
-/** Tile with „+ Watchlist“ (Vorschläge, Tipps von Freunden). On success watchlistChanged removes it. */
-export function addCard(item, ...extra) {
-  const btn = el("button", { type: "button", class: "btn btn-primary", text: "+ Watchlist" });
+/**
+ * Kachel mit rundem „+“ unten rechts auf dem Poster (Vorschläge, Tipps von Freunden). Nach dem Hinzufügen wird er zum
+ * Häkchen (aria-pressed="true"); erneut tippen nimmt den Titel wieder von der Liste. kept: Set der Schlüssel, die hier
+ * hinzugefügt wurden – der Aufrufer zeigt sie weiter (mit Häkchen), bis er neu lädt. syncAddCard(card) gleicht den
+ * Knopf nach Änderungen an der Watchlist ab.
+ */
+export function addCard(item, extra = [], kept = null) {
+  const btn = el("button", { type: "button", class: "add-btn", "aria-label": `${item.title} auf die Watchlist` });
+  let busy = false;
+  let shown = null;
+  const sync = () => {
+    const on = state.loaded && onList(item);
+    btn.disabled = busy || !state.loaded;
+    btn.setAttribute("aria-pressed", String(on));
+    btn.classList.toggle("is-on", on);
+    if (shown !== on) { shown = on; btn.replaceChildren(icon(on ? "check" : "plus")); }
+  };
+  sync();
   btn.addEventListener("click", async () => {
-    if (!state.loaded || btn.disabled) return;
-    btn.disabled = true;
-    btn.textContent = "Wird hinzugefügt …";
-    const ok = await toggleWatchlist(item, true);
-    if (!ok) { btn.disabled = false; btn.textContent = "+ Watchlist"; }
+    if (!state.loaded || busy) return;
+    const add = !onList(item);
+    busy = true;
+    btn.setAttribute("aria-busy", "true");
+    sync();
+    const key = keyOf(item);
+    const had = kept?.has(key);
+    if (add) kept?.add(key); // vor dem Hinzufügen: watchlistChanged zeichnet sofort neu, die Kachel soll bleiben
+    const ok = await toggleWatchlist(item, add);
+    if (!ok && add && !had) kept?.delete(key);
+    busy = false;
+    btn.removeAttribute("aria-busy");
+    sync();
   });
-  return el("article", { class: "card" },
-    cardPoster(item), el("h3", { class: "card-title", text: item.title }), cardMeta(item), ...extra,
-    providerSlot(item), btn);
+  const card = el("article", { class: "card" },
+    el("div", { class: "card-art" }, cardPoster(item), btn),
+    el("h3", { class: "card-title", text: item.title }), cardMeta(item), ...[extra].flat().filter(Boolean), providerSlot(item));
+  addSyncs.set(card, sync);
+  return card;
+}
+
+const addSyncs = new WeakMap(); // Kachel → Abgleich ihres „+“-Knopfs
+
+/** Knopf einer addCard-Kachel an die Watchlist angleichen (nach watchlistChanged, beim Neuzeichnen). */
+export function syncAddCard(card) {
+  addSyncs.get(card)?.();
 }
 
 /** Loads providers lazily through the shared pool; onLoaded(item) after each one (also on failure). */

@@ -4,7 +4,7 @@ import { pickSeeds, scoreRecommendations } from "../suggest.js";
 import { state, hooks, keyOf, onList, isSeen, onSeenChanged, onWatchlistChanged } from "../state.js";
 import { $, el, skeletonCards, emptyState } from "../ui.js";
 import { handleError, pooled } from "../actions.js";
-import { providerSlot, addCard, loadProviders } from "./cards.js";
+import { providerSlot, addCard, syncAddCard, loadProviders } from "./cards.js";
 import { loadWatchlist } from "./list.js";
 import { loadSeen } from "./seen.js";
 
@@ -15,6 +15,7 @@ let failed = false; // alles fehlgeschlagen
 let loadSeq = 0;
 let filter = "all";
 const cards = new Map(); // key → {card, item}
+const kept = new Set(); // hier hinzugefügt: bleiben mit Häkchen stehen, bis die Vorschläge neu laden
 
 const visible = () => !$("suggest-view").hidden;
 const known = (it) => onList(it) || isSeen(it);
@@ -91,6 +92,7 @@ async function loadSuggestions() {
     seeds: info, hasSeen, seedCount: seeds.length, seedsFailed, trendFailed,
   };
   cards.clear();
+  kept.clear();
   render();
   loadProviders([...data.forYou, ...data.trending], updateProviders);
 }
@@ -111,7 +113,7 @@ function reasonLine(item) {
 }
 
 function suggestCard(item) {
-  const card = addCard(item, reasonLine(item));
+  const card = addCard(item, reasonLine(item), kept);
   cards.set(keyOf(item), { card, item });
   return card;
 }
@@ -119,7 +121,8 @@ function suggestCard(item) {
 function fillGrid(grid, items) {
   const next = items.map((it) => {
     const c = cards.get(keyOf(it));
-    return c && c.item === it ? c.card : suggestCard(it);
+    if (c && c.item === it) { syncAddCard(c.card); return c.card; }
+    return suggestCard(it);
   });
   const current = [...grid.children];
   if (current.length !== next.length || next.some((c, i) => c !== current[i])) grid.replaceChildren(...next);
@@ -160,7 +163,8 @@ function render() {
   $("suggest-sections").hidden = false;
   $("suggest-filters").hidden = false;
   $("suggest-hint").hidden = data.hasSeen;
-  const pick = (list) => applyFilters(list.filter((it) => !known(it)), { type: filter });
+  const shown = (it) => !known(it) || (kept.has(keyOf(it)) && !isSeen(it));
+  const pick = (list) => applyFilters(list.filter(shown), { type: filter });
 
   const forYouBox = $("suggest-foryou-grid");
   $("suggest-foryou").hidden = !data.hasSeen;

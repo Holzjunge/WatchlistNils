@@ -89,7 +89,38 @@
   .topbar-inner { grid-template-areas: "brand account" "search search"; }
 }
 
+/* Rundes „+“ unten rechts auf dem Poster (Vorschläge, Tipps; js/views/cards.js addCard): Bernstein, nach dem
+   Hinzufügen Häkchen auf dunklem Grund. 44 px Trefferfläche, die Fläche selbst etwas kleiner wirkt ruhiger. */
+.card-art { position: relative; display: grid; }
+.card-art > .card-poster { width: 100%; }
+.add-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.9);
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.add-btn .icon { width: 22px; height: 22px; stroke-width: 2.25; }
+.add-btn:hover:not(:disabled) { transform: scale(1.06); background: #f7c56e; border-color: #f7c56e; }
+.add-btn.is-on { background: rgba(21, 17, 29, 0.88); color: var(--accent); }
+.add-btn.is-on:hover:not(:disabled) { background: rgba(21, 17, 29, 0.95); border-color: var(--accent); }
+.add-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.add-btn:disabled { cursor: progress; }
+.add-btn[aria-busy="true"] { opacity: 0.7; }
+
 @media (prefers-reduced-motion: reduce) {
   .menu { animation: none; }
-  .icon-btn, .undated-arrow .icon { transition: none; }
+  .icon-btn, .undated-arrow .icon, .add-btn { transition: none; }
+  .add-btn:hover:not(:disabled) { transform: none; }
 }

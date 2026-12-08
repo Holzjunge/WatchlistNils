@@ -243,10 +243,29 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
       await page.isVisible("#select-bar") && await page.evaluate(() => document.body.classList.contains("select-mode"))
       && (await page.getAttribute("#list-select", "aria-checked")) === "true" && (await page.getAttribute("#list-select", "role")) === "menuitemcheckbox");
     check("Auswählen: „Löschen“ bei 0 gesperrt", await page.isDisabled("#select-delete"));
+    check("Auswahl-Leiste ersetzt den Seitenkopf: Abbrechen (close), Zähler, Alle, roter Papierkorb; Reiterleiste frei", await page.evaluate(() => {
+      const bar = document.getElementById("select-bar");
+      const tabs = document.getElementById("tabs").getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const del = document.getElementById("select-delete");
+      const order = [...bar.children].map((n) => n.id).join();
+      return !!bar.closest("header.topbar") && getComputedStyle(document.querySelector(".topbar-inner")).display === "none"
+        && order === "select-cancel,select-count,select-all,select-delete"
+        && !!document.querySelector("#select-cancel svg.icon-close") && document.getElementById("select-cancel").getAttribute("aria-label") === "Abbrechen"
+        && document.getElementById("select-all").textContent === "Alle" && !!del.querySelector("svg.icon-trash") && !del.textContent.trim()
+        && getComputedStyle(del).backgroundColor === "rgb(255, 138, 122)"
+        && b.bottom <= tabs.top && document.elementFromPoint(tabs.left + tabs.width / 2, tabs.top + tabs.height / 2)?.closest("#tabs") != null
+        && [...bar.querySelectorAll("button")].every((x) => x.getBoundingClientRect().height >= 44);
+    }));
     await card("list-grid", "movie:100").locator(".card-poster").click();
     await card("list-grid", "movie:102").locator(".card-poster").click();
     check("Auswählen: Antippen öffnet keine Details", !(await detailOpen()));
     check("Auswählen: Zähler „2 ausgewählt“", (await page.textContent("#select-count")) === "2 ausgewählt", await page.textContent("#select-count"));
+    check("Auswählen: Papierkorb heißt „2 Titel löschen“", (await page.getAttribute("#select-delete", "aria-label")) === "2 Titel löschen");
+    check("Auswählen: Markierung mit Häkchen-Icon statt ✓-Zeichen", await page.evaluate(() =>
+      [...document.querySelectorAll("#list-grid .card.is-selected .card-poster .select-mark")].every((m) => m.querySelector("svg.icon-check") && !m.textContent)
+      && document.querySelectorAll("#list-grid .card.is-selected .select-mark").length === 2
+      && getComputedStyle(document.querySelector("#list-grid .card:not(.is-selected) .select-mark svg.icon-check")).visibility === "hidden"));
     check("Auswählen: 2 Karten markiert (is-selected, aria-pressed)", (await page.locator("#list-grid .card.is-selected").count()) === 2
       && (await page.locator('#list-grid .card-poster[aria-pressed="true"]').count()) === 2);
     await card("list-grid", "movie:102").locator(".card-poster").click();
@@ -273,7 +292,7 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.waitForTimeout(100);
 
     await page.keyboard.press("Escape");
-    check("Esc beendet den Modus, Markierungen weg", await page.isHidden("#select-bar") && !(await page.evaluate(() => document.body.classList.contains("select-mode")))
+    check("Esc beendet den Modus, Markierungen weg, Kopfzeile zurück", await page.isVisible("#search-input") && (await page.locator("#list-grid .select-mark").count()) === 0 && await page.isHidden("#select-bar") && !(await page.evaluate(() => document.body.classList.contains("select-mode")))
       && (await page.locator("#list-grid .card.is-selected").count()) === 0 && (await page.locator("#list-grid .card-poster[aria-pressed]").count()) === 0);
     check("Esc: Fokus zurück auf „…“ (dort steht „Auswählen“), nicht mehr angehakt", await page.evaluate(() => document.activeElement?.id) === "list-more"
       && (await page.getAttribute("#list-select", "aria-checked")) === "false");
@@ -297,9 +316,11 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.click("#select-all");
     check("Alle auswählen beachtet den Filter (6 Filme, keine Serien)", (await page.textContent("#select-count")) === "6 ausgewählt"
       && (await page.locator('#list-grid .card[data-key^="tv:"]').count()) === 0, await page.textContent("#select-count"));
-    check("Alle auswählen → Button „Alle abwählen“", (await page.textContent("#select-all")) === "Alle abwählen");
+    check("Alle auswählen → „Alle“ gedrückt (aria-pressed=true), Papierkorb „6 Titel löschen“", (await page.getAttribute("#select-all", "aria-pressed")) === "true"
+      && (await page.getAttribute("#select-delete", "aria-label")) === "6 Titel löschen");
     await card("list-grid", "movie:105").locator(".card-poster").click();
-    check("Eine abgewählt: 5 ausgewählt", (await page.textContent("#select-count")) === "5 ausgewählt");
+    check("Eine abgewählt: 5 ausgewählt, „Alle“ nicht mehr gedrückt", (await page.textContent("#select-count")) === "5 ausgewählt"
+      && (await page.getAttribute("#select-all", "aria-pressed")) === "false");
     failWatch.add(104);
     n0 = log.length;
     await page.click("#select-delete");
@@ -335,6 +356,9 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     await page.click("#select-delete");
     await page.waitForFunction(() => /^Lösche 0 \/ 8 …$/.test(document.querySelector("#select-count").textContent));
     await waitFor(() => since(n0, (e) => e.path === "/3/account/42/watchlist").length === 6);
+    // Im Auswahl-Modus ersetzt die Leiste den Kopf: Reiter wechseln (beendet den Modus, Löschen läuft weiter), dann abmelden.
+    await page.click('#tabs [data-view="seen"]');
+    check("Reiterwechsel mitten im Löschen: Kopfzeile mit Konto wieder da", await page.isVisible("#account-btn") && await page.isHidden("#select-bar"));
     await logout(page);
     await page.waitForSelector("#setup:not([hidden])");
     const nLogout = log.length;

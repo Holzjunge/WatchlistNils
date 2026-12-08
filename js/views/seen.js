@@ -272,7 +272,7 @@ function renderSeenGrid() {
   if (!state.seenLoaded) { grid.replaceChildren(...skeletonCards(6)); return; }
   if (!n) {
     grid.replaceChildren(emptyState("Noch nichts gesehen",
-      "Öffne einen Titel und tippe auf „Gesehen ✓“. Hier siehst du dann, wie viele Stunden du schon geschaut hast."));
+      "Öffne einen Titel und tippe auf „Gesehen“. Hier siehst du dann, wie viele Stunden du schon geschaut hast."));
     return;
   }
   const shown = state.seen.filter((s) => state.seenFilter === "all" || s.mediaType === state.seenFilter);

@@ -1,10 +1,11 @@
-// Auswahl-Modus für Watchlist und Gesehen („Auswählen“ im „…“-Menü): Karten antippen markiert sie, Leiste unten
-// löscht alle auf einmal.
+// Auswahl-Modus für Watchlist und Gesehen („Auswählen“ im „…“-Menü): Karten antippen markiert sie. Die Kopfzeile wird
+// zur Auswahl-Leiste (Abbrechen, „2 ausgewählt“, Alle, Papierkorb), die Reiterleiste unten bleibt frei.
 import { state, keyOf } from "../state.js";
-import { $, toast } from "../ui.js";
+import { $, el, toast } from "../ui.js";
 import { handleError, removeFromWatchlist, restoreWatchlist } from "../actions.js";
 import { loggedOut } from "./cardRemove.js";
 import { removeSeen, restoreSeen } from "../seenRemove.js";
+import { icon } from "../icons.js";
 
 const UNDO_MS = 8000;
 
@@ -39,11 +40,13 @@ function setCard(card, on, selected) {
     poster.setAttribute("aria-label", `${card.querySelector(".card-title")?.textContent || ""} auswählen`);
     poster.setAttribute("aria-pressed", String(selected));
     card.classList.toggle("is-selected", selected);
+    if (!poster.querySelector(".select-mark")) poster.append(el("span", { class: "select-mark", "aria-hidden": "true" }, icon("check")));
   } else if (poster.dataset.label != null) {
     poster.setAttribute("aria-label", poster.dataset.label);
     delete poster.dataset.label;
     poster.removeAttribute("aria-pressed");
     card.classList.remove("is-selected");
+    poster.querySelector(".select-mark")?.remove();
   }
 }
 
@@ -66,15 +69,12 @@ function syncBar() {
   const n = active.selected.size;
   $("select-count").textContent = `${n} ausgewählt`;
   $("select-delete").disabled = n === 0;
+  $("select-delete").setAttribute("aria-label", `${plural(n)} löschen`);
   const cards = gridCards(active.view);
   const all = cards.length > 0 && cards.every((c) => active.selected.has(c.dataset.key));
-  $("select-all").textContent = all ? "Alle abwählen" : "Alle auswählen";
+  $("select-all").setAttribute("aria-pressed", String(all)); // gedrückt = alle markiert, erneut tippen hebt auf
   $("select-all").disabled = false;
   $("select-cancel").disabled = false;
-}
-
-function measureBar() {
-  document.body.style.setProperty("--select-bar-h", `${$("select-bar").offsetHeight}px`);
 }
 
 /** „…“-Knopf der Ansicht (dort steht „Auswählen“), wenn sichtbar; sonst die Überschrift (fokussierbar gemacht). */
@@ -94,9 +94,7 @@ export function enterSelection(view) {
   $("select-bar").hidden = false;
   $(VIEWS[view].button).setAttribute("aria-checked", "true");
   decorateSelection(view);
-  if (!active) return; // keine Karten
-  measureBar();
-  // Fokus bleibt auf „…“ (das Menü schließt vor dem Klick); „Auswählen“ ist dort angehakt, die Leiste folgt.
+  // Fokus bleibt auf „…“ (das Menü schließt vor dem Klick); „Auswählen“ ist dort angehakt, die Leiste steht oben.
 }
 
 /** Beendet den Modus und setzt die Auswahl zurück. focus: zurück auf „…“ (sonst bleibt er, wo er ist). */
@@ -216,5 +214,4 @@ export function bindSelection() {
     e.preventDefault();
     leaveSelection();
   });
-  window.addEventListener("resize", () => { if (active) measureBar(); });
 }

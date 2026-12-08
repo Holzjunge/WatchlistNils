@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./css/story.css">
   <link rel="stylesheet" href="./css/ui.css">
   <link rel="stylesheet" href="./css/toolbar.css">
+  <link rel="stylesheet" href="./css/friends.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -65,6 +66,13 @@
             <button type="button" role="menuitem" id="logout-btn" class="menu-item menu-danger">Abmelden</button>
           </div>
         </div>
+      </div>
+      <!-- Auswahl-Modus: ersetzt die Kopfzeile (js/views/selection.js), die Reiterleiste bleibt frei -->
+      <div id="select-bar" class="select-bar" role="region" aria-label="Auswahl" hidden>
+        <button type="button" id="select-cancel" class="icon-btn select-close" aria-label="Abbrechen" data-icon="close"></button>
+        <span id="select-count" class="select-count" role="status" aria-live="polite">0 ausgewählt</span>
+        <button type="button" id="select-all" class="btn btn-ghost select-all" aria-pressed="false">Alle</button>
+        <button type="button" id="select-delete" class="icon-btn select-delete" aria-label="0 Titel löschen" data-icon="trash" disabled></button>
       </div>
       <p id="offline-banner" class="offline-banner" role="status" aria-live="polite"></p>
     </header>
@@ -212,26 +220,34 @@
         <div class="list-head">
           <h2 id="friends-heading">Freunde</h2>
         </div>
-        <section id="profile-box" class="profile" aria-labelledby="profile-title">
-          <h3 id="profile-title" class="section-title">Dein Profil</h3>
-          <p id="profile-checking" class="hint">Freigabe wird geprüft …</p>
-          <form id="profile-form" class="profile-form" hidden>
-            <p class="profile-text">Gib dein Profil frei, dann können sich deine Freunde mit dir vergleichen: Stunden, Sterne und gemeinsame Titel. Schick ihnen danach einfach deinen Link.</p>
-            <label class="field-label" for="profile-name">Anzeigename</label>
-            <input id="profile-name" type="text" maxlength="40" autocomplete="nickname" required>
-            <p class="notice info profile-privacy">Die Profil-Liste ist öffentlich: Jeder mit dem Link sieht deine gesehenen Titel, Sterne und Watchlist. Sie erscheint auch in deinem TMDB-Profil.</p>
-            <label class="check"><input type="checkbox" id="profile-ok"> Verstanden</label>
-            <div><button type="submit" id="profile-share" class="btn btn-primary" disabled>Profil freigeben</button></div>
-          </form>
-          <div id="profile-on" hidden>
-            <p class="profile-text">Dein Profil ist freigegeben als <strong id="profile-shared-name"></strong></p>
-            <div class="profile-actions">
-              <button type="button" id="profile-share-link" class="btn btn-primary">Link teilen</button>
-              <button type="button" id="profile-sync" class="btn btn-ghost">Jetzt aktualisieren</button>
-              <button type="button" id="profile-stop" class="btn btn-ghost btn-danger">Freigabe beenden</button>
+        <!-- Dein Profil als Visitenkarte (Plum-Gel, js/views/share.js): Name groß, Stand, „Link teilen“, Seltenes im „…“ -->
+        <section id="profile-box" class="profile-card" aria-labelledby="profile-title">
+          <div class="profile-head">
+            <h3 id="profile-title" class="profile-eyebrow">Dein Profil</h3>
+            <div class="menu-wrap" id="profile-more-wrap" hidden>
+              <button type="button" id="profile-more" class="icon-btn profile-more" data-icon="more" aria-label="Weitere Aktionen zum Profil"></button>
+              <div id="profile-menu" class="menu" role="menu" aria-label="Profil" hidden>
+                <button type="button" role="menuitem" id="profile-sync" class="menu-item">Jetzt aktualisieren</button>
+                <div role="separator" class="menu-sep"></div>
+                <button type="button" role="menuitem" id="profile-stop" class="menu-item menu-danger">Freigabe beenden</button>
+              </div>
             </div>
+          </div>
+          <p id="profile-checking" class="profile-status">Freigabe wird geprüft …</p>
+          <form id="profile-form" class="profile-form" hidden>
+            <p class="profile-name">Vergleich dich mit Freunden</p>
+            <p class="profile-text">Gib dein Profil frei, dann sehen deine Freunde Stunden, Sterne und gemeinsame Titel. Schick ihnen danach einfach deinen Link.</p>
+            <label class="profile-label" for="profile-name">Anzeigename</label>
+            <input id="profile-name" type="text" maxlength="40" autocomplete="nickname" required>
+            <p class="profile-privacy">Die Profil-Liste ist öffentlich: Jeder mit dem Link sieht deine gesehenen Titel, Sterne und Watchlist. Sie erscheint auch in deinem TMDB-Profil.</p>
+            <label class="check"><input type="checkbox" id="profile-ok"> Verstanden</label>
+            <div><button type="submit" id="profile-share" class="btn btn-primary profile-main" disabled>Profil freigeben</button></div>
+          </form>
+          <div id="profile-on" class="profile-on" hidden>
+            <p id="profile-shared-name" class="profile-name"></p>
+            <p id="profile-last" class="profile-status" role="status"></p>
+            <button type="button" id="profile-share-link" class="btn btn-primary profile-main" data-icon="share">Link teilen</button>
             <input id="profile-link" class="profile-link" type="text" readonly aria-label="Link zu deinem Profil" hidden>
-            <p id="profile-last" class="hint" role="status"></p>
           </div>
         </section>
         <!-- Freundesliste und Vergleich (Task 3) -->
@@ -246,17 +262,6 @@
         <div id="search-grid" class="grid"></div>
       </section>
     </main>
-
-    <div id="select-bar" class="select-bar" role="region" aria-label="Auswahl" hidden>
-      <div class="select-bar-inner">
-        <span id="select-count" class="select-count" role="status" aria-live="polite">0 ausgewählt</span>
-        <div class="select-actions">
-          <button type="button" id="select-all" class="btn btn-ghost">Alle auswählen</button>
-          <button type="button" id="select-delete" class="btn btn-danger-solid" disabled>Löschen</button>
-          <button type="button" id="select-cancel" class="btn btn-quiet">Abbrechen</button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <dialog id="detail" class="detail" aria-labelledby="detail-title">
@@ -271,7 +276,7 @@
         <div id="detail-providers" class="providers"></div>
         <div class="detail-actions">
           <a id="detail-trailer" class="btn btn-ghost" target="_blank" rel="noopener" hidden>Trailer ansehen</a>
-          <button type="button" id="detail-seen" class="btn btn-primary">Gesehen ✓</button>
+          <button type="button" id="detail-seen" class="btn btn-primary" data-icon="check">Gesehen</button>
           <button type="button" id="detail-toggle" class="btn btn-ghost"></button>
           <button type="button" id="detail-unseen" class="btn btn-ghost btn-danger" data-icon="trash" hidden>Aus Gesehen entfernen</button>
         </div>

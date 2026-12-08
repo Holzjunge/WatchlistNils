@@ -299,7 +299,8 @@ try {
   const body = JSON.parse(req.postData());
   check("Hinzufügen sendet POST", body.media_type === "movie" && body.media_id === 300 && body.watchlist === true, JSON.stringify(body));
   await page.waitForFunction(() => document.querySelector("#search-grid .btn")?.textContent.includes("Auf der Liste"));
-  check("Button wechselt zu „Auf der Liste“", (await page.locator("#search-grid .card .btn").textContent()).includes("Auf der Liste"));
+  check("Button wechselt zu „Auf der Liste“ (Häkchen-Icon, kein ✓-Zeichen)", (await page.locator("#search-grid .card .btn").textContent()) === "Auf der Liste"
+    && await page.locator("#search-grid .card .btn > svg.icon-check").count() === 1);
   await page.click("#back-btn");
   await page.waitForFunction(() => document.querySelector("#list-count").textContent === "3 Titel");
   check("Liste zeigt 3 Titel", (await page.locator("#list-grid .card").count()) === 3);
@@ -311,8 +312,9 @@ try {
   check("Detail zeigt Genre, Laufzeit und Anbieter",
     (await page.textContent("#detail-facts")).includes("2 Std. 46 Min.") && (await page.textContent("#detail-providers")).includes("Netflix"));
   check("Trailer-Link vorhanden", (await page.getAttribute("#detail-trailer", "href")) === "https://www.youtube.com/watch?v=abc123");
-  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen ✓");
-  check("Button „Gesehen“ sichtbar", (await page.textContent("#detail-seen")) === "Gesehen ✓");
+  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen");
+  check("Button „Gesehen“ sichtbar, mit Häkchen-Icon statt ✓-Zeichen", (await page.textContent("#detail-seen")) === "Gesehen"
+    && await page.locator("#detail-seen > svg.icon-check").count() === 1);
   await page.click("#detail-seen");
   await page.waitForSelector("#seen-dialog[open]");
   await page.click('[aria-label="8 von 10 Sternen"]');
@@ -334,7 +336,7 @@ try {
   // 6b. Serie: 8 Sterne, bis Staffel 2, 4-mal gesehen
   await page.locator("#list-grid .card", { hasText: "Fette" }).locator(".card-poster").click();
   await page.waitForSelector("#detail[open]");
-  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen ✓");
+  await page.waitForFunction(() => document.querySelector("#detail-seen").textContent === "Gesehen");
   await page.click("#detail-seen");
   await page.waitForSelector("#seen-dialog[open]");
   check("Serie zeigt „Bis Staffel …“ und „Wie oft gesehen?“", await page.locator("#seen-seasons-row").isVisible() && (await page.textContent("#seen-count-label")) === "Wie oft gesehen?");
@@ -413,12 +415,23 @@ try {
   check("Screenshots „Vorschläge“ gespeichert (390 und 1280 px)", shotOk("vorschlaege"));
   const [addReq] = await Promise.all([
     page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
-    recCard.locator("button.btn", { hasText: "Watchlist" }).click(),
+    recCard.getByRole("button", { name: "Wüstenplanet Neu auf die Watchlist" }).click(),
   ]);
   const addBody = JSON.parse(addReq.postData());
-  check("„+ Watchlist“ bei Vorschlag sendet POST", addBody.media_type === "movie" && addBody.media_id === 401 && addBody.watchlist === true, JSON.stringify(addBody));
+  check("Runder „+“ bei Vorschlag sendet POST", addBody.media_type === "movie" && addBody.media_id === 401 && addBody.watchlist === true, JSON.stringify(addBody));
+  check("Vorschlag: kein breiter Button mehr, runder Knopf 44 px unten rechts auf dem Poster", await recCard.evaluate((c) => {
+    const b = c.querySelector(".add-btn").getBoundingClientRect();
+    const p = c.querySelector(".card-poster").getBoundingClientRect();
+    return !c.querySelector(".btn") && Math.round(b.width) === 44 && Math.round(b.height) === 44
+      && b.right <= p.right && b.bottom <= p.bottom && b.left > p.left + p.width / 2 && b.top > p.top + p.height / 2;
+  }));
+  await page.waitForFunction(() => document.querySelector("#suggest-foryou-grid .add-btn")?.getAttribute("aria-pressed") === "true");
+  check("Hinzugefügter Vorschlag bleibt mit Häkchen (aria-pressed=true)", await recCard.evaluate((c) =>
+    c.querySelector(".add-btn").getAttribute("aria-pressed") === "true" && !!c.querySelector(".add-btn svg.icon-check") && !c.querySelector(".add-btn svg.icon-plus")));
+  await page.click('#tabs [data-view="list"]');
+  await page.click('#tabs [data-view="suggest"]');
   await page.waitForFunction(() => !document.querySelector("#suggest-foryou-grid")?.textContent.includes("Wüstenplanet Neu"));
-  check("Hinzugefügter Vorschlag verschwindet", (await page.locator("#suggest-foryou-grid .card", { hasText: "Wüstenplanet Neu" }).count()) === 0);
+  check("Nach erneutem Öffnen ist der hinzugefügte Vorschlag weg", (await page.locator("#suggest-foryou-grid .card", { hasText: "Wüstenplanet Neu" }).count()) === 0);
 
   // 6e. Aus Gesehen entfernen
   await page.click('#tabs [data-view="seen"]');

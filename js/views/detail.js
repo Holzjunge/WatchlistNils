@@ -28,8 +28,9 @@ export function syncDetailToggle() {
   const seenReady = state.seenLoaded || state.seenFailed;
   const entry = seenEntry(item);
   seenBtn.disabled = !seenReady;
-  seenBtn.textContent = !seenReady ? "Gesehen lädt …"
-    : entry ? `Gesehen ★ ${entry.userRating != null ? entry.userRating.toLocaleString("de-DE") : "–"} · ändern` : "Gesehen ✓";
+  if (seenReady && !entry) seenBtn.replaceChildren(icon("check"), "Gesehen");
+  else seenBtn.textContent = !seenReady ? "Gesehen lädt …"
+    : `Gesehen ★ ${entry.userRating != null ? entry.userRating.toLocaleString("de-DE") : "–"} · ändern`;
   seenBtn.className = entry ? "btn btn-on" : "btn btn-primary";
   $("detail-unseen").hidden = !entry || !state.seenLoaded; // Entfernen nur mit geladenem Eintrag (Rückgängig braucht ihn)
 

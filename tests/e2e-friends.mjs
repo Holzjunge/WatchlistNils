@@ -2,6 +2,7 @@
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 import { checkCalculating, checkLena, checkJonas, checkForeign } from "./e2e-compare.mjs";
+import { menuClick, checkMenuKeys } from "./e2e-menus.mjs";
 
 const READ = "READ_FR";
 const ACC = "acc_fr";
@@ -242,7 +243,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     const t0 = log.length;
     await page.click("#profile-share");
     await page.waitForSelector("#profile-on:not([hidden])");
-    await page.waitForFunction(() => document.querySelector("#profile-last").textContent.includes("Uhr"));
+    await page.waitForFunction(() => /^Freigegeben · aktualisiert \d\d:\d\d$/.test(document.querySelector("#profile-last").textContent));
     const create = since(t0, (e) => e.method === "POST" && e.path === "/4/list")[0];
     check("Freigeben: POST /4/list mit public:true und Name „Watchlist-App: Profil“", create?.body.public === true && create.body.name === PROFILE, JSON.stringify(create?.body));
     const profileId = [...lists.keys()].find((id) => id >= 8234567);
@@ -260,6 +261,23 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.click("#profile-share-link");
     await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent === "Link kopiert."));
     check("Link teilen kopiert …#freund=ID", (await page.evaluate(() => navigator.clipboard.readText())) === `${PAGE_URL}#freund=${profileId}`);
+    check("Visitenkarte: Name groß, „Freigegeben · aktualisiert HH:MM“, „Link teilen“ mit Share-Icon", await page.evaluate(() => {
+      const name = document.getElementById("profile-shared-name");
+      const link = document.getElementById("profile-share-link");
+      return name.textContent === "Nils" && parseFloat(getComputedStyle(name).fontSize) >= 36 && getComputedStyle(name).fontFamily.includes("Bricolage")
+        && /^Freigegeben · aktualisiert \d\d:\d\d$/.test(document.getElementById("profile-last").textContent)
+        && link.textContent === "Link teilen" && !!link.querySelector("svg.icon-share") && link.getBoundingClientRect().height >= 44;
+    }));
+    check("Visitenkarte: „…“ enthält „Jetzt aktualisieren“ und „Freigabe beenden“ (rot)", (await page.$$eval("#profile-menu [role=menuitem]", (els) => els.map((e) => e.textContent))).join("|") === "Jetzt aktualisieren|Freigabe beenden"
+      && await page.evaluate(() => document.getElementById("profile-stop").classList.contains("menu-danger") && document.getElementById("profile-menu").hidden));
+    await page.waitForFunction(() => !document.getElementById("profile-sync").disabled);
+    await checkMenuKeys({ page, check, trigger: "profile-more", menu: "profile-menu", label: "„…“-Menü Profil" });
+    const tSync = log.length;
+    await menuClick(page, "profile-more", "profile-sync");
+    await page.waitForFunction(() => document.getElementById("profile-menu").hidden);
+    for (let i = 0; i < 50 && !since(tSync, (e) => e.method === "GET" && e.path === `/4/list/${profileId}`).length; i++) await page.waitForTimeout(100);
+    check("Visitenkarte: „Jetzt aktualisieren“ im Menü gleicht sofort ab, Fokus zurück auf „…“", since(tSync, (e) => e.method === "GET" && e.path === `/4/list/${profileId}`).length >= 1
+      && await page.evaluate(() => document.activeElement?.id === "profile-more"));
 
     // ---------- 2. Gesehen-Änderung → nach 3 s genau ein Abgleich ----------
     await page.waitForTimeout(3500); // mögliche Nachzügler-Abgleiche vom Freigeben abwarten
@@ -330,12 +348,23 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     const tipCard = page.locator("#tips-grid .card", { hasText: "Toni Erdmann" });
     const [wlReq] = await Promise.all([
       page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
-      tipCard.getByRole("button", { name: "+ Watchlist" }).click(),
+      tipCard.getByRole("button", { name: "Toni Erdmann auf die Watchlist" }).click(),
     ]);
     const wlBody = JSON.parse(wlReq.postData());
-    check("Tipp „+ Watchlist“ sendet POST", wlBody.media_type === "movie" && wlBody.media_id === 3001 && wlBody.watchlist === true, JSON.stringify(wlBody));
-    await page.waitForFunction(() => ![...document.querySelectorAll("#tips-grid .card-title")].some((n) => n.textContent === "Toni Erdmann"));
-    check("Tipp-Kachel verschwindet", (await page.locator("#tips-grid .card").count()) === 3);
+    check("Tipp: runder „+“ sendet POST", wlBody.media_type === "movie" && wlBody.media_id === 3001 && wlBody.watchlist === true, JSON.stringify(wlBody));
+    const tipBtn = tipCard.locator(".add-btn");
+    await page.waitForFunction(() => [...document.querySelectorAll("#tips-grid .card")].find((c) => c.textContent.includes("Toni Erdmann"))
+      ?.querySelector(".add-btn").getAttribute("aria-pressed") === "true");
+    check("Tipp: Kachel bleibt, Knopf wird zum Häkchen (aria-pressed=true)", (await page.locator("#tips-grid .card").count()) === 4
+      && await tipBtn.locator("svg.icon-check").count() === 1 && await tipBtn.locator("svg.icon-plus").count() === 0);
+    const [wlReq2] = await Promise.all([
+      page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
+      tipBtn.click(),
+    ]);
+    check("Tipp: Häkchen erneut tippen nimmt den Titel wieder von der Liste", JSON.parse(wlReq2.postData()).watchlist === false, wlReq2.postData());
+    await page.waitForFunction(() => [...document.querySelectorAll("#tips-grid .card")].find((c) => c.textContent.includes("Toni Erdmann"))
+      ?.querySelector(".add-btn").getAttribute("aria-pressed") === "false");
+    check("Tipp: wieder „+“ (aria-pressed=false)", await tipBtn.locator("svg.icon-plus").count() === 1);
 
     // Zweiter Freund über das Eingabefeld (für die Freundesliste)
     await page.click("#compare-back");
@@ -352,8 +381,8 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.setViewportSize({ width: 360, height: 740 });
     check("360 px: Freunde-Reiter ohne horizontales Scrollen", await noHScroll());
     await page.setViewportSize({ width: 390, height: 844 });
-    // Nach dem Neuladen (Check 3) und „+ Watchlist“ gleicht die App nach 3 s ab → „Zuletzt aktualisiert: … Uhr“
-    await page.waitForFunction(() => document.querySelector("#profile-last").textContent.includes("Uhr"), null, { timeout: 10000 });
+    // Nach dem Neuladen (Check 3) und Tipp hinzufügen/entfernen gleicht die App nach 3 s ab → „Freigegeben · aktualisiert HH:MM“
+    await page.waitForFunction(() => /^Freigegeben · aktualisiert \d\d:\d\d$/.test(document.querySelector("#profile-last").textContent), null, { timeout: 10000 });
     await shoot("freunde");
 
     // ---------- 7. Gelöschtes Profil → Hinweis, eigene Sitzung bleibt ----------
@@ -378,10 +407,13 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     // ---------- 8. Freigabe beenden ----------
     const t3 = log.length;
     const nd = dialogs.length;
-    await page.click("#profile-stop");
+    await menuClick(page, "profile-more", "profile-stop");
     await page.waitForSelector("#profile-form:not([hidden])");
     check("Freigabe beenden: Rückfrage und DELETE /4/list/{id}", dialogs.length === nd + 1 && dialogs.at(-1).startsWith("Freigabe beenden?")
       && since(t3, (e) => e.method === "DELETE" && e.path === `/4/list/${profileId}`).length === 1 && !lists.has(profileId));
+    check("Nicht freigegeben: dieselbe Karte mit „Profil freigeben“, ohne „…“", await page.evaluate(() =>
+      document.getElementById("profile-box").classList.contains("profile-card") && document.getElementById("profile-more-wrap").hidden
+      && document.getElementById("profile-share").textContent === "Profil freigeben" && document.activeElement?.id === "profile-title"));
     check("Freigabe beenden: gemerkte Profil-ID gelöscht", (await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.settings")).shareListId)) === null);
 
     // ---------- 9. Fremde Eingabe: HTML im Namen, fremde Poster-URL ----------

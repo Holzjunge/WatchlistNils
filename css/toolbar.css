@@ -185,3 +185,46 @@
   .tonight-tile:hover .tonight-poster-duo:nth-child(1) { --r: -9deg; }
   .tonight-tile:hover .tonight-poster-duo:nth-child(3) { --r: 9deg; }
 }
+
+/* Auswahl-Modus (js/views/selection.js): die Kopfzeile wird zur Auswahl-Leiste, die Reiterleiste bleibt frei */
+body.select-mode .topbar-inner { display: none; }
+.select-bar {
+  max-width: 1280px;
+  margin: 0 auto;
+  min-height: 64px;
+  padding: 10px var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.select-count { flex: 1 1 auto; min-width: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-all { flex: none; padding: 0 18px; }
+.select-all[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(242, 180, 82, 0.1); }
+.select-bar .btn:disabled, .select-bar .icon-btn:disabled { cursor: not-allowed; }
+.select-delete { border-color: var(--danger); background: var(--danger); color: var(--accent-ink); }
+.select-delete:hover:not(:disabled) { border-color: #ffa497; background: #ffa497; }
+.select-delete:disabled { opacity: 0.4; }
+.select-bar .icon-btn:focus-visible, .select-all:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Markierung oben rechts auf dem Poster: leerer Kreis, ausgewählt Bernstein mit Häkchen-Icon */
+.select-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--text);
+  background: rgba(21, 17, 29, 0.6);
+  color: var(--accent-ink);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+}
+.select-mark .icon { width: 18px; height: 18px; stroke-width: 2.5; visibility: hidden; }
+.grid.selecting .card.is-selected .select-mark { background: var(--accent); border-color: var(--accent); }
+.grid.selecting .card.is-selected .select-mark .icon { visibility: visible; }
+.grid.selecting .card.is-selected .card-poster { outline: 3px solid var(--accent); outline-offset: 2px; }
+.grid.selecting .card-poster:hover { transform: none; }
+.grid.selecting .card-poster:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.grid.selecting .card.is-selected .card-poster:focus-visible { outline-color: var(--accent); box-shadow: 0 0 0 6px var(--text); }

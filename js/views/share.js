@@ -1,4 +1,5 @@
-// Freunde-Reiter, Bereich „Dein Profil“: Profil freigeben, Link teilen, automatisch abgleichen, Freigabe beenden.
+// Freunde-Reiter, Bereich „Dein Profil“ (Visitenkarte): Profil freigeben, Link teilen, automatisch abgleichen,
+// Freigabe beenden („Jetzt aktualisieren“ und „Freigabe beenden“ im „…“-Menü der Karte).
 // Außerdem die Freundesliste (Beschreibung der privaten Details-Liste) für die Freunde-Ansicht.
 import {
   buildShareEntries, diffShare, buildProfileDescription, parseProfileDescription, parseFriendsDescription,
@@ -11,6 +12,7 @@ import { $, toast } from "../ui.js";
 import { handleError, today, withDetailsList, updateDetailsDescription } from "../actions.js";
 import { offlineOr } from "../pwa.js";
 import { currentTotals } from "./seen.js";
+import { bindMenu, closeMenus } from "./menu.js";
 
 export const PROFILE_LIST_NAME = "Watchlist-App: Profil";
 const SYNC_DELAY = 3000;
@@ -225,7 +227,9 @@ async function stopSharing() {
     }
   }
   busy = false;
+  const refocus = $("profile-box").contains(document.activeElement); // „…“ verschwindet: Fokus auf die Überschrift
   forget();
+  if (refocus) { $("profile-title").setAttribute("tabindex", "-1"); $("profile-title").focus(); }
   toast("Die Freigabe ist beendet.");
 }
 
@@ -282,21 +286,28 @@ async function askAccountName() {
 
 const clock = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
+/** Zweite Zeile der Visitenkarte: „aktualisiert 21:03“ bzw. was gerade läuft. */
+function profileStatus(s) {
+  if (busy) return "wird beendet …";
+  if (s.syncing) return "wird aktualisiert …";
+  return s.lastSync ? `aktualisiert ${clock(s.lastSync)}` : "noch nicht aktualisiert";
+}
+
 export function renderProfile() {
   const s = state.share;
   const on = !!s.listId;
   $("profile-on").hidden = !on;
+  $("profile-more-wrap").hidden = !on;
   $("profile-form").hidden = on || s.checking;
   $("profile-checking").hidden = on || !s.checking;
   if (on) {
     $("profile-shared-name").textContent = s.name || "…";
     $("profile-sync").disabled = s.syncing || busy;
-    $("profile-sync").textContent = s.syncing ? "Wird aktualisiert …" : "Jetzt aktualisieren";
     $("profile-stop").disabled = busy;
-    $("profile-stop").textContent = busy ? "Wird beendet …" : "Freigabe beenden";
-    $("profile-last").textContent = s.lastSync ? `Zuletzt aktualisiert: ${clock(s.lastSync)} Uhr` : "Zuletzt aktualisiert: noch nicht";
+    $("profile-last").textContent = `Freigegeben · ${profileStatus(s)}`;
     return;
   }
+  if (!$("profile-menu").hidden) closeMenus();
   $("profile-link").hidden = true;
   const input = $("profile-name");
   // Vorschlag nur in ein leeres, unberührtes Feld, das gerade nicht bearbeitet wird (Antwort kommt asynchron).
@@ -308,6 +319,7 @@ export function renderProfile() {
 }
 
 export function bindShare() {
+  bindMenu($("profile-more"), $("profile-menu"));
   $("profile-ok").addEventListener("change", renderProfile);
   $("profile-name").addEventListener("input", () => { nameTouched = true; });
   $("profile-form").addEventListener("submit", (e) => { e.preventDefault(); shareProfile(); });

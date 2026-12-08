@@ -5,6 +5,7 @@ import { tasteMatch } from "../compare.js";
 import { normalizeResult } from "../logic.js";
 import { state, hooks, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
 import { $, el, toast } from "../ui.js";
+import { icon } from "../icons.js";
 import { handleError, pooled } from "../actions.js";
 import { offlineOr, isOfflineError } from "../pwa.js";
 import { loadFriends, saveFriends } from "./share.js";
@@ -228,15 +229,16 @@ function friendRow(id) {
     if (status === "error") fetchFriend(id, { force: true });
     else openCompare(id);
   });
-  return el("li", { class: "friend-row" }, btn, el("span", { class: "friend-chevron", "aria-hidden": "true", text: "›" }));
+  return el("li", { class: "friend-row" }, btn, el("span", { class: "friend-chevron", "aria-hidden": "true" }, icon("chevron-right")));
 }
 
 function renderList(area) {
   const form = el("form", { class: "friend-add", id: "friend-form" },
     el("label", { class: "field-label", for: "friend-input", text: "Link oder Nummer" }),
     el("div", { class: "friend-add-row" },
-      el("input", { id: "friend-input", type: "text", inputmode: "url", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
-        placeholder: "z. B. …#freund=8234567" }),
+      el("div", { class: "friend-field" }, icon("user", "friend-field-icon"),
+        el("input", { id: "friend-input", type: "text", inputmode: "url", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
+          placeholder: "z. B. …#freund=8234567" })),
       el("button", { type: "submit", class: "btn btn-primary", id: "friend-add", text: adding ? "Wird geprüft …" : "Hinzufügen" })),
     el("p", { class: addHint && addHint !== "Profil wird geprüft …" ? "hint error" : "hint", id: "friend-hint", role: "status", text: addHint }));
   form.addEventListener("submit", (e) => { e.preventDefault(); addFromInput(); });
