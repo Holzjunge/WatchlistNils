@@ -86,6 +86,8 @@
 .topbar-inner { grid-template-areas: "brand search account"; }
 @media (max-width: 640px) {
   .topbar-inner { grid-template-areas: "brand account" "search search"; }
+  /* Handy: Logo links bündig (über dem Suchfeld-Rand), Konto rechts – kein halb-zentriertes Logo */
+  .topbar .wordmark { justify-self: start; padding-left: 2px; }
 }
 
 /* Rundes „+“ unten rechts auf dem Poster (Vorschläge, Tipps; js/views/cards.js addCard): Bernstein, nach dem

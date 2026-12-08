@@ -148,6 +148,7 @@
 .seen-tile .split-bar span[hidden] { display: none; }
 .seen-tile .split-bar span:only-of-type, .seen-tile .split-bar span:has(+ span[hidden]) { border-radius: 5px; }
 .type-legend li.type-rewatch::before { display: none; }
+.type-legend li.type-rewatch .icon { width: 14px; height: 14px; stroke-width: 2.25; }
 .type-legend li.type-rewatch { color: var(--ink); }
 .seen-tile-facts {
   padding-top: 10px;
@@ -173,6 +174,27 @@
 .seen-tile-more .icon { width: 18px; height: 18px; transition: transform 0.15s ease; }
 .seen-tile:hover .seen-tile-more .icon { transform: translateX(3px); }
 .seen-tile:hover { box-shadow: inset 0 0 0 1px rgba(242, 180, 82, 0.45), 0 18px 40px -24px rgba(0, 0, 0, 0.9); }
+@media (max-width: 899px) {
+  /* Handy/Tablet kompakt: Zahl oben links, „Statistik ansehen“ daneben; Legende samt Rewatches in einer Zeile,
+     darunter die Fakten (Rahmen-Grids aufgelöst, damit alles in einem Raster steht) */
+  .seen-tile {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "fig more" "sub sub" "bar bar" "legend legend" "facts facts" "note note";
+    align-items: center;
+    gap: 6px 12px;
+    padding: 14px 12px 14px 16px;
+  }
+  .seen-tile-main, .seen-tile-side { display: contents; }
+  .seen-tile-main > *, .seen-tile-side > * { position: relative; z-index: 2; }
+  .seen-tile-figure { grid-area: fig; font-size: clamp(2.5rem, 12vw, 3rem); }
+  .seen-tile-sub { grid-area: sub; margin-top: -2px; font-size: 0.95rem; }
+  .seen-tile .split-bar { grid-area: bar; margin-top: 6px; }
+  .seen-tile .type-legend { grid-area: legend; gap: 2px 8px; font-size: 0.76rem; }
+  .seen-tile .type-legend li { gap: 4px; }
+  .seen-tile-facts { grid-area: facts; padding-top: 0; border-top: 0; font-size: 0.9rem; }
+  .seen-tile-note { grid-area: note; }
+  .seen-tile-more { grid-area: more; align-self: start; font-size: 0.9rem; }
+}
 @media (min-width: 900px) {
   .seen-tile { grid-template-columns: minmax(0, 1fr) minmax(0, 600px); align-items: end; gap: 32px; padding: 30px 34px 18px; }
   .seen-tile-main { padding-bottom: 14px; }

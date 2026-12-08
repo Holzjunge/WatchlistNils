@@ -11,6 +11,7 @@ import { loadSeenData } from "../seenLoad.js";
 import { openDetail, syncDetailToggle } from "./detail.js";
 import { metaText } from "./cards.js";
 import { splitBar } from "./tiles.js";
+import { icon } from "../icons.js";
 import { decorateSelection, leaveSelection } from "./selection.js";
 import { sortedFor, sortNeedsRuntime } from "./sort.js";
 
@@ -207,7 +208,7 @@ function renderStats() {
   $("seen-split-movie").hidden = !(t.movieMinutes > 0);
   $("seen-split-tv").hidden = !(t.showMinutes > 0);
   $("seen-rewatch").hidden = !(t.rewatchMinutes > 0);
-  $("seen-rewatch").textContent = `davon ${formatHours(t.rewatchMinutes)} Rewatches`;
+  $("seen-rewatch").replaceChildren(icon("refresh"), `${formatHours(t.rewatchMinutes)} Rewatches`); // davon, in der Legende
   const notes = [];
   if (pending) notes.push(`Laufzeiten werden geladen … (noch ${pending})`);
   if (noRuntime) notes.push(`${plural(noRuntime, "Film", "Filme")} ohne Laufzeit`);

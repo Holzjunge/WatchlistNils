@@ -390,7 +390,8 @@ try {
   }, [MOVIE_RUNTIME, expSeries]));
   check("Gesehen-Kachel: Hinweis „Statistik ansehen“ mit Icon, ohne Pfeil-Text", (await page.textContent("#insights-open")) === "Statistik ansehen"
     && (await page.locator("#insights-open svg.icon-chevron-right").count()) === 1);
-  check("Gesehen zeigt „davon … Rewatches“", (await page.textContent("#seen-rewatch")) === `davon ${hours(expRewatch)} Rewatches` && await page.locator("#seen-rewatch").isVisible(), await page.textContent("#seen-rewatch"));
+  check("Gesehen zeigt „… Rewatches“ mit Wiederholen-Icon in der Legende", (await page.textContent("#seen-rewatch")) === `${hours(expRewatch)} Rewatches`
+    && await page.locator("#seen-split #seen-rewatch > svg.icon-refresh").count() === 1 && await page.locator("#seen-rewatch").isVisible(), await page.textContent("#seen-rewatch"));
   const tvTile = page.locator("#seen-grid .card", { hasText: "Fette" });
   check("Serien-Kachel: Badge „4×“, „★ 8“ und „2 von 3 Staffeln“", (await tvTile.locator(".badge-count").textContent()) === "4×" && (await tvTile.locator(".rating").textContent()) === "★ 8" && (await tvTile.locator(".card-meta").textContent()).includes("2 von 3 Staffeln"), await tvTile.textContent());
   check("Film-Kachel ohne Wiederholungs-Badge", (await page.locator("#seen-grid .card", { hasText: "Dune: Part Two" }).locator(".badge-count").count()) === 0);
