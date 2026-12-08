@@ -23,9 +23,10 @@
   --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051;
   border-radius: 20px;
   overflow: hidden;
+  background: #3f1936;
   box-shadow: inset 0 0 0 1px #ffffff0f;
 }
-.compare-start .scene-body { padding: 18px 20px 24px; gap: 10px; }
+.compare-start .scene-body { padding: 18px var(--tile-pad) 0; gap: 10px; } /* unten: .compare-intro (css/recap.css) */
 .compare-start-plain .scene-body { padding-top: 40px; }
 .compare-start .compare-title { overflow-wrap: anywhere; hyphens: auto; }
 .compare-title-long { font-size: clamp(2rem, 9vw, 2.6rem); line-height: 1; } /* lange Namen: kleiner, umbrechen statt sprengen */
@@ -35,7 +36,7 @@
 
 /* ---------- Duell „Kopf an Kopf“: Bernstein-Fläche, dunkle Tinte; Gewinner groß, Verlierer gedämpft ---------- */
 .compare-duel { --soft: #523914; /* ≥ 5:1 auch auf dem Boden #e9a43c */ border-radius: 20px; box-shadow: 0 18px 40px -24px #000000e6; }
-.compare-duel .scene-body { padding: 22px 20px 20px; gap: 12px; }
+.compare-duel .scene-body { padding: var(--tile-pad); gap: 12px; }
 .tape-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -102,7 +103,7 @@
 /* ---------- Geschmacks-Match: große Zahl auf Violett, Poster-Reihen ---------- */
 .compare-match { display: grid; gap: 18px; }
 .match-hero { border-radius: 20px; box-shadow: inset 0 0 0 1px #ffffff0f; }
-.match-hero .scene-body { padding: 22px 20px 22px; gap: 6px; }
+.match-hero .scene-body { padding: var(--tile-pad); gap: 6px; }
 .match-hero .recap-figure { margin-top: 0 !important; }
 .match-hero .match-none { font-size: clamp(1.9rem, 9vw, 2.4rem); line-height: 1.02; letter-spacing: -0.03em; }
 .match-name { margin: 6px 0 0; }
@@ -196,19 +197,17 @@
   .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 28px 24px; }
   .compare > * { grid-column: 1 / -1; }
   .compare > .compare-duel, .compare > .compare-match { grid-column: auto; }
-  .compare-intro { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 300px; }
-  .compare-intro .intro-collage { grid-area: 1 / 2; --w: 22%; aspect-ratio: auto; height: 250px; margin: 26px 36px 18px 0; }
+  .compare-intro { display: grid; padding-bottom: 0; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 300px; }
+  .compare-intro .intro-collage { grid-area: 1 / 2; --w: 22%; height: 250px; padding-bottom: 0; margin: 26px 36px 18px 0; }
   .compare-intro .scene-body { grid-area: 1 / 1; padding: 36px 40px 40px; gap: 14px; }
   .compare-start-plain .compare-intro { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .compare-sub { font-size: 1.2rem; }
   .compare-title-long { font-size: clamp(2.6rem, 4vw, 3.4rem); }
-  .compare-duel .scene-body { padding: 28px 30px 26px; }
   .tape-row { grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) minmax(0, 1fr); min-height: 70px; }
   .tape-who { font-size: 2.2rem; }
   .duel-num { font-size: 1.7rem; }
   .tape-side.win .duel-num { font-size: 3.1rem; }
   .tape-label { font-size: 0.95rem; }
-  .match-hero .scene-body { padding: 28px 30px; }
   .pair-row { margin: 0; padding: 6px 4px 12px; scrollbar-width: thin; scrollbar-color: #3a3050 transparent; }
   .pair-row::-webkit-scrollbar { display: block; height: 8px; }
   .pair-row::-webkit-scrollbar-thumb { background: #3a3050; border-radius: 4px; }

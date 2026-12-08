@@ -8,7 +8,7 @@
   isolation: isolate;
   max-width: 640px;
   margin-bottom: 32px;
-  padding: 16px 16px 20px 22px;
+  padding: var(--tile-pad);
   border-radius: 20px;
   color: var(--text);
   background:

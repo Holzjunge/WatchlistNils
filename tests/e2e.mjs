@@ -19,6 +19,7 @@ import { runNewE2E } from "./e2e-new.mjs";
 import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 import { runAuthE2E } from "./e2e-auth.mjs";
 import { runAccountMenuE2E } from "./e2e-menus.mjs";
+import { checkTabBar, checkTilePad } from "./e2e-tiles.mjs";
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -277,6 +278,7 @@ try {
 
   await shoot("liste");
   check("Screenshots „Liste“ gespeichert (390 und 1280 px)", shotOk("liste"));
+  await checkTabBar({ page, check });
 
   // 4. Filter
   await page.click('.segmented button[data-type="tv"]');
@@ -395,6 +397,7 @@ try {
   const tvTile = page.locator("#seen-grid .card", { hasText: "Fette" });
   check("Serien-Kachel: Badge „4×“, „★ 8“ und „2 von 3 Staffeln“", (await tvTile.locator(".badge-count").textContent()) === "4×" && (await tvTile.locator(".rating").textContent()) === "★ 8" && (await tvTile.locator(".card-meta").textContent()).includes("2 von 3 Staffeln"), await tvTile.textContent());
   check("Film-Kachel ohne Wiederholungs-Badge", (await page.locator("#seen-grid .card", { hasText: "Dune: Part Two" }).locator(".badge-count").count()) === 0);
+  await checkTilePad({ page, check, label: "Gesehen-Kachel", tile: "#seen-stats", items: ".seen-tile-main > *, .seen-tile-side > *" });
   await shoot("gesehen");
   check("Screenshots „Gesehen“ gespeichert (390 und 1280 px)", shotOk("gesehen"));
 

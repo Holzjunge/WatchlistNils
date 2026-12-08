@@ -3,6 +3,7 @@
 // „Noch einer“ ohne Wiederholung bis alle durch sind, Anbieter-Knopf, Poster öffnet die Details, leerer Zustand,
 // gemerkte Filter, 360/390/1280 px und Screenshots heute-390/1280.png.
 import { checkMenuKeys } from "./e2e-menus.mjs";
+import { checkTilePad } from "./e2e-tiles.mjs";
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, fester Zufall, kein Netzwerk).
 import path from "node:path";
 
@@ -120,6 +121,7 @@ export async function runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     check("Heute: Button in der Kopfzeile der Watchlist", await page.evaluate(() =>
       !!document.querySelector("#list-view .list-head #tonight-btn") && document.getElementById("tonight-btn").textContent.includes("Was schaue ich heute?")));
     await page.waitForFunction(() => document.querySelectorAll("#tonight-fan .duo img").length > 0);
+    await checkTilePad({ page, check, label: "Heute-Kachel", tile: "#tonight-btn", items: "#tonight-btn > *" });
     check("Heute: Gel-Kachel (ganze Kachel = Button) mit Fächer aus bis zu 3 Duoton-Postern und rundem Play-Knopf", await page.evaluate(() => {
       const b = document.getElementById("tonight-btn");
       const imgs = [...b.querySelectorAll("#tonight-fan .duo img")];

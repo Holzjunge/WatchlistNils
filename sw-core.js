@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "b8710e56bbe1";
+  const VERSION = "5603c584a43d";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";

@@ -171,45 +171,34 @@ button, input, select { font: inherit; color: inherit; }
   }
 }
 
-/* Reiter */
-.tabs {
-  position: relative;
-  z-index: 9;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 10px var(--gutter) 0;
-  display: flex;
-  gap: 6px;
-}
+/* Reiter: Desktop oben als Text, aktiv in Bernstein mit kurzem Strich darunter; Handy unten als Tab-Leiste */
+.tabs { position: relative; z-index: 9; max-width: 1280px; margin: 0 auto; padding: 10px var(--gutter) 0; display: flex; gap: 6px; }
 .tabs button {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--muted);
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
+  position: relative; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: none;
+  color: var(--muted); font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .tabs button:hover { color: var(--text); }
-.tabs button[aria-current="page"] { color: var(--accent); background: rgba(242, 180, 82, 0.1); border-color: rgba(242, 180, 82, 0.35); }
+.tabs button[aria-current="page"] { color: var(--accent); }
+.tabs button[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 20px; height: 2px; margin-left: -10px; border-radius: 1px; background: currentColor; }
+.tabs .tab-icon, .tabs .tab-short { display: none; }
 @media (max-width: 640px) {
-  /* Auf dem Handy als Leiste unten, gut mit dem Daumen erreichbar. */
+  /* Handy: Icon über einem kleinen Wort, ohne Pille, Abstand zu den runden Ecken und zur Home-Leiste */
   .tabs {
-    position: fixed;
-    left: 0; right: 0; bottom: 0;
-    z-index: 20;
-    max-width: none;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    gap: 4px;
-    background: rgba(21, 17, 29, 0.94);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(58, 48, 80, 0.8);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; max-width: none;
+    padding: 2px max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+    gap: 0;
+    background: linear-gradient(to bottom, rgba(21, 17, 29, 0.78), rgba(21, 17, 29, 0.96) 55%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
   }
-  .tabs button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 0.92rem; }
-  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .tabs button { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 0.72rem; line-height: 1.1; }
+  .tabs .tab-icon { display: block; width: 24px; height: 24px; flex: none; }
+  .tabs .tab-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tabs .tab-long { display: none; }
+  .tabs .tab-short { display: inline; }
+  .tabs button[aria-current="page"]::after { display: none; }
+  .tabs button:focus-visible { outline-offset: -2px; }
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
@@ -339,9 +328,6 @@ button, input, select { font: inherit; color: inherit; }
 
 .check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
-@media (max-width: 400px) {
-  .tabs button { font-size: 0.82rem; padding: 0 2px; }
-}
 
 /* Kopfzeile mit Zurück und Überschrift: Vergleich, Import, Statistik. Der Vergleich selbst steht in css/compare.css. */
 .compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

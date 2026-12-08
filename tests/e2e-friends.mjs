@@ -3,6 +3,7 @@
 import path from "node:path";
 import { checkCalculating, checkLena, checkJonas, checkForeign } from "./e2e-compare.mjs";
 import { menuClick, checkMenuKeys } from "./e2e-menus.mjs";
+import { checkTilePad } from "./e2e-tiles.mjs";
 
 const READ = "READ_FR";
 const ACC = "acc_fr";
@@ -344,6 +345,9 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.setViewportSize({ width: 360, height: 740 });
     check("360 px: Vergleich ohne horizontales Scrollen", await noHScroll());
     await page.setViewportSize({ width: 390, height: 844 });
+    for (const [label, tile] of [["Vergleich: Kopf-Kachel", ".compare-start"], ["Vergleich: Duell", ".compare-duel"], ["Vergleich: Match", ".match-hero"]]) {
+      await checkTilePad({ page, check, label, tile, items: `${tile} .scene-body > *` });
+    }
     await shoot("vergleich", { fullPage: true });
     const tipCard = page.locator("#tips-grid .card", { hasText: "Toni Erdmann" });
     const [wlReq] = await Promise.all([
@@ -383,6 +387,7 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
     await page.setViewportSize({ width: 390, height: 844 });
     // Nach dem Neuladen (Check 3) und Tipp hinzufügen/entfernen gleicht die App nach 3 s ab → „Freigegeben · aktualisiert HH:MM“
     await page.waitForFunction(() => /^Freigegeben · aktualisiert \d\d:\d\d$/.test(document.querySelector("#profile-last").textContent), null, { timeout: 10000 });
+    await checkTilePad({ page, check, label: "Freunde: Visitenkarte", tile: "#profile-box", items: "#profile-box > *" });
     await shoot("freunde");
 
     // ---------- 7. Gelöschtes Profil → Hinweis, eigene Sitzung bleibt ----------

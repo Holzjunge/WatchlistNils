@@ -7,7 +7,7 @@ import { loadWatchlist, setFilter, renderList } from "./views/list.js";
 import { runSearch } from "./views/search.js";
 import { syncDetailToggle } from "./views/detail.js";
 import { removeWatchItem, removeSeenItem } from "./views/cardRemove.js";
-import { showView } from "./views/nav.js";
+import { showView, setupTabs } from "./views/nav.js";
 import { loadSeen, setSeenFilter, renderSeen } from "./views/seen.js";
 import { bindSort } from "./views/sort.js";
 import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
@@ -341,6 +341,7 @@ function startSession() {
 
 async function init() {
   applyIcons();
+  setupTabs();
   bindEvents();
   bindOfflineBanner();
   window.addEventListener("pageshow", resumeLogin);

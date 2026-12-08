@@ -4,6 +4,7 @@
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 import path from "node:path";
 import { recapHelpers, tmdbOnly, playChecks, typeChecks } from "./e2e-insightsRecap.mjs";
+import { checkTilePad } from "./e2e-tiles.mjs";
 
 const READ = "READ_IN";
 const ACC = "acc_in";
@@ -266,6 +267,7 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
     await page.evaluate(() => window.scrollTo(0, 0));
     await imgsReady();
     await page.screenshot({ path: path.join(SHOTS, "statistik-390.png") });
+    await checkTilePad({ page, check, label: "Start-Kachel „Rückblick ansehen“", tile: ".recap-start", items: ".recap-start .scene-body > *" });
 
     // ---------- 4. Jahr 2025: Dezember-Anteil von Dark ----------
     await year("2025");

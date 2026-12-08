@@ -144,8 +144,13 @@
 .recap-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: width 0.2s ease, background 0.2s ease; }
 .recap-dots button[aria-current="true"]::before { width: 20px; border-radius: 4px; background: var(--accent); }
 
+/* Gemeinsamer Innenabstand aller Gel-Kacheln (Start-Kacheln, Duell, Match, Gesehen, Heute, Visitenkarte):
+   seitlich und unten gleich. Desktop: 28 px, die breiten Start-Kacheln 36/40 px. */
+:root { --tile-pad: 22px; }
+@media (min-width: 900px) { :root { --tile-pad: 28px; } }
+
 /* Start-Kachel: Collage der meistgeschauten Titel im Duoton Plum → Bernstein */
-.recap-start { --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051; /* Plum → Bernstein-Licht */ border-radius: 20px; overflow: hidden; min-width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.recap-start { --gel: #57234b; --gel-dark: #301329; --gel-light: #dca051; /* Plum → Bernstein-Licht */ border-radius: 20px; overflow: hidden; min-width: 0; background: #3f1936; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .scene-intro { display: grid; background: #3f1936; /* Plum 72 % + Schwarz */ }
 .scene-intro::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -169,7 +174,13 @@
 .intro-poster:nth-child(4) { --r: 6deg; --y: 6%; }
 .intro-poster:nth-child(5) { --r: -5deg; --y: 18%; }
 .intro-poster:nth-child(6) { --r: 3deg; --y: 0%; }
-.recap-start .scene-body { padding: 18px 20px 22px; gap: 16px; }
+/* Handy/Tablet: Spalte statt Grid (wie die Story), Collage mit fester Höhe aus der Breite, Abstand unten auf der
+   Fläche selbst – so bleibt er auch in WebKit, egal wie die Zeilenhöhe gerechnet wird. Gilt auch für den Vergleich. */
+.recap-start .scene-intro, .compare-intro { display: flex; flex-direction: column; padding-bottom: var(--tile-pad); }
+.recap-start .intro-collage, .compare-intro .intro-collage {
+  flex: none; aspect-ratio: auto; height: 0; padding-bottom: calc((100% - 2 * var(--tile-pad)) * 0.5625); margin: var(--tile-pad) var(--tile-pad) 0;
+}
+.recap-start .scene-body { padding: 18px var(--tile-pad) 0; gap: 16px; }
 .intro-title {
   margin: 0;
   font-family: var(--font-display);
@@ -244,10 +255,10 @@
   .recap-card .recap-figure-xl { font-size: clamp(4.6rem, 8vw, 7rem); }
   .recap-card .recap-figure-xl.recap-figure-long { font-size: clamp(3rem, 5vw, 4.6rem); }
   .recap-card .recap-figure-word { font-size: clamp(2.2rem, 3.2vw, 3rem); }
-  .recap-start .scene-intro { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 320px; }
+  .recap-start .scene-intro { display: grid; padding-bottom: 0; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: end; min-height: 320px; }
   .recap-start .intro-collage { grid-area: 1 / 2; }
   .recap-start .scene-body { grid-area: 1 / 1; padding: 36px 40px 40px; gap: 22px; }
-  .recap-start .intro-collage { --w: 22%; aspect-ratio: auto; height: 264px; margin: 26px 36px 18px 0; }
+  .recap-start .intro-collage { --w: 22%; height: 264px; padding-bottom: 0; margin: 26px 36px 18px 0; }
   .intro-title { font-size: clamp(3.4rem, 5.6vw, 5.2rem); }
 }
 @media (prefers-reduced-motion: reduce) {
