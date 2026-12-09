@@ -20,9 +20,11 @@ export function createSeenSaver(deps) {
   const st = deps.state;
 
   /**
-   * item: Titel (normalisiert). opts: {rating, count, seasons, from, to, confirm, prev, beforeUpdate}.
+   * item: Titel (normalisiert). opts: {rating, count, seasons, from, to, confirm, confirmed, prev, beforeUpdate}.
    * Fehlende Felder bleiben wie im bisherigen Eintrag (prev; ohne Angabe der aktuelle Eintrag aus state.seen).
    * confirm: Bewertung bestätigen („r“:1); ist die Bewertung unverändert, wird nur der Kommentar geschrieben.
+   * confirmed (true/false): setzt die Bestätigung genau so, false entfernt also ein „r“ (Rückgängig in
+   * „Bewertungen nachholen“); auch hier wird eine unveränderte Bewertung nicht neu gesendet.
    * beforeUpdate(): direkt vor dem Auffrischen der Ansichten (der Dialog schließt sich dort).
    * Fehler meldet die Funktion selbst (handleError bzw. Hinweis).
    * → {ok: true, entry, prev, detailsSaved} | {ok: false, aborted} (aborted: 401, es folgt die Abmeldung)
@@ -37,8 +39,10 @@ export function createSeenSaver(deps) {
     const seasons = tv ? pick("seasons", null) : null;
     const from = pick("from", null);
     const to = tv ? pick("to", null) : null;
-    const confirmed = !!opts.confirm || !!prev?.confirmed; // eine Bestätigung geht beim Bearbeiten nicht verloren
-    const keepRating = !!opts.confirm && !!prev && rating === prev.userRating;
+    const exact = typeof opts.confirmed === "boolean";
+    // eine Bestätigung geht beim Bearbeiten nicht verloren, nur ein ausdrückliches confirmed:false nimmt sie zurück
+    const confirmed = exact ? opts.confirmed : !!opts.confirm || !!prev?.confirmed;
+    const keepRating = (!!opts.confirm || exact) && !!prev && rating === prev.userRating;
     if (keepRating && st.seenCommentsFailed) { // nur der Kommentar hielte die Bestätigung fest: nichts vortäuschen
       deps.toast(CONFIRM_FAILED, "error");
       return { ok: false, aborted: false };
@@ -71,7 +75,10 @@ export function createSeenSaver(deps) {
       }
     } catch (err) {
       if (err?.status === 401) { deps.handleError(err, "Gesehen speichern"); return { ok: false, aborted: true }; }
-      if (keepRating) { deps.handleError(err, "Bewertung bestätigen"); return { ok: false, aborted: false }; } // nichts gespeichert
+      if (keepRating) { // nichts gespeichert
+        deps.handleError(err, confirmed ? "Bewertung bestätigen" : "Rückgängig");
+        return { ok: false, aborted: false };
+      }
       console.warn("Gesehen-Details", err);
       saved = kept;
       detailsSaved = false;

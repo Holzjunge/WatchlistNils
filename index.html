@@ -386,6 +386,7 @@
     <div class="tonight-stage rate-stage">
       <div class="rate-top">
         <h2 id="rate-title" class="visually-hidden">Bewertungen nachholen</h2>
+        <button type="button" id="rate-undo" class="icon-btn tonight-close rate-undo" aria-label="Rückgängig" data-icon="undo" disabled></button>
         <div id="rate-progress" class="rate-progress">
           <p id="rate-progress-text" class="rate-progress-text"></p>
           <div class="rate-progress-bar" aria-hidden="true"><span id="rate-progress-fill"></span></div>
@@ -393,10 +394,14 @@
         <button type="button" id="rate-close" class="icon-btn tonight-close rate-close" aria-label="Schließen" data-icon="close"></button>
       </div>
       <div id="rate-deck" class="rate-deck"></div>
+      <p id="rate-hint" class="rate-hint" hidden></p>
       <div id="rate-controls" class="rate-controls">
         <div class="rate-group">
-          <p id="rate-stars-label" class="rate-caption">Deine Bewertung</p>
-          <div id="rate-stars" class="rate-stars" role="radiogroup" aria-labelledby="rate-stars-label"></div>
+          <div class="rate-caption-row">
+            <p id="rate-stars-label" class="rate-caption">Deine Bewertung</p>
+            <p id="rate-suggest" class="rate-note rate-suggest" hidden></p>
+          </div>
+          <div id="rate-stars" class="rate-stars" role="radiogroup" aria-labelledby="rate-stars-label" aria-describedby="rate-suggest"></div>
         </div>
         <div class="rate-group">
           <div class="rate-caption-row">
@@ -411,7 +416,8 @@
           <div id="rate-chips" class="rate-chips" role="radiogroup" aria-labelledby="rate-count-label"></div>
         </div>
         <div class="rate-actions">
-          <button type="button" id="rate-remove" class="rate-remove" aria-label="Entfernen" data-icon="trash"></button>
+          <button type="button" id="rate-remove" class="rate-round rate-remove" aria-label="Aus Gesehen entfernen" data-icon="trash"></button>
+          <button type="button" id="rate-rewatch" class="rate-round rate-rewatch" aria-label="Nochmal schauen: aus Gesehen auf die Watchlist" data-icon="list"></button>
           <button type="button" id="rate-skip" class="btn btn-quiet rate-skip">Überspringen</button>
           <button type="button" id="rate-save" class="btn btn-primary rate-save" data-icon="check">Speichern</button>
         </div>

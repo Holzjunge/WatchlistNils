@@ -136,3 +136,42 @@ test("Neuer Titel (Dialog) auf der Watchlist: vorn eingefügt, von der Liste gen
   assert.equal(s.state.seen[0].confirmed, false);
   assert.equal(s.state.seen.length, 2);
 });
+
+test("confirmed:false nimmt die Bestätigung zurück (Rückgängig): rate mit alter Zahl, Kommentar ohne r", async () => {
+  const s = setup({ seen: [six({ userRating: 9, count: 3, confirmed: true })], comments: { "movie:1": '{"n":3,"a":"2024-03-01","r":1}' } });
+  const res = await s.saveSeenEntry(six(), { rating: 6, count: 1, confirmed: false });
+  assert.equal(res.ok, true);
+  assert.deepEqual(s.log, ["rate movie:1 6", "forget movie:1", 'set 77 movie:1 {"a":"2024-03-01"}', "updated movie:1"]);
+  assert.deepEqual(s.state.seen[0], six());
+  assert.equal(s.state.seenComments["movie:1"], '{"a":"2024-03-01"}');
+});
+
+test("confirmed:false bei gleicher Zahl: kein rate, Kommentar ohne r (leer: Listeneintrag weg)", async () => {
+  const s = setup({ seen: [six({ confirmed: true })] });
+  await s.saveSeenEntry(six(), { rating: 6, count: 1, confirmed: false });
+  assert.deepEqual(s.log, ["forget movie:1", 'set 77 movie:1 {"a":"2024-03-01"}', "updated movie:1"]);
+  assert.equal(s.state.seen[0].confirmed, false);
+
+  const t = setup({ seen: [six({ from: null, confirmed: true })], comments: { "movie:1": '{"r":1}' } });
+  await t.saveSeenEntry(six(), { rating: 6, count: 1, confirmed: false });
+  assert.deepEqual(t.log, ["forget movie:1", "remove 77 movie:1", "updated movie:1"]);
+  assert.equal("movie:1" in t.state.seenComments, false);
+  assert.equal(t.state.seen[0].confirmed, false);
+});
+
+test("confirmed:false scheitert beim Kommentar (gleiche Zahl): nichts geändert, Meldung „Rückgängig“", async () => {
+  const before = six({ confirmed: true });
+  const s = setup({ seen: [before] });
+  s.fail.list = new TmdbError("Serverfehler", 500);
+  const res = await s.saveSeenEntry(six(), { rating: 6, count: 1, confirmed: false });
+  assert.deepEqual(res, { ok: false, aborted: false });
+  assert.ok(s.log.includes("error Rückgängig 500"));
+  assert.equal(s.state.seen[0], before);
+});
+
+test("confirmed:true setzt r auch ohne confirm; ohne Angabe bleibt eine Bestätigung", async () => {
+  const s = setup({ seen: [six()] });
+  await s.saveSeenEntry(six(), { rating: 7, confirmed: true });
+  assert.deepEqual(s.log.slice(0, 3), ["rate movie:1 7", "forget movie:1", 'set 77 movie:1 {"a":"2024-03-01","r":1}']);
+  assert.equal(s.state.seen[0].confirmed, true);
+});

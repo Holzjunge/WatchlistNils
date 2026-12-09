@@ -202,18 +202,24 @@ Unten zieht **„Noch einer“** den nächsten. Kein Titel kommt doppelt, bis al
 
 Beim Import bekommen Titel ohne eigene Sterne automatisch eine **6**. Solange es solche Titel gibt, steht auf der Gesehen-Seite unter der Statistik-Kachel eine zweite Kachel, z. B. **„42 Titel warten auf deine Bewertung“** (mit einem Fächer aus ihren Postern). Sie öffnet einen **Kartenstapel im Vollbild**, ähnlich wie bei Tinder.
 
-Jede Karte zeigt das Poster, Titel, Eckdaten (z. B. „Film · 2024 · 2 Std. 46 Min.“ oder „Serie · 2019 · 3 Staffeln“), „★ 8,2 bei TMDB“ und zwei Zeilen Beschreibung. Ein Tipp auf die Karte öffnet die Details. Oben steht der Fortschritt („12 von 42“). Darunter wählst du
+Jede Karte zeigt das Poster, Titel, Eckdaten (z. B. „Film · 2024 · 2 Std. 46 Min.“ oder „Serie · 2019 · 3 Staffeln“), wann du ihn gesehen hast (z. B. „Gesehen im März 2024“, falls ein Datum bekannt ist), „★ 8,2 bei TMDB“ und zwei Zeilen Beschreibung. Ein Tipp auf die Karte öffnet die Details. Oben steht in der Mitte der Fortschritt („12 von 42“), links der Knopf **Rückgängig**, rechts Schließen. Darunter wählst du
 
-- in der **Leiste 1 bis 10** deine Sterne (vorausgewählt ist die 6; du kannst auch mit dem Finger über die Leiste wischen) und
+- in der **Leiste 1 bis 10** deine Sterne. Vorausgewählt ist die **gerundete TMDB-Wertung** („Vorschlag nach TMDB: 8“), ohne TMDB-Wertung die 6. Du kannst auch mit dem Finger über die Leiste wischen.
 - bei **„Wie oft gesehen?“** 1×, 2×, 3×, 4× oder **5×+**. „5×+“ zeigt einen Zähler mit − und + bis 99.
 
 Dann wischst du die Karte weg:
 
 - **nach rechts** (oder „Speichern“): speichert, was in der Leiste steht. Bleibt es bei der 6, gilt die 6 als **bestätigt**: Sie wird in deiner privaten Liste „Watchlist-App: Gesehen-Details“ gemerkt, und der Titel taucht nicht wieder auf.
-- **nach links** (oder der rote Papierkorb): entfernt den Titel aus Gesehen, samt Bewertung. Ein Hinweis bietet einige Sekunden lang **„Rückgängig“**; dann liegt die Karte wieder oben.
+- **nach links** (oder das Lesezeichen): **„Nochmal schauen“**. Der Titel verlässt Gesehen (samt Bewertung) und kommt auf deine Watchlist. Stand er schon dort, wird er nur aus Gesehen entfernt. Klappt einer der beiden Schritte nicht, bleibt alles, wie es war.
 - **nach oben oder unten** (oder „Überspringen“): die Karte wandert ans Ende. Sind nur noch übersprungene Titel übrig, ist die Runde vorbei; sie bleiben fürs nächste Mal offen.
 
-Mit der Tastatur: → speichert, ← entfernt, ↑ und ↓ überspringen, die Ziffern 1–9 und 0 (= 10) setzen die Sterne, Esc schließt. Am Ende zeigt eine Abschluss-Szene, wie viele Titel du neu bewertet hast, deinen neuen Durchschnitt und wie viele du entfernt oder übersprungen hast; **„Fertig“** schließt sie. Konnten die Gesehen-Details nicht geladen werden, lassen sich nur die Sterne ändern, die Anzahl nicht.
+Der rote **Papierkorb** entfernt den Titel nur aus Gesehen, ohne ihn auf die Watchlist zu setzen.
+
+**Rückgängig** (Knopf oben links, Strg/⌘+Z oder die Rücktaste) nimmt die letzte Aktion zurück, auch mehrmals hintereinander: Die Karte liegt wieder oben, mit den Sternen und der Anzahl, die du gewählt hattest. Gespeichertes bekommt die alte Bewertung zurück (bei der Import-6 auch ohne Bestätigung), Entferntes kommt wieder in Gesehen, und „Nochmal schauen“ nimmt den Titel auch wieder von der Watchlist. Nach dem Entfernen und nach „Nochmal schauen“ bietet zusätzlich ein Hinweis einige Sekunden lang „Rückgängig“. Beim Schließen der Szene wird der Verlauf verworfen.
+
+Beim allerersten Öffnen zeigt die oberste Karte kurz, wie das Wischen geht (bei „Bewegung reduzieren“ nur als Text).
+
+Mit der Tastatur: → speichert, ← „Nochmal schauen“, Entf entfernt, ↑ und ↓ überspringen, die Ziffern 1–9 und 0 (= 10) setzen die Sterne, Strg/⌘+Z oder die Rücktaste nehmen zurück, Esc schließt. Am Ende zeigt eine Abschluss-Szene, wie viele Titel du neu bewertet hast, deinen neuen Durchschnitt und wie viele wieder auf der Watchlist sind, entfernt oder übersprungen wurden; **„Fertig“** schließt sie, Rückgängig führt zurück zur letzten Karte. Konnten die Gesehen-Details nicht geladen werden, lassen sich nur die Sterne ändern, die Anzahl nicht.
 
 ### Neu verfügbar
 
@@ -252,7 +258,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients (läuft au
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“, „Bewertungen nachholen“; je 390 und 1280 px breit, dazu dessen Abschluss als `nachholen-ende-390.png`, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“, „Bewertungen nachholen“; je 390 und 1280 px breit, dazu dessen Abschluss als `nachholen-ende-390.png` und die Wisch-Hilfe als `nachholen-hilfe-390.png`, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
 
 ## Technik
 

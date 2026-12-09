@@ -530,7 +530,7 @@ try {
 
   // 17b. „Bewertungen nachholen“: Stapel der Import-6er mit Wisch-Gesten (eigener Kontext und Mock)
   await runRateE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
-  check("Nachholen-Screenshots gespeichert (390 und 1280 px, Abschluss 390 px)", shotOk("nachholen") && shotOk("nachholen-ende", [390]));
+  check("Nachholen-Screenshots gespeichert (390 und 1280 px, Abschluss und Wisch-Hilfe 390 px)", shotOk("nachholen") && shotOk("nachholen-ende", [390]) && shotOk("nachholen-hilfe", [390]));
 
   // 18. „Neu verfügbar“ (eigener Kontext und Mock, Anbieter ändern sich zwischen zwei Ladevorgängen). Screenshot nur mit SHOT_DIR=….
   await runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });

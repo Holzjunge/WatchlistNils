@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   rateQueue, clampCount, countChips, chipFor, ratingAverage, formatAverage, createRateStack, swipeDirection, MAX_COUNT,
+  presetRating, tmdbScore, seenDateLabel, QUEUE_RATING,
 } from "../js/rateQueue.js";
 
 const e = (key, title, userRating, extra = {}) => ({ key, title, userRating, from: null, to: null, ...extra });
@@ -71,10 +72,10 @@ test("Stapel: Speichern, Entfernen, Rückgängig, Überspringen, Ende", () => {
   assert.equal(s.current().key, "b");
   s.removed("b");
   assert.equal(s.current().key, "c");
-  assert.deepEqual(s.stats(), { saved: 1, removed: 1, skipped: 0 });
+  assert.deepEqual(s.stats(), { saved: 1, removed: 1, rewatch: 0, skipped: 0 });
   s.restored(e("b", "B", 6)); // Rückgängig: wieder oben
   assert.equal(s.current().key, "b");
-  assert.deepEqual(s.stats(), { saved: 1, removed: 0, skipped: 0 });
+  assert.deepEqual(s.stats(), { saved: 1, removed: 0, rewatch: 0, skipped: 0 });
   s.restored(e("b", "B", 6)); // doppelt: nichts
   assert.equal(s.size(), 2);
   s.skip("b");
@@ -82,7 +83,7 @@ test("Stapel: Speichern, Entfernen, Rückgängig, Überspringen, Ende", () => {
   assert.equal(s.finished(), false);
   s.skip("c");
   assert.equal(s.finished(), true, "nur noch übersprungene");
-  assert.deepEqual(s.stats(), { saved: 1, removed: 0, skipped: 2 });
+  assert.deepEqual(s.stats(), { saved: 1, removed: 0, rewatch: 0, skipped: 2 });
 });
 
 test("Stapel: Speichern scheitert → ans Ende, zählt nicht als gespeichert", () => {
@@ -90,12 +91,12 @@ test("Stapel: Speichern scheitert → ans Ende, zählt nicht als gespeichert", (
   s.saved("a");
   s.saveFailed(e("a", "A", 6));
   assert.deepEqual([s.current().key, s.next().key], ["b", "a"]);
-  assert.deepEqual(s.stats(), { saved: 0, removed: 0, skipped: 0 });
+  assert.deepEqual(s.stats(), { saved: 0, removed: 0, rewatch: 0, skipped: 0 });
   s.saved("b");
   s.saved("a");
   assert.equal(s.finished(), true);
   assert.equal(s.current(), null);
-  assert.deepEqual(s.stats(), { saved: 2, removed: 0, skipped: 0 });
+  assert.deepEqual(s.stats(), { saved: 2, removed: 0, rewatch: 0, skipped: 0 });
 });
 
 test("Stapel: Überspringen und dann Rückgängig eines übersprungenen", () => {
@@ -127,5 +128,63 @@ test("Stapel: sync ersetzt Einträge und lässt nicht mehr offene still fallen",
   s.sync((x) => (x.key === "b" ? null : { ...x, count: 3 }));
   assert.deepEqual([s.current().key, s.next().key], ["c", "a"]);
   assert.equal(s.current().count, 3);
-  assert.deepEqual(s.stats(), { saved: 0, removed: 0, skipped: 1 });
+  assert.deepEqual(s.stats(), { saved: 0, removed: 0, rewatch: 0, skipped: 1 });
+});
+
+test("presetRating: gerundete TMDB-Wertung (Details vor Liste), ohne Wertung die 6", () => {
+  assert.equal(presetRating({ rating: 8.2 }), 8);
+  assert.equal(presetRating({ rating: 6.5 }), 7);
+  assert.equal(presetRating({ rating: 6.2 }), 6);
+  assert.equal(presetRating({ rating: 0.3 }), 1, "nie unter 1");
+  assert.equal(presetRating({ rating: 9.8 }), 10);
+  assert.equal(presetRating({ rating: 7.1 }, { vote_average: 4.6 }), 5, "Details zuerst");
+  assert.equal(presetRating({ rating: 7.1 }, { vote_average: 0 }), 7, "Details ohne Wertung: Liste");
+  assert.equal(presetRating({ rating: null }), QUEUE_RATING);
+  assert.equal(presetRating({ rating: 0 }, { vote_average: 0 }), QUEUE_RATING);
+  assert.equal(presetRating(null, null), QUEUE_RATING);
+  assert.equal(tmdbScore({ rating: 8.2 }), 8.2);
+  assert.equal(tmdbScore({ rating: 0 }), null);
+});
+
+test("seenDateLabel: Monat und Jahr aus bis-, sonst von-Datum", () => {
+  assert.equal(seenDateLabel({ from: "2024-03-10", to: null }), "Gesehen im März 2024");
+  assert.equal(seenDateLabel({ from: "2019-01-01", to: "2019-12-24" }), "Gesehen im Dezember 2019");
+  assert.equal(seenDateLabel({ from: "2021" }), "Gesehen 2021");
+  assert.equal(seenDateLabel({ from: "2021-13-01" }), "Gesehen 2021", "unsinniger Monat: nur das Jahr");
+  assert.equal(seenDateLabel({ from: null, to: null }), null);
+  assert.equal(seenDateLabel({}), null);
+  assert.equal(seenDateLabel(null), null);
+});
+
+test("Stapel: Nochmal schauen zählt extra; back nimmt jede Aktion zurück (auch mehrfach)", () => {
+  const s = createRateStack([e("a", "A", 6), e("b", "B", 6), e("c", "C", 6), e("d", "D", 6)]);
+  s.saved("a");
+  s.rewatched("b");
+  s.skip("c");
+  s.removed("d");
+  assert.equal(s.finished(), true);
+  assert.deepEqual(s.stats(), { saved: 1, removed: 1, rewatch: 1, skipped: 1 });
+  s.back(e("d", "D", 6), "removed");
+  assert.deepEqual([s.current().key, s.size()], ["d", 2]);
+  s.back(e("c", "C", 6), "skipped"); // vom Ende wieder nach oben, nicht mehr übersprungen
+  assert.deepEqual([s.current().key, s.next().key, s.size()], ["c", "d", 2]);
+  s.back(e("b", "B", 6), "rewatch");
+  s.back(e("a", "A", 6), "saved");
+  assert.deepEqual([s.current().key, s.next().key], ["a", "b"]);
+  assert.deepEqual(s.stats(), { saved: 0, removed: 0, rewatch: 0, skipped: 0 });
+  assert.equal(s.finished(), false);
+  s.back(e("a", "A", 6), "saved"); // schon oben: nicht doppelt, Zähler bleibt
+  assert.equal(s.size(), 4);
+  assert.deepEqual(s.stats(), { saved: 0, removed: 0, rewatch: 0, skipped: 0 });
+});
+
+test("Stapel: back nach gescheitertem Speichern holt die Karte vom Ende, ohne doppelt abzuziehen", () => {
+  const s = createRateStack([e("a", "A", 6), e("b", "B", 6)]);
+  s.saved("b");
+  s.saved("a");
+  s.saveFailed(e("a", "A", 6));
+  assert.deepEqual(s.stats(), { saved: 1, removed: 0, rewatch: 0, skipped: 0 });
+  s.back(e("a", "A", 6), "saved");
+  assert.equal(s.current().key, "a");
+  assert.deepEqual(s.stats(), { saved: 1, removed: 0, rewatch: 0, skipped: 0 }, "b bleibt gespeichert");
 });

@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "21df1cb88ec9";
+  const VERSION = "a57541c9db04";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -84,6 +84,8 @@
     "./js/views/insightsUndated.js",
     "./js/views/rate.js",
     "./js/views/rateCard.js",
+    "./js/views/rateControls.js",
+    "./js/views/rateHistory.js",
     "./js/views/recapFrame.js",
     "./js/views/recapScenes.js",
     "./js/views/recapScenesMore.js",

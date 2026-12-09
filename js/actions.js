@@ -138,25 +138,37 @@ export function dropManyFromWatchlistLocal(items) {
   hooks.watchlistChanged();
 }
 
+/** Setzt den Titel bei TMDB auf die Watchlist und lokal vorn ein, ohne Hinweis („Nochmal schauen“). Fehler werfen. */
+export async function addToWatchlist(item) {
+  await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, true);
+  if (!onList(item)) {
+    const entry = { ...item, providers: null };
+    state.items.unshift(entry);
+    hooks.loadDetails([entry]);
+  }
+  hooks.watchlistChanged();
+  if (!$("list-view").hidden) hooks.renderList();
+}
+
 export async function toggleWatchlist(item, add) {
+  if (add) {
+    try {
+      await addToWatchlist(item);
+    } catch (err) {
+      handleError(err, "Hinzufügen");
+      return false;
+    }
+    toast(`„${item.title}“ ist jetzt auf deiner Liste.`);
+    return true;
+  }
   try {
-    await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, add);
+    await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, false);
   } catch (err) {
-    handleError(err, add ? "Hinzufügen" : "Entfernen");
+    handleError(err, "Entfernen");
     return false;
   }
-  if (add) {
-    if (!onList(item)) {
-      const entry = { ...item, providers: null };
-      state.items.unshift(entry);
-      hooks.loadDetails([entry]);
-    }
-    hooks.watchlistChanged();
-    toast(`„${item.title}“ ist jetzt auf deiner Liste.`);
-  } else {
-    dropFromWatchlistLocal(item);
-    toast(`„${item.title}“ von der Liste entfernt.`);
-  }
+  dropFromWatchlistLocal(item);
+  toast(`„${item.title}“ von der Liste entfernt.`);
   if (!$("list-view").hidden) hooks.renderList();
   return true;
 }

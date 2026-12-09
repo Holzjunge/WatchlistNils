@@ -1,31 +1,34 @@
-// „Bewertungen nachholen“ (v13): Titel mit der Import-6 als Stapel im Vollbild wie „Was schaue ich heute?“
-// (css/tonight.css als Grundgerüst, css/rate.css). Oben „12 von 42“ mit dünnem Bernstein-Balken und Schließen, in der
-// Mitte die Karte (js/views/rateCard.js), darunter die Sterne-Leiste 1–10, die Rewatch-Chips und die Knöpfe
-// Entfernen, Überspringen, Speichern. Wischen: rechts speichert, links entfernt (mit Rückgängig), hoch/runter
-// überspringt. Am Ende eine Abschluss-Szene (Gel Plum). Einstieg ist eine Gel-Kachel auf Gesehen (#rate-btn).
+// „Bewertungen nachholen“ (v13.1): Titel mit der Import-6 als Stapel im Vollbild wie „Was schaue ich heute?“
+// (css/tonight.css als Grundgerüst, css/rate.css). Oben Rückgängig, „12 von 42“ mit Bernstein-Balken und Schließen,
+// in der Mitte die Karte (js/views/rateCard.js), darunter die Sterne-Leiste 1–10 (vorgewählt: gerundete TMDB-Wertung),
+// die Rewatch-Chips und die Knöpfe Entfernen, Nochmal schauen, Überspringen, Speichern. Wischen: rechts speichert,
+// links „Nochmal schauen“ (aus Gesehen auf die Watchlist), hoch/runter überspringt. Jede Aktion lässt sich
+// zurücknehmen (Verlauf: js/views/rateHistory.js). Am Ende eine Abschluss-Szene (Gel Plum); Einstieg ist eine
+// Gel-Kachel auf Gesehen (#rate-btn).
 import { state, onSeenChanged } from "../state.js";
-import { $, el, toast } from "../ui.js";
+import { $ } from "../ui.js";
 import { handleError, fetchDetails } from "../actions.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
 import { openDetail } from "./detail.js";
 import { leaveSelection } from "./selection.js";
 import { loggedOut } from "./cardRemove.js";
 import { tonightFan } from "./tiles.js";
-import { rateCard, updateCard, setCardRating, flyOut, bindSwipe, radioKeys, bindScrub } from "./rateCard.js";
-import { removeSeen, restoreSeen } from "../seenRemove.js";
-import { saveSeenEntry } from "../seenSave.js";
+import { rateCard, updateCard, setCardRating, flyOut, bindSwipe, takeFirstHint } from "./rateCard.js";
+import { ui, setRating, buildControls, showFor, infoArrived, showHint, stopHintMotion, hideHint } from "./rateControls.js";
 import {
-  rateQueue, createRateStack, countChips, chipFor, clampCount, ratingAverage, formatAverage, QUEUE_RATING, MAX_COUNT, MORE_AT,
-} from "../rateQueue.js";
+  rewatchEntry, bindRateHistory, syncUndo, recordStep, dropStep, clearHistory, undoToast, undoLast,
+} from "./rateHistory.js";
+import { removeSeen } from "../seenRemove.js";
+import { saveSeenEntry } from "../seenSave.js";
+import { rateQueue, createRateStack, ratingAverage, formatAverage, presetRating, QUEUE_RATING } from "../rateQueue.js";
 
-const UNDO_MS = 6000;
-const KEY_DIR = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down" };
+const KEY_DIR = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down", Delete: "delete" };
 
 let stack = null;
 let total = 0;
 let run = 0; // Sitzung (Öffnen): spätere Antworten früherer Sitzungen ändern die Szene nicht mehr
-let ui = { rating: QUEUE_RATING, count: 1 };
 let shownKey = null; // Karte, für die ui gilt
+let restoreUi = null; // Rückgängig: Leiste und Chips der Karte wie damals
 let ending = false;
 let savedList = []; // in dieser Sitzung gespeichert (Poster-Fächer der Abschluss-Szene)
 const pending = new Map(); // key → Bewertung, solange das Speichern läuft
@@ -35,12 +38,11 @@ const dialog = () => $("rate-dialog");
 const isOpen = () => dialog().open;
 const deck = () => $("rate-deck");
 const topCard = () => deck().querySelector(".rate-card.is-top:not(.is-gone)");
-const stars = () => [...$("rate-stars").children];
-const chips = () => [...$("rate-chips").children];
 const sterne = (n) => `${n} ${n === 1 ? "Stern" : "Sterne"}`;
 const liveEntry = (key) => state.seen.find((s) => s.key === key) || null;
 /** Offen = 6 ohne Bestätigung und nicht gerade im Speichern. Ohne Gesehen-Details ist „r“ unbekannt: kein Stapel. */
 const queueNow = () => (state.seenCommentsFailed ? [] : rateQueue(state.seen).filter((e) => !pending.has(e.key)));
+const homeFocus = () => (ending ? $("rate-done") : $("rate-save"));
 
 function announce(text) {
   const live = $("rate-live");
@@ -48,67 +50,18 @@ function announce(text) {
   requestAnimationFrame(() => { live.textContent = text; });
 }
 
-// ---------- Sterne und Rewatches ----------
-
-function setRating(n, focus = false) {
-  ui.rating = Math.min(10, Math.max(1, n));
-  stars().forEach((b, i) => {
-    const on = i + 1 === ui.rating;
-    b.setAttribute("aria-checked", String(on));
-    b.classList.toggle("is-filled", i < ui.rating);
-    b.tabIndex = on ? 0 : -1;
-  });
-  if (focus) stars()[ui.rating - 1].focus();
-  setCardRating(topCard(), ui.rating);
-}
-
-function setCount(n, focus = false) {
-  ui.count = clampCount(n);
-  const chip = chipFor(ui.count);
-  const locked = state.seenCommentsFailed; // Details nicht geladen: Anzahl nicht überschreiben
-  chips().forEach((b) => {
-    const on = Number(b.dataset.value) === chip;
-    b.setAttribute("aria-checked", String(on));
-    b.tabIndex = on ? 0 : -1;
-    b.disabled = locked;
-  });
-  const more = ui.count >= MORE_AT && !locked;
-  $("rate-stepper").hidden = !more;
-  $("rate-count-value").textContent = `${ui.count}×`;
-  $("rate-minus").disabled = ui.count <= MORE_AT;
-  $("rate-plus").disabled = ui.count >= MAX_COUNT;
-  $("rate-count-note").hidden = !locked;
-  if (focus) chips().find((b) => b.getAttribute("aria-checked") === "true")?.focus();
-}
-
-function buildControls() {
-  $("rate-stars").replaceChildren(...Array.from({ length: 10 }, (_, i) => el("button", {
-    type: "button", role: "radio", class: "rate-star", "aria-checked": "false", "aria-label": `${i + 1} von 10 Sternen`,
-    "data-value": String(i + 1), text: String(i + 1), onclick: () => setRating(i + 1),
-  })));
-  $("rate-chips").replaceChildren(...countChips().map((c) => el("button", {
-    type: "button", role: "radio", class: "chip rate-chip", "aria-checked": "false", "data-value": String(c.value),
-    "aria-label": c.more ? "5-mal oder öfter" : `${c.value}-mal`, text: c.label,
-    onclick: () => setCount(c.more ? Math.max(MORE_AT, ui.count) : c.value),
-  })));
-  radioKeys($("rate-stars"), () => ui.rating, 10, (n) => setRating(n, true));
-  radioKeys($("rate-chips"), () => chipFor(ui.count), MORE_AT, (n) => setCount(n === MORE_AT ? Math.max(MORE_AT, ui.count) : n, true));
-  bindScrub($("rate-stars"), 10, (n) => setRating(n));
-  $("rate-minus").addEventListener("click", () => setCount(ui.count - 1));
-  $("rate-plus").addEventListener("click", () => setCount(ui.count + 1));
-}
-
 // ---------- Stapel ----------
 
 const infoOf = (key) => state.details.get(key) ?? getRuntimeInfo(key) ?? null;
 
-/** Laufzeit/Staffeln und Beschreibung laden (auch für die nächste Karte vorab). */
+/** Laufzeit/Staffeln, Beschreibung und TMDB-Wertung laden (auch für die nächste Karte vorab). */
 function ensureInfo(entry) {
   if (!entry || state.details.has(entry.key) || getRuntimeInfo(entry.key)) return;
   const mine = run;
   fetchDetails(entry).then(() => {
     if (mine !== run) return;
     for (const c of deck().querySelectorAll(`.rate-card[data-key="${CSS.escape(entry.key)}"]`)) updateCard(c, entry, infoOf(entry.key));
+    if (entry.key === shownKey) infoArrived(entry, infoOf(entry.key)); // Vorauswahl nur, solange unberührt
   }).catch((err) => {
     if (err?.status === 401) handleError(err, "Details laden");
     else console.warn("Details", entry.key, err);
@@ -116,8 +69,9 @@ function ensureInfo(entry) {
 }
 
 function newCard(entry) {
-  const card = rateCard(entry, { info: infoOf(entry.key), rating: QUEUE_RATING, onDetails: () => openDetail(liveEntry(entry.key) || entry) });
-  bindSwipe(card, { onSwipe: act });
+  const info = infoOf(entry.key);
+  const card = rateCard(entry, { info, rating: presetRating(entry, info), onDetails: () => openDetail(liveEntry(entry.key) || entry) });
+  bindSwipe(card, { onSwipe: act, onStart: stopHintMotion });
   return card;
 }
 
@@ -130,8 +84,8 @@ function place(card, top) {
 }
 
 function renderProgress() {
-  const { saved, removed } = stack.stats();
-  const done = saved + removed;
+  const { saved, removed, rewatch } = stack.stats();
+  const done = saved + removed + rewatch;
   $("rate-progress-text").textContent = `${Math.min(done + 1, Math.max(total, 1))} von ${total}`;
   $("rate-progress-fill").style.setProperty("--p", total ? (Math.min(done + 1, total) / total).toFixed(4) : "0"); // wie der Text
 }
@@ -139,11 +93,11 @@ function renderProgress() {
 function renderDeck() {
   const top = stack.current();
   const back = stack.next();
-  if ((top?.key ?? null) !== shownKey) { // neue Karte oben: Vorauswahl 6 und die bisherige Anzahl
+  if ((top?.key ?? null) !== shownKey) { // neue Karte oben: TMDB-Vorauswahl und die bisherige Anzahl (Rückgängig: wie damals)
     shownKey = top?.key ?? null;
-    setRating(QUEUE_RATING);
-    setCount(top?.count ?? 1);
+    showFor(top, top && infoOf(top.key), restoreUi?.key === shownKey ? restoreUi : null);
   }
+  restoreUi = null;
   const live = new Map();
   for (const c of deck().querySelectorAll(".rate-card:not(.is-gone)")) if (!live.has(c.dataset.key)) live.set(c.dataset.key, c);
   const take = (e) => {
@@ -162,28 +116,33 @@ function renderDeck() {
   renderProgress();
 }
 
-/** Fokus ging mit der Karte verloren: auf „Speichern“. */
+/** Fokus ging mit der Karte verloren (oder sitzt auf dem gesperrten Rückgängig): auf „Speichern“ bzw. „Fertig“. */
 function keepFocus() {
   const a = document.activeElement;
   if (ending) { $("rate-done").focus(); return; }
-  if (!a || a === document.body || !a.isConnected || a.closest(".is-gone, [hidden]") || !dialog().contains(a)) $("rate-save").focus();
+  if (!a || a === document.body || !a.isConnected || a.disabled || a.closest(".is-gone, [hidden]") || !dialog().contains(a)) $("rate-save").focus();
 }
 
 function next({ focus = true } = {}) {
   if (stack.finished()) showEnd();
   else renderDeck();
+  syncUndo();
   if (focus) keepFocus();
 }
 
-/** Aktion auf der obersten Karte: right = speichern, left = entfernen, up/down = überspringen. */
+// ---------- Aktionen ----------
+
+/** Aktion auf der obersten Karte: right = speichern, left = nochmal schauen, delete = entfernen, up/down = überspringen. */
 function act(dir) {
   if (!stack || ending || !isOpen()) return;
   const entry = stack.current();
   if (!entry) return;
+  hideHint();
   const card = topCard();
   if (dir === "right") save(entry);
-  else if (dir === "left") remove(entry);
-  else { stack.skip(entry.key); announce(`Übersprungen: ${entry.title}`); }
+  else if (dir === "left") rewatch(entry);
+  else if (dir === "delete") remove(entry);
+  else { stack.skip(entry.key); recordStep("skip", entry, ui); announce(`Übersprungen: ${entry.title}`); }
   if (card) flyOut(card, dir);
   next();
 }
@@ -196,12 +155,14 @@ function save(entry) {
   pending.set(entry.key, rating);
   savedList.push(entry);
   announce(`Gespeichert: ${sterne(rating)}`);
-  saveSeenEntry(entry, { rating, count, confirm: true }).then((res) => {
+  const step = recordStep("save", entry, ui, { done: saveSeenEntry(entry, { rating, count, confirm: true }) });
+  step.done.then((res) => {
     pending.delete(entry.key);
     if (!res.ok && !res.aborted && sid === state.settings.sessionId) syncTile(); // Titel ist wieder offen
     if (mine !== run || !isOpen()) return;
     if (res.ok) { if (ending) renderEnd(); return; }
     if (res.aborted) return; // 401: Abmeldung folgt
+    if (!dropStep(step)) return; // Rückgängig läuft schon und legt die Karte selbst zurück
     savedList = savedList.filter((e) => e.key !== entry.key);
     const live = liveEntry(entry.key);
     if (!live) return;
@@ -213,38 +174,55 @@ function save(entry) {
   });
 }
 
+/** Papierkorb (und Entf): nur aus Gesehen entfernen. */
 function remove(entry) {
   const sid = state.settings.sessionId;
   const p = removeSeen([entry]); // sofort weg (optimistisch), Rückgängig wie auf den Karten
   stack.removed(entry.key);
   announce(`Entfernt: ${entry.title}`);
-  const snaps = p.snapshots;
-  if (!snaps.length) return;
-  const t = toast(`„${entry.title}“ aus Gesehen entfernt`, "info", {
-    ms: UNDO_MS,
-    returnFocus: () => (isOpen() ? (ending ? $("rate-done") : $("rate-save")) : null),
-    action: { label: "Rückgängig", onClick: () => undo(snaps) },
+  if (!p.snapshots.length) return;
+  const step = recordStep("delete", entry, ui, {
+    snaps: p.snapshots,
+    done: p.then((res) => ({ ok: !res.aborted && !res.failed.length, aborted: res.aborted })),
   });
+  undoToast(step, `„${entry.title}“ aus Gesehen entfernt`);
   p.then((res) => {
-    if (loggedOut(res, sid)) return;
-    if (!res.failed.length) return;
-    t.close();
+    if (loggedOut(res, sid) || !res.failed.length) return;
+    step.toast.close();
     handleError(res.error, "Aus Gesehen entfernen");
-    putBack(liveEntry(entry.key));
+    failed(step);
   });
 }
 
-async function undo(snaps) {
-  const res = await restoreSeen(snaps);
-  if (res.aborted) return;
-  if (res.error) { handleError(res.error, "Wiederherstellen"); return; }
-  if (res.ok[0]) putBack(res.ok[0], `Zurück im Stapel: ${res.ok[0].title}`);
+/** Links: „Nochmal schauen“, aus Gesehen auf die Watchlist (alles oder nichts, js/views/rateHistory.js). */
+function rewatch(entry) {
+  const { snaps, wasOnList, done } = rewatchEntry(entry);
+  stack.rewatched(entry.key);
+  announce(`Nochmal schauen: ${entry.title}`);
+  if (!snaps.length) return;
+  const step = recordStep("rewatch", entry, ui, { snaps, wasOnList, done });
+  undoToast(step, wasOnList ? `„${entry.title}“ aus Gesehen entfernt, steht schon auf deiner Watchlist`
+    : `„${entry.title}“ ist wieder auf deiner Watchlist`);
+  done.then((res) => {
+    if (res.ok || res.aborted) return;
+    step.toast.close();
+    failed(step);
+  });
 }
 
-/** Wieder oben auf den Stapel (Rückgängig oder Entfernen gescheitert). */
-function putBack(entry, say) {
+/** Aktion gescheitert (Gesehen ist wieder wie vorher): Schritt aus dem Verlauf, Karte wieder oben. */
+function failed(step) {
+  if (dropStep(step)) putBack(liveEntry(step.entry.key), step.type === "delete" ? "removed" : step.type, step.ui); // sonst: Rückgängig läuft schon
+}
+
+// ---------- Rückgängig ----------
+
+/** Wieder oben auf den Stapel (Rückgängig oder Aktion gescheitert), mit Leiste und Chips von damals. */
+function putBack(entry, kind, uiThen, say) {
   if (!entry || !stack || !isOpen()) return;
-  stack.restored(entry);
+  stack.back(entry, kind);
+  restoreUi = uiThen?.key === entry.key ? uiThen : null;
+  shownKey = null; // Leiste neu setzen, auch wenn dieselbe Karte schon oben lag
   if (ending) leaveEnd();
   renderDeck();
   if (say) announce(say);
@@ -254,12 +232,13 @@ function putBack(entry, say) {
 // ---------- Abschluss ----------
 
 function renderEnd() {
-  const { saved, removed, skipped } = stack.stats();
+  const { saved, removed, rewatch, skipped } = stack.stats();
   const avg = ratingAverage(state.seen.map((e) => (pending.has(e.key) ? { ...e, userRating: pending.get(e.key) } : e)));
   $("rate-end-figure").textContent = saved.toLocaleString("de-DE");
   $("rate-end-avg").textContent = avg != null ? `Dein Schnitt jetzt: ${formatAverage(avg)}` : "";
   $("rate-end-avg").hidden = avg == null;
-  const more = [removed ? `${removed} entfernt` : null, skipped ? `${skipped} übersprungen` : null].filter(Boolean).join(" · ");
+  const more = [rewatch ? `${rewatch} wieder auf der Watchlist` : null, removed ? `${removed} entfernt` : null,
+    skipped ? `${skipped} übersprungen` : null].filter(Boolean).join(" · ");
   $("rate-end-more").textContent = more;
   $("rate-end-more").hidden = !more;
   tonightFan($("rate-end"), [...savedList].reverse());
@@ -267,6 +246,7 @@ function renderEnd() {
 
 function showEnd() {
   ending = true;
+  hideHint();
   deck().replaceChildren();
   shownKey = null;
   for (const id of ["rate-deck", "rate-controls", "rate-progress"]) $(id).hidden = true;
@@ -293,6 +273,7 @@ export function openRate() {
   total = queue.length;
   savedList = [];
   shownKey = null;
+  clearHistory();
   leaveEnd();
   deck().replaceChildren();
   const toasts = $("toasts"); // Hinweise (Rückgängig, Fehler) im modalen Dialog, sonst lägen sie unsichtbar dahinter
@@ -300,9 +281,10 @@ export function openRate() {
   dialog().append(toasts);
   dialog().showModal();
   document.documentElement.classList.add("story-lock");
-  if (stack.finished()) showEnd();
-  else renderDeck();
-  (ending ? $("rate-done") : $("rate-save")).focus();
+  hideHint();
+  next({ focus: false });
+  if (!ending && takeFirstHint()) showHint(topCard());
+  homeFocus().focus();
 }
 
 /** Szene abbauen; sofort (resetRate) oder beim close-Ereignis, das erst später kommt. → false, wenn schon geschehen */
@@ -311,6 +293,9 @@ function teardown() {
   document.documentElement.classList.remove("story-lock");
   if (toastsHome) { toastsHome.parent.insertBefore($("toasts"), toastsHome.next); toastsHome = null; }
   run++;
+  hideHint();
+  clearHistory(); // kein Rückgängig mehr nach dem Schließen oder Abmelden
+  restoreUi = null;
   deck().replaceChildren();
   stack = null;
   return true;
@@ -360,18 +345,37 @@ function onSeen() {
   next({ focus: !a || a === document.body || !a.isConnected }); // Detail-Fenster darüber behält den Fokus
 }
 
+/** Strg/⌘+Z oder Rücktaste (nicht in Eingabefeldern). */
+const isUndoKey = (e) => !e.altKey && !e.target.closest?.("input, textarea, select, [contenteditable]")
+  && ((e.key === "Backspace" && !e.ctrlKey && !e.metaKey) || (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey) && !e.shiftKey));
+
 export function bindRate() {
-  buildControls();
+  buildControls((n) => setCardRating(topCard(), n));
+  bindRateHistory({
+    restore: (step, entry, kind) => {
+      if (!stack || !isOpen()) return;
+      if (step.type === "save") savedList = savedList.filter((e) => e.key !== entry.key);
+      putBack(entry, kind, step.ui, `Rückgängig: ${entry.title}`);
+    },
+    returnFocus: () => (isOpen() ? homeFocus() : null),
+    before: hideHint,
+  });
   $("rate-btn").addEventListener("click", openRate);
   $("rate-close").addEventListener("click", () => dialog().close());
   $("rate-done").addEventListener("click", () => dialog().close());
   $("rate-save").addEventListener("click", () => act("right"));
-  $("rate-remove").addEventListener("click", () => act("left"));
+  $("rate-rewatch").addEventListener("click", () => act("left"));
+  $("rate-remove").addEventListener("click", () => act("delete"));
   $("rate-skip").addEventListener("click", () => act("up"));
   const dlg = dialog();
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // Desktop: neben die Bühne
   dlg.addEventListener("close", onClose);
   dlg.addEventListener("keydown", (e) => {
+    if (isUndoKey(e)) {
+      e.preventDefault();
+      if (!e.repeat && stack) undoLast();
+      return;
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || ending || !stack?.current()) return;
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
