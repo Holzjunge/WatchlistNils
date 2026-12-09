@@ -9,6 +9,7 @@ import { seenUpdated } from "./views/seen.js";
 import { forgetPending } from "./views/importSave.js";
 import { syncDetailToggle } from "./views/detail.js";
 
+export const CONFIRM_FAILED = "Bestätigen geht gerade nicht, die Gesehen-Details konnten nicht geladen werden.";
 export const DETAILS_FAILED = "Bewertung gespeichert, aber Staffeln, Anzahl und Datum konnten nicht gespeichert werden.";
 
 /**
@@ -38,6 +39,10 @@ export function createSeenSaver(deps) {
     const to = tv ? pick("to", null) : null;
     const confirmed = !!opts.confirm || !!prev?.confirmed; // eine Bestätigung geht beim Bearbeiten nicht verloren
     const keepRating = !!opts.confirm && !!prev && rating === prev.userRating;
+    if (keepRating && st.seenCommentsFailed) { // nur der Kommentar hielte die Bestätigung fest: nichts vortäuschen
+      deps.toast(CONFIRM_FAILED, "error");
+      return { ok: false, aborted: false };
+    }
 
     if (!keepRating) {
       try {

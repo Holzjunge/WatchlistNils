@@ -42,9 +42,11 @@ export function forgetPending(key) {
 }
 
 // Datum: aus dem offenen Eintrag, sonst aus dem Kommentar, auf dem er beruht (ältere offene Einträge ohne from/to).
+// Die Bestätigung „r“ (Bewertungen nachholen) aus dem Kommentar, auf dem der Eintrag beruht, bleibt erhalten.
 const commentOf = (p) => {
-  const b = "from" in p ? p : parseSeenComment(p.base);
-  return formatSeenComment({ seasons: p.seasons, count: p.count, from: b.from ?? null, to: b.to ?? null });
+  const c = parseSeenComment(p.base);
+  const b = "from" in p ? p : c;
+  return formatSeenComment({ seasons: p.seasons, count: p.count, from: b.from ?? null, to: b.to ?? null, confirmed: !!c.confirmed });
 };
 const ref = (p) => ({ media_type: p.mediaType, media_id: p.id });
 

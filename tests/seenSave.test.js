@@ -119,8 +119,9 @@ test("seenCommentsFailed: keine Kommentare schreiben", async () => {
 
   const t = setup({ seen: [six()], commentsFailed: true });
   const r2 = await t.saveSeenEntry(six(), { rating: 6, confirm: true });
-  assert.equal(r2.detailsSaved, false);
-  assert.ok(!t.log.some((l) => l.startsWith("rate") || l.startsWith("set")), t.log.join(" | "));
+  assert.deepEqual(r2, { ok: false, aborted: false }); // Bestätigung ließe sich nicht speichern
+  assert.ok(!t.log.some((l) => l.startsWith("rate") || l.startsWith("set") || l.startsWith("updated")), t.log.join(" | "));
+  assert.equal(t.state.seen[0].confirmed, false);
 });
 
 test("Neuer Titel (Dialog) auf der Watchlist: vorn eingefügt, von der Liste genommen, beforeUpdate vor updated", async () => {

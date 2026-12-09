@@ -27,7 +27,7 @@ export function record(s, stars) {
   const keep = state.seenCommentsFailed || !!prev?.from;
   const from = keep ? prev?.from ?? null : s.from ?? null;
   const to = keep ? prev?.to ?? null : s.to ?? null;
-  const entry = { ...n, key, userRating: stars, seasons, count, from, to };
+  const entry = { ...n, key, userRating: stars, seasons, count, from, to, confirmed: !!prev?.confirmed }; // „r“ bleibt im Kommentar
   const write = !state.seenCommentsFailed && (prev
     ? seasons !== prev.seasons || from !== (prev.from ?? null) || to !== (prev.to ?? null)
     : seasons != null || from != null);

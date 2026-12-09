@@ -1,7 +1,8 @@
 // Karte im Stapel „Bewertungen nachholen“ (js/views/rate.js): Duoton-Poster (w780) als Button für die Details,
 // darunter auf festem Boden Titel, große gewählte Zahl, Eckdaten, „★ 8,2 bei TMDB“ und zwei Zeilen Beschreibung.
 // Dazu die Wisch-Geste (Pointer-Events nach dem Muster der Story): die Karte folgt dem Finger mit leichter Drehung,
-// ein Stempel blendet ein, ab 90 px wird ausgelöst; unter 12 px Bewegung bleibt es ein Tipp.
+// ein Stempel blendet ein, ab 90 px wird ausgelöst; unter 12 px Bewegung bleibt es ein Tipp. Außerdem Pfeiltasten
+// für die Radio-Gruppen und das Wischen über die Sterne-Leiste.
 import { el, formatRuntime, formatSeasons } from "../ui.js";
 import { icon } from "../icons.js";
 import { duo, tmdbImage } from "./recapFrame.js";
@@ -131,4 +132,38 @@ export function bindSwipe(root, { onSwipe }) {
   root.addEventListener("click", (e) => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true);
   root.addEventListener("contextmenu", (e) => e.preventDefault());
   root.addEventListener("dragstart", (e) => e.preventDefault());
+}
+
+/** Radio-Gruppe per Pfeiltasten, Pos1, Ende (Fokus wandert mit der Auswahl): set(n) mit n in 1…max. */
+export function radioKeys(group, value, max, set) {
+  group.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    let n = null;
+    if (step) n = Math.min(max, Math.max(1, value() + step));
+    else if (e.key === "Home") n = 1;
+    else if (e.key === "End") n = max;
+    if (n == null) return;
+    e.preventDefault();
+    e.stopPropagation(); // keine Wisch-Taste des Dialogs
+    set(n);
+  });
+}
+
+/** Wischen über die Sterne-Leiste wählt die Zahl unter dem Finger (die Knöpfe sind auf dem Handy schmaler als 44 px). */
+export function bindScrub(bar, max, set) {
+  let scrub = null;
+  const at = (x) => {
+    const r = bar.getBoundingClientRect();
+    return Math.min(max, Math.max(1, Math.ceil(((x - r.left) / r.width) * max)));
+  };
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    scrub = e.pointerId;
+    bar.setPointerCapture?.(e.pointerId);
+    set(at(e.clientX));
+  });
+  bar.addEventListener("pointermove", (e) => { if (scrub === e.pointerId) set(at(e.clientX)); });
+  const stop = (e) => { if (scrub === e.pointerId) scrub = null; };
+  bar.addEventListener("pointerup", stop);
+  bar.addEventListener("pointercancel", stop);
 }

@@ -11,7 +11,7 @@ import { openDetail } from "./detail.js";
 import { leaveSelection } from "./selection.js";
 import { loggedOut } from "./cardRemove.js";
 import { tonightFan } from "./tiles.js";
-import { rateCard, updateCard, setCardRating, flyOut, bindSwipe } from "./rateCard.js";
+import { rateCard, updateCard, setCardRating, flyOut, bindSwipe, radioKeys, bindScrub } from "./rateCard.js";
 import { removeSeen, restoreSeen } from "../seenRemove.js";
 import { saveSeenEntry } from "../seenSave.js";
 import {
@@ -39,8 +39,8 @@ const stars = () => [...$("rate-stars").children];
 const chips = () => [...$("rate-chips").children];
 const sterne = (n) => `${n} ${n === 1 ? "Stern" : "Sterne"}`;
 const liveEntry = (key) => state.seen.find((s) => s.key === key) || null;
-/** Offen = 6 ohne Bestätigung und nicht gerade im Speichern. */
-const queueNow = () => rateQueue(state.seen).filter((e) => !pending.has(e.key));
+/** Offen = 6 ohne Bestätigung und nicht gerade im Speichern. Ohne Gesehen-Details ist „r“ unbekannt: kein Stapel. */
+const queueNow = () => (state.seenCommentsFailed ? [] : rateQueue(state.seen).filter((e) => !pending.has(e.key)));
 
 function announce(text) {
   const live = $("rate-live");
@@ -81,19 +81,6 @@ function setCount(n, focus = false) {
   if (focus) chips().find((b) => b.getAttribute("aria-checked") === "true")?.focus();
 }
 
-/** Radio-Gruppe per Pfeiltasten, Pos1, Ende (Fokus wandert mit der Auswahl). */
-function groupKeys(e, value, max, set) {
-  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-  let n = null;
-  if (step) n = Math.min(max, Math.max(1, value + step));
-  else if (e.key === "Home") n = 1;
-  else if (e.key === "End") n = max;
-  if (n == null) return;
-  e.preventDefault();
-  e.stopPropagation();
-  set(n);
-}
-
 function buildControls() {
   $("rate-stars").replaceChildren(...Array.from({ length: 10 }, (_, i) => el("button", {
     type: "button", role: "radio", class: "rate-star", "aria-checked": "false", "aria-label": `${i + 1} von 10 Sternen`,
@@ -104,27 +91,9 @@ function buildControls() {
     "aria-label": c.more ? "5-mal oder öfter" : `${c.value}-mal`, text: c.label,
     onclick: () => setCount(c.more ? Math.max(MORE_AT, ui.count) : c.value),
   })));
-  const bar = $("rate-stars");
-  bar.addEventListener("keydown", (e) => groupKeys(e, ui.rating, 10, (n) => setRating(n, true)));
-  $("rate-chips").addEventListener("keydown", (e) => groupKeys(e, chipFor(ui.count), MORE_AT, (n) => {
-    setCount(n === MORE_AT ? Math.max(MORE_AT, ui.count) : n, true);
-  }));
-  // Wischen über die Leiste wählt die Zahl unter dem Finger (die Knöpfe sind auf dem Handy schmaler als 44 px)
-  let scrub = null;
-  const at = (x) => {
-    const r = bar.getBoundingClientRect();
-    return Math.min(10, Math.max(1, Math.ceil(((x - r.left) / r.width) * 10)));
-  };
-  bar.addEventListener("pointerdown", (e) => {
-    if (e.button > 0) return;
-    scrub = e.pointerId;
-    bar.setPointerCapture?.(e.pointerId);
-    setRating(at(e.clientX));
-  });
-  bar.addEventListener("pointermove", (e) => { if (scrub === e.pointerId) setRating(at(e.clientX)); });
-  const stop = (e) => { if (scrub === e.pointerId) scrub = null; };
-  bar.addEventListener("pointerup", stop);
-  bar.addEventListener("pointercancel", stop);
+  radioKeys($("rate-stars"), () => ui.rating, 10, (n) => setRating(n, true));
+  radioKeys($("rate-chips"), () => chipFor(ui.count), MORE_AT, (n) => setCount(n === MORE_AT ? Math.max(MORE_AT, ui.count) : n, true));
+  bindScrub($("rate-stars"), 10, (n) => setRating(n));
   $("rate-minus").addEventListener("click", () => setCount(ui.count - 1));
   $("rate-plus").addEventListener("click", () => setCount(ui.count + 1));
 }
@@ -222,12 +191,14 @@ function act(dir) {
 function save(entry) {
   const { rating, count } = ui;
   const mine = run;
+  const sid = state.settings.sessionId;
   stack.saved(entry.key);
   pending.set(entry.key, rating);
   savedList.push(entry);
   announce(`Gespeichert: ${sterne(rating)}`);
   saveSeenEntry(entry, { rating, count, confirm: true }).then((res) => {
     pending.delete(entry.key);
+    if (!res.ok && !res.aborted && sid === state.settings.sessionId) syncTile(); // Titel ist wieder offen
     if (mine !== run || !isOpen()) return;
     if (res.ok) { if (ending) renderEnd(); return; }
     if (res.aborted) return; // 401: Abmeldung folgt
@@ -235,8 +206,10 @@ function save(entry) {
     const live = liveEntry(entry.key);
     if (!live) return;
     stack.saveFailed(live); // ans Ende, der Hinweis kam von handleError
+    const wasEnding = ending;
     if (ending) leaveEnd();
     renderDeck();
+    if (wasEnding) keepFocus(); // „Fertig“ ist weg
   });
 }
 
@@ -332,12 +305,19 @@ export function openRate() {
   (ending ? $("rate-done") : $("rate-save")).focus();
 }
 
-function onClose() {
+/** Szene abbauen; sofort (resetRate) oder beim close-Ereignis, das erst später kommt. → false, wenn schon geschehen */
+function teardown() {
+  if (!stack) return false;
   document.documentElement.classList.remove("story-lock");
   if (toastsHome) { toastsHome.parent.insertBefore($("toasts"), toastsHome.next); toastsHome = null; }
   run++;
   deck().replaceChildren();
   stack = null;
+  return true;
+}
+
+function onClose() {
+  if (!teardown()) return; // resetRate hat schon abgebaut: Kachel bleibt weg, kein Fokus
   syncTile(); // laufende Speicherungen zählen schon nicht mehr mit
   const tile = $("rate-btn");
   const target = !tile.hidden && !tile.closest("[hidden]") ? tile : $("seen-heading");
@@ -348,6 +328,7 @@ function onClose() {
 /** Abmelden/Kontowechsel: Szene zu, Kachel weg. */
 export function resetRate() {
   if (isOpen()) dialog().close();
+  teardown(); // nicht auf das close-Ereignis warten (es käme nach dem Verstecken der Kachel)
   run++;
   pending.clear();
   $("rate-btn").hidden = true;
@@ -392,11 +373,15 @@ export function bindRate() {
   dlg.addEventListener("close", onClose);
   dlg.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || ending || !stack?.current()) return;
-    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); setRating(e.key === "0" ? 10 : Number(e.key)); return; }
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      setRating(e.key === "0" ? 10 : Number(e.key), $("rate-stars").contains(e.target)); // Fokus wandert in der Leiste mit
+      return;
+    }
     const dir = KEY_DIR[e.key];
     if (!dir || e.target.closest?.("[role=radiogroup], .toast")) return;
     e.preventDefault();
-    act(dir);
+    if (!e.repeat) act(dir); // gehaltene Taste: nicht den ganzen Stapel auf einmal
   });
   onSeenChanged(onSeen);
 }
