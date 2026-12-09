@@ -51,8 +51,11 @@ export function rewatchEntry(entry) {
     if (res.aborted || !sameSession(sid)) return { ok: false, aborted: true }; // abgemeldet: nichts mehr melden
     if (addErr?.status === 401) { handleError(addErr, "Auf die Watchlist setzen"); return { ok: false, aborted: true }; }
     if (res.failed.length) {
-      if (!wasOnList && !addErr) await removeFromWatchlist([entry]); // Gesehen bleibt: Watchlist zurücknehmen
       handleError(res.error, "Aus Gesehen entfernen");
+      if (!wasOnList && !addErr) { // Gesehen bleibt: Watchlist zurücknehmen
+        const w = await removeFromWatchlist([entry]);
+        if (!w.aborted && w.failed.length) handleError(w.error, "Von der Watchlist nehmen");
+      }
       return { ok: false, aborted: false };
     }
     if (addErr) {
@@ -76,7 +79,7 @@ export async function undoRemote(step) {
   const res = await step.done;
   if (!sameSession(step.sid)) return { ok: false, aborted: true };
   const live = liveEntry(step.entry.key);
-  if (step.type === "skip") return { ok: true, entry: live || step.entry };
+  if (step.type === "skip") return live ? { ok: true, entry: live } : { ok: false }; // inzwischen anderswo gelöscht
   if (!res?.ok) return live ? { ok: true, entry: live, failedBefore: true } : { ok: false, aborted: !!res?.aborted };
 
   if (step.type === "save") {
