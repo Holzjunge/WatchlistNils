@@ -198,6 +198,23 @@ Oben stehen die Filter als Chips:
 
 Unten zieht **„Noch einer“** den nächsten. Kein Titel kommt doppelt, bis alle passenden einmal dran waren. Gut bewertete Titel kommen etwas öfter. Daneben öffnet der Logo-Knopf (z. B. **„Bei Netflix ansehen“**) den Titel direkt beim Dienst; ohne passenden Dienst fehlt er. Der Schließen-Knopf oben rechts oder Esc schließt die Szene.
 
+### Bewertungen nachholen
+
+Beim Import bekommen Titel ohne eigene Sterne automatisch eine **6**. Solange es solche Titel gibt, steht auf der Gesehen-Seite unter der Statistik-Kachel eine zweite Kachel, z. B. **„42 Titel warten auf deine Bewertung“** (mit einem Fächer aus ihren Postern). Sie öffnet einen **Kartenstapel im Vollbild**, ähnlich wie bei Tinder.
+
+Jede Karte zeigt das Poster, Titel, Eckdaten (z. B. „Film · 2024 · 2 Std. 46 Min.“ oder „Serie · 2019 · 3 Staffeln“), „★ 8,2 bei TMDB“ und zwei Zeilen Beschreibung. Ein Tipp auf die Karte öffnet die Details. Oben steht der Fortschritt („12 von 42“). Darunter wählst du
+
+- in der **Leiste 1 bis 10** deine Sterne (vorausgewählt ist die 6; du kannst auch mit dem Finger über die Leiste wischen) und
+- bei **„Wie oft gesehen?“** 1×, 2×, 3×, 4× oder **5×+**. „5×+“ zeigt einen Zähler mit − und + bis 99.
+
+Dann wischst du die Karte weg:
+
+- **nach rechts** (oder „Speichern“): speichert, was in der Leiste steht. Bleibt es bei der 6, gilt die 6 als **bestätigt**: Sie wird in deiner privaten Liste „Watchlist-App: Gesehen-Details“ gemerkt, und der Titel taucht nicht wieder auf.
+- **nach links** (oder der rote Papierkorb): entfernt den Titel aus Gesehen, samt Bewertung. Ein Hinweis bietet einige Sekunden lang **„Rückgängig“**; dann liegt die Karte wieder oben.
+- **nach oben oder unten** (oder „Überspringen“): die Karte wandert ans Ende. Sind nur noch übersprungene Titel übrig, ist die Runde vorbei; sie bleiben fürs nächste Mal offen.
+
+Mit der Tastatur: → speichert, ← entfernt, ↑ und ↓ überspringen, die Ziffern 1–9 und 0 (= 10) setzen die Sterne, Esc schließt. Am Ende zeigt eine Abschluss-Szene, wie viele Titel du neu bewertet hast, deinen neuen Durchschnitt und wie viele du entfernt oder übersprungen hast; **„Fertig“** schließt sie. Konnten die Gesehen-Details nicht geladen werden, lassen sich nur die Sterne ändern, die Anzahl nicht.
+
 ### Neu verfügbar
 
 Die App merkt sich auf dem Gerät (getrennt pro Konto), bei welchen Diensten deine Watchlist-Titel laufen.
@@ -235,7 +252,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients (läuft au
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“; je 390 und 1280 px breit, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“, „Bewertungen nachholen“; je 390 und 1280 px breit, dazu dessen Abschluss als `nachholen-ende-390.png`, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
 
 ## Technik
 
