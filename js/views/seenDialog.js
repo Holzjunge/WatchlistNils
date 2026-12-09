@@ -1,13 +1,11 @@
 // Gesehen-Dialog: Sterne (Pflicht), bei Serien „Bis Staffel …“, „Wie oft gesehen?“, „Gesehen am“ (Serien: von/bis), Speichern/Entfernen.
-import { formatSeenComment, parseSeenComment, isoDate } from "../stats.js";
-import { state, keyOf, onList, seenEntry } from "../state.js";
+import { isoDate } from "../stats.js";
+import { state, keyOf, seenEntry } from "../state.js";
 import { $, el, toast } from "../ui.js";
-import { handleError, fetchDetails, withDetailsList, dropFromWatchlistLocal, today } from "../actions.js";
-import { seenUpdated } from "./seen.js";
-import { forgetPending } from "./importSave.js";
+import { handleError, fetchDetails, today } from "../actions.js";
 import { removeSeen } from "../seenRemove.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
-import { syncDetailToggle } from "./detail.js";
+import { saveSeenEntry } from "../seenSave.js";
 
 const MAX_COUNT = 99;
 let current = null; // { item, prev, rating, count, seq }
@@ -126,69 +124,17 @@ async function save() {
     stars()[0].focus();
     return;
   }
-  const key = keyOf(item);
   const seasonsVal = $("seen-seasons").value;
   const seasons = item.mediaType === "tv" && seasonsVal !== "all" ? Number(seasonsVal) : null;
   // Leeres Feld = ohne Datum; leeres „bis“ = gleicher Tag wie „von“.
   const from = isoDate($("seen-from").value);
   const to = item.mediaType === "tv" ? isoDate($("seen-to").value) : null;
   setBusy(true);
-  try {
-    await state.client.rate(item.mediaType, item.id, rating);
-  } catch (err) {
-    setBusy(false);
-    handleError(err, "Bewertung speichern");
-    return;
-  }
-
-  // Staffeln/Anzahl/Datum in der privaten Liste; die Sterne bleiben auch, wenn das scheitert.
-  const comment = formatSeenComment({ seasons, count, from, to });
-  const dates = parseSeenComment(comment); // aufgeräumt (getauscht, bis = von entfällt)
-  const kept = { seasons: prev?.seasons ?? null, count: prev?.count ?? 1, from: prev?.from ?? null, to: prev?.to ?? null };
-  forgetPending(key); // ein offener Import-Kommentar darf diese Eingabe nicht überschreiben
-  let saved = { seasons, count, from: dates.from, to: dates.to };
-  try {
-    // Konnten die Details nicht geladen werden, bleiben Staffeln/Anzahl/Datum auf dem Server unangetastet.
-    if (state.seenCommentsFailed) saved = kept;
-    else if (comment) await withDetailsList((id) => state.client.setListItem(id, item.mediaType, item.id, comment));
-    else if (state.seenComments[key]) await withDetailsList((id) => state.client.removeListItem(id, item.mediaType, item.id));
-    if (!state.seenCommentsFailed) {
-      if (comment) state.seenComments[key] = comment;
-      else delete state.seenComments[key];
-    }
-  } catch (err) {
-    if (err?.status === 401) { setBusy(false); handleError(err, "Gesehen speichern"); return; }
-    console.warn("Gesehen-Details", err);
-    saved = kept;
-    toast("Bewertung gespeichert, aber Staffeln, Anzahl und Datum konnten nicht gespeichert werden.", "error");
-  }
-
-  if (onList(item)) {
-    try {
-      await state.client.setWatchlist(state.settings.accountId, item.mediaType, item.id, false);
-      dropFromWatchlistLocal(item);
-    } catch (err) {
-      handleError(err, "Von Liste entfernen");
-      if (err?.status === 401) { setBusy(false); return; }
-    }
-  }
-
-  const base = prev || {
-    id: item.id, mediaType: item.mediaType, title: item.title, year: item.year, date: item.date ?? null,
-    poster: item.poster, rating: item.rating, overview: item.overview, key,
-  };
-  const tv = item.mediaType === "tv";
-  const entry = {
-    ...base, userRating: rating, seasons: tv ? saved.seasons : null, count: saved.count,
-    from: saved.from, to: tv ? saved.to : null,
-  };
-  if (prev) state.seen = state.seen.map((s) => (s.key === key ? entry : s));
-  else state.seen.unshift(entry);
-  setBusy(false);
-  closeAll(true);
-  seenUpdated(entry);
-  state.searchSyncs.forEach((fn) => fn());
-  syncDetailToggle();
+  const res = await saveSeenEntry(item, {
+    prev, rating, count, seasons, from, to,
+    beforeUpdate: () => { setBusy(false); closeAll(true); },
+  });
+  if (!res.ok) { setBusy(false); return; }
   toast(prev ? `Bewertung für „${item.title}“ geändert.` : `„${item.title}“ als gesehen gespeichert (★ ${rating}).`);
 }
 

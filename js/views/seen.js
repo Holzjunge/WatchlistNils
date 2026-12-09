@@ -25,9 +25,9 @@ let loadSeq = 0;
 export function seenFromRated(r, comments) {
   const n = normalizeResult(r);
   const key = keyOf(n);
-  const { seasons, count, from, to } = parseSeenComment(comments[key]);
+  const { seasons, count, from, to, confirmed = false } = parseSeenComment(comments[key]);
   const tv = n.mediaType === "tv";
-  return { ...n, key, userRating: r.rating ?? null, seasons: tv ? seasons : null, count, from, to: tv ? to : null };
+  return { ...n, key, userRating: r.rating ?? null, seasons: tv ? seasons : null, count, from, to: tv ? to : null, confirmed };
 }
 
 export async function loadSeen() {

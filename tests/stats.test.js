@@ -85,6 +85,22 @@ test("comment round trip", () => {
   }
 });
 
+test("Kommentar r: Bewertung bestätigt (v13)", () => {
+  // nur "r" reicht für einen Kommentar (sonst ginge die Bestätigung einer 6 ohne Details verloren)
+  assert.equal(formatSeenComment({ seasons: null, count: 1, confirmed: true }), '{"r":1}');
+  assert.equal(formatSeenComment({ seasons: 2, count: 3, from: "2025-01-02", confirmed: true }), '{"s":2,"n":3,"a":"2025-01-02","r":1}');
+  assert.equal(formatSeenComment({ seasons: null, count: 1, confirmed: false }), null);
+  assert.deepEqual(parseSeenComment('{"r":1}'), { ...P(null, 1), confirmed: true });
+  assert.deepEqual(parseSeenComment('{"n":3,"r":1}'), { ...P(null, 3), confirmed: true });
+  // andere Werte bedeuten nichts; alte Kommentare bleiben gültig und ohne confirmed
+  assert.deepEqual(parseSeenComment('{"r":true}'), P(null, 1));
+  assert.deepEqual(parseSeenComment('{"r":2,"n":2}'), P(null, 2));
+  assert.deepEqual(parseSeenComment('{"s":7,"n":4}'), P(7, 4));
+  for (const v of [{ ...P(null, 1), confirmed: true }, { ...P(4, 3, "2024-12-30", "2025-01-02"), confirmed: true }]) {
+    assert.deepEqual(parseSeenComment(formatSeenComment(v)), v);
+  }
+});
+
 test("seasonMinutes: unaired ignored, fallback for missing runtime", () => {
   const season = {
     episodes: [

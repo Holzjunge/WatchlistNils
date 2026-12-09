@@ -15,6 +15,7 @@ export const COMMENT_RESTORE_FAILED = "Bewertung wiederhergestellt, aber Staffel
 export const snapshotComment = (s) => formatSeenComment({
   seasons: s.entry.mediaType === "tv" ? s.entry.seasons ?? null : null,
   count: s.entry.count ?? 1, from: s.entry.from ?? null, to: s.entry.mediaType === "tv" ? s.entry.to ?? null : null,
+  confirmed: !!s.entry.confirmed,
 });
 
 /**
@@ -187,7 +188,7 @@ export function createSeenRemover(deps) {
     }
 
     // Lokal so, wie es jetzt bei TMDB steht: ohne Kommentar nur die Bewertung.
-    const plain = (e) => ({ ...e, seasons: null, count: 1, from: null, to: null });
+    const plain = ({ confirmed, ...e }) => ({ ...e, seasons: null, count: 1, from: null, to: null }); // ohne "r": wieder offen
     const back = ok.filter((s) => !present(s.key))
       .map((s) => ({ index: s.index, order: s.order, item: commentFailed.has(s) ? plain(s.entry) : s.entry }));
     if (back.length) {

@@ -21,7 +21,10 @@ function dateRange(a, b) {
   return { from, to };
 }
 
-/** Kommentar eines gesehenen Titels: JSON {"s":Staffeln,"n":Anzahl,"a":von,"b":bis}. */
+/**
+ * Kommentar eines gesehenen Titels: JSON {"s":Staffeln,"n":Anzahl,"a":von,"b":bis,"r":1}. "r":1 = Bewertung bestätigt
+ * („Bewertungen nachholen“: eine 6 bewusst behalten); nur dann steht confirmed: true im Ergebnis.
+ */
 export function parseSeenComment(str) {
   const out = { seasons: null, count: 1, from: null, to: null };
   let o;
@@ -35,17 +38,20 @@ export function parseSeenComment(str) {
   if (typeof o.n === "number" && Number.isFinite(o.n)) {
     out.count = Math.min(99, Math.max(1, Math.round(o.n)));
   }
-  return { ...out, ...dateRange(o.a, o.b) };
+  const res = { ...out, ...dateRange(o.a, o.b) };
+  if (o.r === 1) res.confirmed = true;
+  return res;
 }
 
 /** Gegenstück zu parseSeenComment; null, wenn nichts vom Standard abweicht. */
-export function formatSeenComment({ seasons, count, from = null, to = null }) {
+export function formatSeenComment({ seasons, count, from = null, to = null, confirmed = false }) {
   const o = {};
   if (seasons != null) o.s = seasons;
   if (count !== 1) o.n = count;
   const r = dateRange(from, to);
   if (r.from) o.a = r.from;
   if (r.to) o.b = r.to;
+  if (confirmed) o.r = 1;
   return Object.keys(o).length ? JSON.stringify(o) : null;
 }
 
