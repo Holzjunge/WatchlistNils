@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  rateQueue, clampCount, countChips, chipFor, ratingAverage, formatAverage, createRateStack, MAX_COUNT,
+  rateQueue, clampCount, countChips, chipFor, ratingAverage, formatAverage, createRateStack, swipeDirection, MAX_COUNT,
 } from "../js/rateQueue.js";
 
 const e = (key, title, userRating, extra = {}) => ({ key, title, userRating, from: null, to: null, ...extra });
@@ -108,4 +108,24 @@ test("Stapel: Überspringen und dann Rückgängig eines übersprungenen", () => 
   assert.equal(s.current().key, "b");
   s.skip("zzz"); // unbekannt: nichts
   assert.equal(s.size(), 2);
+});
+
+test("swipeDirection: stärkere Achse, ab 90 px", () => {
+  assert.equal(swipeDirection(120, 30), "right");
+  assert.equal(swipeDirection(-95, 10), "left");
+  assert.equal(swipeDirection(20, -140), "up");
+  assert.equal(swipeDirection(-40, 100), "down");
+  assert.equal(swipeDirection(89, 0), null);
+  assert.equal(swipeDirection(60, 60), null);
+  assert.equal(swipeDirection(100, 100), "right", "Gleichstand: waagerecht");
+  assert.equal(swipeDirection(0, 0), null);
+});
+
+test("Stapel: sync ersetzt Einträge und lässt nicht mehr offene still fallen", () => {
+  const s = createRateStack([e("a", "A", 6), e("b", "B", 6), e("c", "C", 6)]);
+  s.skip("a");
+  s.sync((x) => (x.key === "b" ? null : { ...x, count: 3 }));
+  assert.deepEqual([s.current().key, s.next().key], ["c", "a"]);
+  assert.equal(s.current().count, 3);
+  assert.deepEqual(s.stats(), { saved: 0, removed: 0, skipped: 1 });
 });

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./css/toolbar.css">
   <link rel="stylesheet" href="./css/friends.css">
   <link rel="stylesheet" href="./css/tonight.css">
+  <link rel="stylesheet" href="./css/rate.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -147,6 +148,11 @@
             <button type="button" id="insights-open" class="seen-tile-more" data-icon="chevron-right" data-icon-end>Statistik ansehen</button>
           </div>
         </div>
+        <button type="button" id="rate-btn" class="tonight-tile rate-tile scene gel-plum no-media" aria-haspopup="dialog" hidden>
+          <span id="rate-fan" class="tonight-fan" aria-hidden="true"></span>
+          <span id="rate-tile-title" class="tonight-tile-title rate-tile-title"></span>
+          <span class="tonight-play" aria-hidden="true" data-icon="play"></span>
+        </button>
         <div class="toolbar">
           <div id="seen-filters" class="segmented" role="group" aria-label="Art" hidden>
             <button type="button" data-type="all" aria-pressed="true">Alle</button>
@@ -372,6 +378,55 @@
           <a id="tonight-watch" class="tonight-watch" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
       </div>
+    </div>
+  </dialog>
+
+  <!-- „Bewertungen nachholen“: Stapel der Titel mit der Import-6 (js/views/rate.js, css/rate.css) -->
+  <dialog id="rate-dialog" class="tonight rate" aria-labelledby="rate-title">
+    <div class="tonight-stage rate-stage">
+      <div class="rate-top">
+        <h2 id="rate-title" class="visually-hidden">Bewertungen nachholen</h2>
+        <div id="rate-progress" class="rate-progress">
+          <p id="rate-progress-text" class="rate-progress-text"></p>
+          <div class="rate-progress-bar" aria-hidden="true"><span id="rate-progress-fill"></span></div>
+        </div>
+        <button type="button" id="rate-close" class="icon-btn tonight-close rate-close" aria-label="Schließen" data-icon="close"></button>
+      </div>
+      <div id="rate-deck" class="rate-deck"></div>
+      <div id="rate-controls" class="rate-controls">
+        <div class="rate-group">
+          <p id="rate-stars-label" class="rate-caption">Deine Bewertung</p>
+          <div id="rate-stars" class="rate-stars" role="radiogroup" aria-labelledby="rate-stars-label"></div>
+        </div>
+        <div class="rate-group">
+          <div class="rate-caption-row">
+            <p id="rate-count-label" class="rate-caption">Wie oft gesehen?</p>
+            <p id="rate-count-note" class="rate-note" hidden>gerade nicht änderbar</p>
+            <div id="rate-stepper" class="rate-stepper" role="group" aria-label="Anzahl ab 5" hidden>
+              <button type="button" id="rate-minus" class="icon-btn" aria-label="Einmal weniger" data-icon="minus"></button>
+              <output id="rate-count-value" aria-live="polite"></output>
+              <button type="button" id="rate-plus" class="icon-btn" aria-label="Einmal mehr" data-icon="plus"></button>
+            </div>
+          </div>
+          <div id="rate-chips" class="rate-chips" role="radiogroup" aria-labelledby="rate-count-label"></div>
+        </div>
+        <div class="rate-actions">
+          <button type="button" id="rate-remove" class="rate-remove" aria-label="Entfernen" data-icon="trash"></button>
+          <button type="button" id="rate-skip" class="btn btn-quiet rate-skip">Überspringen</button>
+          <button type="button" id="rate-save" class="btn btn-primary rate-save" data-icon="check">Speichern</button>
+        </div>
+      </div>
+      <div id="rate-end" class="rate-end scene gel-plum no-media" hidden>
+        <span id="rate-end-fan" class="tonight-fan rate-end-fan" aria-hidden="true"></span>
+        <div class="rate-end-body">
+          <p id="rate-end-figure" class="rate-end-figure"></p>
+          <p class="rate-end-label">Titel neu bewertet</p>
+          <p id="rate-end-avg" class="rate-end-avg"></p>
+          <p id="rate-end-more" class="rate-end-more"></p>
+        </div>
+        <button type="button" id="rate-done" class="btn btn-primary rate-done">Fertig</button>
+      </div>
+      <p id="rate-live" class="visually-hidden" role="status" aria-live="polite"></p>
     </div>
   </dialog>
 

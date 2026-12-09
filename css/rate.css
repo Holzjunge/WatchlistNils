@@ -1,0 +1,285 @@
+/* „Bewertungen nachholen“ (js/views/rate.js, rateCard.js): Vollbild-Szene auf dem Gerüst von css/tonight.css (.tonight,
+   .tonight-stage: 100dvh, ab 700 px eine 9:16-Bühne). Oben Fortschritt und Schließen, in der Mitte ein Kartenstapel
+   (Duoton-Poster, Text auf festem Boden), darunter Sterne-Leiste, Rewatch-Chips und Knöpfe. Keine color-mix-Farben,
+   keine Versalien. Dazu die Gel-Kachel auf Gesehen (#rate-btn, Muster der Heute-Kachel in css/toolbar.css). */
+
+.rate-stage {
+  --danger-soft: rgba(255, 138, 122, 0.14);
+  background: radial-gradient(140% 70% at 50% 0%, #3d1834, #1d0d19 75%);
+}
+.rate .toasts { top: calc(66px + env(safe-area-inset-top)); bottom: auto; } /* im Dialog: oben, die Knöpfe bleiben frei */
+
+/* ---------- Oben: Fortschritt und Schließen ---------- */
+.rate-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(18px + env(safe-area-inset-left));
+}
+.rate-progress { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.rate-progress[hidden] { display: none; }
+.rate-progress-text { margin: 0; color: var(--ink-soft); font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rate-progress-bar { height: 3px; border-radius: 2px; background: rgba(241, 235, 223, 0.16); overflow: hidden; }
+.rate-progress-bar span { display: block; height: 100%; width: calc(var(--p, 0) * 100%); border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
+.rate-close { margin-left: auto; }
+
+/* ---------- Stapel ---------- */
+.rate-deck { position: relative; flex: 1; min-height: 0; margin: 10px 14px 0; }
+.rate-deck[hidden] { display: none; }
+.rate-card {
+  position: absolute;
+  inset: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--floor);
+  box-shadow: 0 0 0 1px rgba(241, 235, 223, 0.07), 0 24px 50px -24px #000;
+  transform-origin: 50% 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.rate-card.is-top { z-index: 2; cursor: grab; animation: rate-in 0.3s ease both; }
+.rate-card.is-back { z-index: 1; transform: translateY(-12px) scale(0.92); opacity: 0.5; pointer-events: none; }
+.rate-card.is-gone { z-index: 3; pointer-events: none; }
+.rate-card.is-dragging { transition: none; cursor: grabbing; }
+.rate-card.is-flying { transition: transform 0.28s cubic-bezier(0.4, 0, 1, 1), opacity 0.28s ease-in; }
+@keyframes rate-in { from { opacity: 0.5; } }
+.rate-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: var(--gel);
+  cursor: inherit;
+}
+.rate-art .duo { position: absolute; inset: 0; }
+.rate-art:focus-visible { outline: 3px solid var(--accent); outline-offset: -5px; }
+.rate-card.no-media .rate-art .duo { display: none; }
+.rate-card.no-media .rate-art::after { /* Gel mit Korn statt Bild */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(255, 255, 255, 0.1), transparent 60%),
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.035) 0 0.5px, transparent 0.6px 100%) 0 0 / 3px 3px,
+    repeating-radial-gradient(circle, rgba(0, 0, 0, 0.08) 0 0.6px, transparent 0.7px 100%) 1px 2px / 5px 5px;
+}
+.rate-info {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 76px 18px 16px;
+  background: linear-gradient(to bottom, transparent, var(--floor) 70px);
+  pointer-events: none;
+}
+.rate-info p { margin: 0; }
+.rate-head { display: flex; align-items: flex-end; gap: 12px; }
+.rate-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(1.6rem, 8cqi, 2.4rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.rate-big {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(3.2rem, 17cqi, 4.6rem);
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.rate-big-star { font-size: 0.32em; line-height: 1; margin-top: 0.1em; letter-spacing: 0; }
+.rate-facts { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rate-tmdb { color: var(--accent); font-weight: 700; font-size: 0.92rem; }
+.rate-overview {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.rate-overview[hidden] { display: none; }
+
+/* Stempel beim Wischen: Bernstein rechts (Speichern), Rot links (Entfernen), hell oben (Überspringen) */
+.rate-stamp {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 6px 10px;
+  border: 3px solid currentColor;
+  border-radius: 14px;
+  background: rgba(21, 17, 29, 0.85);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+  opacity: 0;
+  pointer-events: none;
+}
+.rate-stamp .icon { width: 26px; height: 26px; stroke-width: 2.5; }
+.rate-stamp-save { left: 18px; color: var(--accent); transform: rotate(-12deg); }
+.rate-stamp-remove { right: 18px; color: var(--danger); transform: rotate(12deg); }
+.rate-stamp-skip { left: 50%; color: var(--text); transform: translateX(-50%) rotate(-4deg); }
+
+/* ---------- Sterne, Rewatches, Knöpfe ---------- */
+.rate-controls { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+.rate-controls[hidden] { display: none; }
+.rate-group { display: grid; gap: 6px; min-width: 0; }
+.rate-caption { margin: 0; color: var(--ink-soft); font-size: 0.85rem; font-weight: 600; }
+.rate-caption-row { display: flex; align-items: center; gap: 10px; min-height: 20px; }
+.rate-note { margin: 0; color: var(--ink-soft); font-size: 0.85rem; }
+.rate-note[hidden] { display: none; }
+.rate-stars { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; touch-action: none; }
+.rate-star {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(241, 235, 223, 0.09);
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.rate-star:first-child { border-radius: 12px 6px 6px 12px; }
+.rate-star:last-child { border-radius: 6px 12px 12px 6px; }
+.rate-star.is-filled { background: rgba(242, 180, 82, 0.24); color: var(--text); }
+.rate-star[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.rate-stepper { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.rate-stepper[hidden] { display: none; }
+.rate-stepper .icon-btn { border-color: rgba(241, 235, 223, 0.3); }
+.rate-stepper output {
+  min-width: 3.2ch;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.rate-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.rate-chip {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border-color: rgba(241, 235, 223, 0.3);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rate-chip:hover { border-color: var(--accent); }
+.rate-chip[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.rate-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.rate-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.rate-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 138, 122, 0.6);
+  border-radius: 50%;
+  background: var(--danger-soft);
+  color: var(--danger);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.rate-remove .icon { width: 24px; height: 24px; }
+.rate-remove:hover { background: rgba(255, 138, 122, 0.24); }
+.rate-skip { flex: none; min-height: 56px; padding: 0 12px; color: var(--ink-soft); font-weight: 700; }
+.rate-save { flex: 1; min-width: 0; min-height: 56px; font-size: 1.05rem; font-weight: 700; }
+.rate-save .icon { width: 22px; height: 22px; stroke-width: 2.25; }
+@media (max-width: 380px) {
+  .rate-actions { gap: 6px; }
+  .rate-skip { padding: 0 6px; }
+  .rate-save { padding: 0 14px; font-size: 1rem; }
+}
+
+/* ---------- Abschluss-Szene (Gel Plum) ---------- */
+.rate-end {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  padding: 24px 22px 22px;
+  border-radius: 22px;
+  box-shadow: 0 0 0 1px rgba(241, 235, 223, 0.07), 0 24px 50px -24px #000;
+}
+.rate-end[hidden] { display: none; }
+.rate-end-fan.tonight-fan { --pw: 96px; --step: 56px; align-self: center; height: 170px; margin: auto 0; } /* mittig im freien Raum */
+.rate-end-body { position: relative; z-index: 2; display: grid; gap: 6px; }
+.rate-end-figure {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(6rem, 42cqi, 9.5rem);
+  line-height: 0.82;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.rate-end-label {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  font-size: clamp(1.6rem, 8cqi, 2.2rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.rate-end-avg { margin-top: 10px !important; color: var(--accent); font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.rate-end-more { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rate-end [hidden] { display: none; }
+.rate-done { position: relative; z-index: 2; min-height: 56px; margin-top: 22px; font-size: 1.05rem; font-weight: 700; }
+
+/* ---------- Kachel auf Gesehen ---------- */
+.rate-tile { width: 100%; margin-bottom: 18px; }
+.rate-tile-title { font-size: 1.2rem; }
+@media (min-width: 900px) {
+  .rate-tile { max-width: 560px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rate-card, .rate-card.is-flying, .rate-progress-bar span, .rate-star, .rate-remove { transition: none; }
+  .rate-card.is-top { animation: none; }
+}

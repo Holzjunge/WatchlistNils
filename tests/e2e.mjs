@@ -15,6 +15,7 @@ import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
+import { runRateE2E } from "./e2e-rate.mjs";
 import { runNewE2E } from "./e2e-new.mjs";
 import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 import { runAuthE2E } from "./e2e-auth.mjs";
@@ -274,7 +275,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(100);
   }
-  const shotOk = (name) => [390, 1280].every((w) => fs.statSync(path.join(SHOTS, `${name}-${w}.png`)).size > 2000);
+  const shotOk = (name, widths = [390, 1280]) => widths.every((w) => fs.statSync(path.join(SHOTS, `${name}-${w}.png`)).size > 2000);
 
   await shoot("liste");
   check("Screenshots „Liste“ gespeichert (390 und 1280 px)", shotOk("liste"));
@@ -526,6 +527,10 @@ try {
   // 17. „Was schaue ich heute?“ (eigener Kontext und Mock, fester Zufall)
   await runTonightE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Heute-Screenshots gespeichert (390 und 1280 px)", shotOk("heute"));
+
+  // 17b. „Bewertungen nachholen“: Stapel der Import-6er mit Wisch-Gesten (eigener Kontext und Mock)
+  await runRateE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Nachholen-Screenshots gespeichert (390 und 1280 px, Abschluss 390 px)", shotOk("nachholen") && shotOk("nachholen-ende", [390]));
 
   // 18. „Neu verfügbar“ (eigener Kontext und Mock, Anbieter ändern sich zwischen zwei Ladevorgängen). Screenshot nur mit SHOT_DIR=….
   await runNewE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: process.env.SHOT_DIR || null });

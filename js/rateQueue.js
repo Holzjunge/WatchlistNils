@@ -88,6 +88,29 @@ export function createRateStack(entries) {
       order.push(e);
       skipped.add(key);
     },
+    /**
+     * Gesehen hat sich anders geändert (Detail-Fenster, anderes Gerät): liveOf(entry) → aktueller Eintrag oder null
+     * (nicht mehr offen); null fällt still heraus, sonst wird der Eintrag ersetzt.
+     */
+    sync(liveOf) {
+      order = order.flatMap((e) => { const live = liveOf(e); return live ? [live] : []; });
+    },
     stats: () => ({ saved: counts.saved, removed: counts.removed, skipped: order.filter((e) => skipped.has(e.key)).length }),
   };
+}
+
+/** Ab so viel Bewegung (px) löst ein Wischen aus; darunter ist es ein Tipp bzw. die Karte springt zurück. */
+export const SWIPE_PX = 90;
+export const TAP_PX = 12;
+
+/** Richtung eines Wischens: "right" | "left" | "up" | "down" | null (zu kurz). Die stärkere Achse entscheidet. */
+export function swipeDirection(dx, dy, min = SWIPE_PX) {
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    if (dx >= min) return "right";
+    if (dx <= -min) return "left";
+    return null;
+  }
+  if (dy <= -min) return "up";
+  if (dy >= min) return "down";
+  return null;
 }

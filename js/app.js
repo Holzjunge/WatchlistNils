@@ -20,6 +20,7 @@ import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
 import { bindProvidersDialog, initMyProviders, openProvidersDialog } from "./views/providersDialog.js";
 import { bindTonight, resetTonight } from "./views/tonight.js";
+import { bindRate, resetRate } from "./views/rate.js";
 import { bindNewAvailable, resetNewAvailable, newAvailableReady } from "./views/newAvail.js";
 import { registerServiceWorker, clearDataCaches, bindOfflineBanner } from "./pwa.js";
 import { renderAuthInfo, clearAuthError } from "./authCheck.js";
@@ -42,6 +43,7 @@ function showSetup(message, kind = "error") {
   if ($("detail").open) $("detail").close();
   if ($("providers-dialog").open) $("providers-dialog").close();
   resetTonight(); // Dialog zu, gezogene Titel gehören zum bisherigen Konto
+  resetRate(); // Stapel „Bewertungen nachholen“ zu, Kachel weg
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
   resetInsights();
   closeStory();
@@ -277,6 +279,7 @@ function bindEvents() {
   bindSelection();
   bindProvidersDialog();
   bindTonight();
+  bindRate();
   bindNewAvailable({ show: () => { // „Zeigen“ im Hinweis „N Titel neu bei deinen Diensten“
     leaveSearch("list");
     setFilter({ newOnly: true, provider: null });

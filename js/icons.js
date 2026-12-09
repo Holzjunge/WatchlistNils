@@ -14,6 +14,7 @@ const SHAPES = {
   trash: [["path", { d: "M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.2A2 2 0 0 0 9.3 21h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v6M14 11v6" }]],
   share: [["path", { d: "M12 3.5v11M8 7.5l4-4 4 4M5.5 12v6.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12" }]],
   plus: [["path", { d: "M12 5v14M5 12h14" }]],
+  minus: [["path", { d: "M5 12h14" }]],
   check: [["path", { d: "M5 12.5l4.5 4.5L19 7.5" }]],
   close: [["path", { d: "M6.5 6.5l11 11M17.5 6.5l-11 11" }]],
   "chevron-down": [["path", { d: "M6 9.5l6 6 6-6" }]],
