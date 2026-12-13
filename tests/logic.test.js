@@ -32,7 +32,9 @@ test("groupProviders: missing region or input -> empty", () => {
 
 test("normalizeResult: movie and tv", () => {
   const m = normalizeResult({ id: 1, media_type: "movie", title: "A", release_date: "2020-05-01", poster_path: "/p.jpg", vote_average: 7.456, overview: "o" });
-  assert.deepEqual(m, { id: 1, mediaType: "movie", title: "A", year: "2020", date: "2020-05-01", poster: "https://image.tmdb.org/t/p/w342/p.jpg", rating: 7.5, overview: "o" });
+  assert.deepEqual(m, { id: 1, mediaType: "movie", title: "A", year: "2020", date: "2020-05-01", poster: "https://image.tmdb.org/t/p/w342/p.jpg", rating: 7.5, overview: "o", genreIds: [], voteCount: 0, popularity: 0 });
+  const g = normalizeResult({ id: 3, media_type: "movie", title: "C", genre_ids: [18, "x", 80], vote_count: 1200, popularity: 33.5 });
+  assert.deepEqual([g.genreIds, g.voteCount, g.popularity], [[18, 80], 1200, 33.5]);
   const t = normalizeResult({ id: 2, media_type: "tv", name: "B", first_air_date: "2019-01-01", vote_average: 0 });
   assert.equal(t.title, "B");
   assert.equal(t.year, "2019");

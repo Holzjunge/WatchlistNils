@@ -1,0 +1,63 @@
+/* Vorschläge (v14): „Kein Interesse“ oben rechts auf dem Poster, Ausblenden-Animation, „Mehr laden“,
+   Dialog „Genres ausblenden“. Geladen nach ui.css und toolbar.css. Keine color-mix-Farben. */
+
+.suggest-toolbar { grid-template-areas: "seg actions"; }
+@media (min-width: 900px) {
+  .suggest-toolbar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "seg . actions"; }
+}
+
+/* „Kein Interesse“: sichtbar 36 px rund, Trefferfläche 44 px über das Pseudo-Element */
+.dislike-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(241, 235, 223, 0.4);
+  border-radius: 50%;
+  background: rgba(21, 17, 29, 0.82);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.9);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.dislike-btn::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; } /* 34 px Innenfläche + 2 × 5 = 44 px */
+.dislike-btn .icon { width: 19px; height: 19px; }
+.dislike-btn:hover { background: rgba(21, 17, 29, 0.95); border-color: var(--text); }
+.dislike-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* Ausblenden: kurz nach oben weg und durchsichtig */
+.card.is-leaving { pointer-events: none; opacity: 0; transform: translateY(-10px) scale(0.96); transition: opacity 0.2s ease-in, transform 0.2s ease-in; }
+
+.suggest-more-row { display: flex; justify-content: center; margin-top: 22px; }
+.suggest-more-row:has(> [hidden]) { display: none; }
+.suggest-load-more { min-height: 44px; min-width: 180px; }
+
+/* Genres ausblenden: Umschalt-Chips, markiert = ausgeblendet (Auge durchgestrichen) */
+.genres-dialog .seen-body { gap: 14px; }
+.genres-dialog .seen-body > .hint:first-of-type { margin-top: -6px; }
+.genre-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.genre-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--text);
+  white-space: normal;
+  text-align: left;
+  font-weight: 600;
+}
+.genre-chip .icon { display: none; width: 18px; height: 18px; }
+.genre-chip:hover { border-color: var(--accent); }
+.genre-chip[aria-pressed="true"] { color: var(--accent); }
+.genre-chip[aria-pressed="true"] .icon { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.is-leaving { transition: none; transform: none; }
+  .dislike-btn { transition: none; }
+}

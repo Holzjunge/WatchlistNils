@@ -116,15 +116,17 @@ function syncButton() {
 
 /**
  * App start: local selection at once, then the list description if the list exists (never creates it).
- * A selection that could not be saved before (offline) is saved again.
+ * A selection that could not be saved before (offline) is saved again. onDescription(description): the same read
+ * serves other fields of the description (suggestion settings).
  */
-export async function initMyProviders() {
+export async function initMyProviders({ onDescription = null } = {}) {
   resetMyProviders();
   syncButton();
   const token = beginProvidersRead();
   try {
     const meta = await readDetailsMeta();
     if (meta) applyProvidersDescription(meta.description, token);
+    if (meta) onDescription?.(meta.description); // weitere Felder derselben Beschreibung (Vorschläge)
   } catch (err) {
     if (err?.status === 401) { handleError(err, "Meine Dienste laden"); return; }
     console.warn("Meine Dienste laden", err); // lokaler Stand bleibt

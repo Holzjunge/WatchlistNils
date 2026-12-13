@@ -55,7 +55,8 @@ export async function runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, R
     if (/^\/(movie|tv)\/\d+$/.test(q)) {
       return json(route, 200, { id: Number(q.split("/")[2]), overview: "", genres: [], runtime: 100, "watch/providers": { results: {} }, videos: { results: [] } });
     }
-    if (/^\/trending\//.test(q) || /\/recommendations$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/genre\/(movie|tv)\/list$/.test(q)) return json(route, 200, { genres: [] }); // Vorschläge: Genre-Listen
+    if (/^\/trending\//.test(q) || /\/recommendations$/.test(q) || /^\/discover\/(movie|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     problems.push(`Ungemockt: ${method} ${q}`);
     return json(route, 404, {});
   });

@@ -146,7 +146,8 @@ export async function runInsightsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check, 
       const n = t.seasons[Number(m[2]) - 1] || 0;
       return json(route, 200, { season_number: Number(m[2]), episodes: Array.from({ length: n }, (_, i) => ({ episode_number: i + 1, air_date: "2020-01-01", runtime: t.ep })) });
     }
-    if (/^\/(movie|tv)\/(\d+)\/recommendations$/.test(q) || q === "/trending/all/week") return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/genre\/(movie|tv)\/list$/.test(q)) return json(route, 200, { genres: [] }); // Vorschläge: Genre-Listen
+    if (/^\/(movie|tv)\/(\d+)\/recommendations$/.test(q) || q === "/trending/all/week" || /^\/discover\/(movie|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = q.match(/^\/(movie|tv)\/(\d+)$/))) {
       const t = T[`${m[1]}:${m[2]}`];
       const tv = m[1] === "tv";

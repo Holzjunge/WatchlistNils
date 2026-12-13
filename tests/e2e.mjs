@@ -13,6 +13,7 @@ import { runStoryE2E } from "./e2e-story.mjs";
 import { runStoryShareE2E } from "./e2e-storyShare.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
+import { runSuggestE2E } from "./e2e-suggest.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runRateE2E } from "./e2e-rate.mjs";
@@ -85,8 +86,10 @@ const tvSeasons = {
 const TV_EPISODE_FALLBACK = 40;
 const MOVIE_RUNTIME = 166;
 // Vorschläge: nur Film 100 liefert Empfehlungen; 300 steht auf der Liste, 100/200 sind gesehen.
-const recMovie401 = { id: 401, title: "Wüstenplanet Neu", release_date: "2021-10-21", poster_path: "/neu.jpg", vote_average: 7.9, overview: "" };
-const trendNew = { id: 402, media_type: "tv", name: "Trend Serie", first_air_date: "2023-01-01", poster_path: "/trend.jpg", vote_average: 7.1, overview: "" };
+// Mit genre_ids und vote_count (Filter in js/taste.js); die Trend-Serie ist ein halbes Jahr alt (→ „Neu & beliebt“).
+const monthsAgo = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 10); };
+const recMovie401 = { id: 401, title: "Wüstenplanet Neu", release_date: "2021-10-21", poster_path: "/neu.jpg", vote_average: 7.9, vote_count: 3200, genre_ids: [878], overview: "" };
+const trendNew = { id: 402, media_type: "tv", name: "Trend Serie", first_air_date: monthsAgo(6), poster_path: "/trend.jpg", vote_average: 7.1, vote_count: 300, genre_ids: [18], overview: "" };
 const sourceOf = (type, id) => (type === "movie" ? [movieDune, searchHit] : [tvPlain]).find((x) => x.id === id) || { id };
 let failSearchWith401 = false;
 const providerData = {
@@ -170,6 +173,10 @@ async function mockNetwork(context) {
     }
     if ((m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/))) {
       return json(route, 200, { page: 1, total_pages: 1, results: m[1] === "movie" && m[2] === "100" ? [recMovie401, searchHit, movieDune] : [] });
+    }
+    if (/^\/discover\/(movie|tv)$/.test(p)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if ((m = p.match(/^\/genre\/(movie|tv)\/list$/))) {
+      return json(route, 200, { genres: m[1] === "movie" ? [{ id: 878, name: "Science-Fiction" }, { id: 18, name: "Drama" }] : [{ id: 18, name: "Drama" }] });
     }
     if (p === "/trending/all/week") {
       return json(route, 200, { page: 1, total_pages: 1, results: [{ ...searchHit }, { id: 999, media_type: "person", name: "Dune Person" }, trendNew, { ...tvPlain, media_type: "tv" }] });
@@ -404,20 +411,20 @@ try {
 
   // 6d. Vorschläge
   const recRequests = [];
-  page.on("request", (r) => { if (/\/recommendations|\/trending\//.test(r.url())) recRequests.push(r.url()); });
+  page.on("request", (r) => { if (/\/recommendations|\/trending\/|\/discover\//.test(r.url())) recRequests.push(r.url()); });
   await page.click('#tabs [data-view="suggest"]');
   await page.waitForSelector("#suggest-foryou-grid .card");
-  await page.waitForSelector("#suggest-trending-grid .card");
+  await page.waitForSelector("#suggest-fresh-grid .card");
   const foryou = await page.locator("#suggest-foryou-grid .card .card-title").allTextContents();
-  const trending = await page.locator("#suggest-trending-grid .card .card-title").allTextContents();
+  const trending = await page.locator("#suggest-fresh-grid .card .card-title").allTextContents();
   check("„Für dich“ zeigt nur unbekannte Titel", foryou.join("|") === "Wüstenplanet Neu", foryou.join("|"));
-  check("„Gerade angesagt“ ohne bekannte Titel und Personen", trending.join("|") === "Trend Serie", trending.join("|"));
-  check("Empfehlungen wurden für den gut bewerteten Film abgefragt", recRequests.some((u) => u.includes("/movie/100/recommendations")) && recRequests.some((u) => u.includes("/trending/all/week")));
+  check("„Neu & beliebt für dich“ ohne bekannte Titel und Personen", trending.join("|") === "Trend Serie", trending.join("|"));
+  check("„Gerade angesagt“ gibt es nicht mehr", (await page.locator("#suggest-view h3", { hasText: "Gerade angesagt" }).count()) === 0);
+  check("Empfehlungen (Seite 1 und 2), Discover und Trend wurden abgefragt", recRequests.some((u) => u.includes("/movie/100/recommendations") && u.includes("page=2"))
+    && recRequests.some((u) => u.includes("/trending/all/week")) && recRequests.some((u) => u.includes("/discover/movie")) && recRequests.some((u) => u.includes("/discover/tv")));
   const recCard = page.locator("#suggest-foryou-grid .card", { hasText: "Wüstenplanet Neu" });
   check("Begründung „Weil du Dune: Part Two mochtest“", (await recCard.locator(".card-reason").textContent()) === "Weil du Dune: Part Two mochtest", await recCard.locator(".card-reason").textContent());
-  check("Trend-Karte ohne Begründung", (await page.locator("#suggest-trending-grid .card .card-reason").count()) === 0);
-  await shoot("vorschlaege");
-  check("Screenshots „Vorschläge“ gespeichert (390 und 1280 px)", shotOk("vorschlaege"));
+  check("Trend-Karte: Begründung „Neu · gerade beliebt“", (await page.locator("#suggest-fresh-grid .card .card-reason").textContent()) === "Neu · gerade beliebt");
   const [addReq] = await Promise.all([
     page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/account/42/watchlist")),
     recCard.getByRole("button", { name: "Wüstenplanet Neu auf die Watchlist" }).click(),
@@ -520,6 +527,10 @@ try {
   // 15. Meine Dienste und Links zu den Diensten (eigener Kontext und Mock), Screenshot des Dialogs in tests/screenshots
   await runProvidersE2E({ browser, ORIGIN, PAGE_URL, check, SHOT_DIR: SHOTS });
   check("Dienste-Screenshots gespeichert (390 und 1280 px)", shotOk("dienste"));
+
+  // 15b. Vorschläge: Filter, Profil, Kein Interesse, Genres ausblenden, Mehr laden (eigener Kontext und Mock)
+  await runSuggestE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Vorschläge-Screenshots gespeichert (390 und 1280 px, Genre-Dialog 390 px)", shotOk("vorschlaege") && shotOk("genres", [390]));
 
   // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
   await runSortE2E({ browser, ORIGIN, PAGE_URL, check });

@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./css/friends.css">
   <link rel="stylesheet" href="./css/tonight.css">
   <link rel="stylesheet" href="./css/rate.css">
+  <link rel="stylesheet" href="./css/suggest.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -200,26 +201,44 @@
 
       <section id="suggest-view" aria-labelledby="suggest-heading" hidden>
         <div class="list-head">
-          <h2 id="suggest-heading">Vorschläge</h2>
-        </div>
-        <p id="suggest-hint" class="notice info suggest-hint" hidden>Markiere Titel als gesehen, dann werden die Vorschläge persönlicher.</p>
-        <div class="filters">
-          <div id="suggest-filters" class="segmented" role="group" aria-label="Art" hidden>
-            <button type="button" data-type="all" aria-pressed="true">Alle</button>
-            <button type="button" data-type="movie" aria-pressed="false">Filme</button>
-            <button type="button" data-type="tv" aria-pressed="false">Serien</button>
+          <div class="page-title">
+            <h2 id="suggest-heading">Vorschläge</h2>
           </div>
         </div>
-        <div id="suggest-grid" class="grid"></div>
-        <div id="suggest-sections" hidden>
-          <section id="suggest-foryou" class="suggest-section" aria-labelledby="suggest-foryou-title">
-            <h3 id="suggest-foryou-title" class="section-title">Für dich</h3>
-            <div id="suggest-foryou-grid" class="grid"></div>
-          </section>
-          <section id="suggest-trending" class="suggest-section" aria-labelledby="suggest-trending-title">
-            <h3 id="suggest-trending-title" class="section-title">Gerade angesagt</h3>
-            <div id="suggest-trending-grid" class="grid"></div>
-          </section>
+        <!-- Hier kommt der Umschalter „Neu entdecken | Nochmal schauen“ hin (v14, Task 3); #suggest-discover ist „Neu entdecken“. -->
+        <div id="suggest-discover">
+          <p id="suggest-hint" class="notice info suggest-hint" hidden>Markiere Titel als gesehen, dann werden die Vorschläge persönlicher.</p>
+          <div class="toolbar suggest-toolbar">
+            <div id="suggest-filters" class="segmented" role="group" aria-label="Art" hidden>
+              <button type="button" data-type="all" aria-pressed="true">Alle</button>
+              <button type="button" data-type="movie" aria-pressed="false">Filme</button>
+              <button type="button" data-type="tv" aria-pressed="false">Serien</button>
+            </div>
+            <div class="toolbar-actions">
+              <div class="menu-wrap">
+                <button type="button" id="suggest-more" class="icon-btn" data-icon="more" aria-label="Weitere Aktionen"></button>
+                <div id="suggest-more-menu" class="menu" role="menu" aria-label="Weitere Aktionen" hidden>
+                  <button type="button" role="menuitem" id="suggest-genres" class="menu-item">Genres ausblenden …</button>
+                  <button type="button" role="menuitem" id="suggest-reset" class="menu-item">Ausgeblendete Titel zurücksetzen</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="suggest-grid" class="grid"></div>
+          <div id="suggest-sections" hidden>
+            <section id="suggest-foryou" class="suggest-section" aria-labelledby="suggest-foryou-title">
+              <h3 id="suggest-foryou-title" class="section-title">Für dich</h3>
+              <div id="suggest-foryou-grid" class="grid"></div>
+              <div class="suggest-more-row">
+                <button type="button" id="suggest-load-more" class="btn btn-ghost suggest-load-more" hidden>Mehr laden</button>
+              </div>
+            </section>
+            <section id="suggest-fresh" class="suggest-section" aria-labelledby="suggest-fresh-title">
+              <h3 id="suggest-fresh-title" class="section-title">Neu &amp; beliebt für dich</h3>
+              <div id="suggest-fresh-grid" class="grid"></div>
+            </section>
+          </div>
+          <p id="suggest-live" class="visually-hidden" role="status" aria-live="polite"></p>
         </div>
       </section>
 
@@ -339,6 +358,19 @@
       <div class="seen-actions">
         <button type="submit" id="providers-save" class="btn btn-primary">Speichern</button>
         <button type="button" id="providers-cancel" class="btn btn-quiet">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="genres-dialog" class="detail seen-dialog genres-dialog" aria-labelledby="genres-title">
+    <form id="genres-form" class="seen-body">
+      <p class="eyebrow">Vorschläge</p>
+      <h2 id="genres-title">Genres ausblenden</h2>
+      <p id="genres-hint" class="hint">Markierte Genres tauchen in deinen Vorschlägen nicht mehr auf.</p>
+      <div id="genres-options" class="genre-chips" role="group" aria-labelledby="genres-title" aria-describedby="genres-hint"></div>
+      <div class="seen-actions">
+        <button type="submit" id="genres-save" class="btn btn-primary">Speichern</button>
+        <button type="button" id="genres-cancel" class="btn btn-quiet">Abbrechen</button>
       </div>
     </form>
   </dialog>

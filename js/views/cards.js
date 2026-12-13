@@ -101,12 +101,13 @@ export function searchCard(item) {
 }
 
 /**
- * Kachel mit rundem „+“ unten rechts auf dem Poster (Vorschläge, Tipps von Freunden). Nach dem Hinzufügen wird er zum
+ * Kachel mit rundem „+“ unten rechts auf dem Poster (Vorschläge, Tipps von Freunden); mit onDislike(item, card)
+ * zusätzlich „Kein Interesse“ oben rechts (nur Vorschläge). Nach dem Hinzufügen wird er zum
  * Häkchen (aria-pressed="true"); erneut tippen nimmt den Titel wieder von der Liste. kept: Set der Schlüssel, die hier
  * hinzugefügt wurden – der Aufrufer zeigt sie weiter (mit Häkchen), bis er neu lädt. syncAddCard(card) gleicht den
  * Knopf nach Änderungen an der Watchlist ab.
  */
-export function addCard(item, extra = [], kept = null) {
+export function addCard(item, extra = [], kept = null, { onDislike = null } = {}) {
   const btn = el("button", { type: "button", class: "add-btn", "aria-label": `${item.title} auf die Watchlist` });
   let busy = false;
   let shown = null;
@@ -133,9 +134,13 @@ export function addCard(item, extra = [], kept = null) {
     btn.removeAttribute("aria-busy");
     sync();
   });
-  const card = el("article", { class: "card" },
-    el("div", { class: "card-art" }, cardPoster(item), btn),
+  // „Kein Interesse“ (nur Vorschläge): runder Knopf oben rechts auf dem Poster
+  const nope = onDislike && el("button", { type: "button", class: "dislike-btn", "aria-label": `Kein Interesse an „${item.title}“`,
+    title: "Kein Interesse" }, icon("eye-off"));
+  const card = el("article", { class: "card", "data-key": keyOf(item) },
+    el("div", { class: "card-art" }, cardPoster(item), btn, nope),
     el("h3", { class: "card-title", text: item.title }), cardMeta(item), ...[extra].flat().filter(Boolean), providerSlot(item));
+  nope?.addEventListener("click", () => onDislike(item, card));
   addSyncs.set(card, sync);
   return card;
 }

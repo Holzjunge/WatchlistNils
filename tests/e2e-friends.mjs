@@ -169,7 +169,8 @@ export async function runFriendsE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check })
       return json(route, 200, { success: true, status_code: 1 });
     }
     if ((m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/))) return json(route, 200, { page: 1, total_pages: 1, results: [] });
-    if (p === "/trending/all/week") return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/genre\/(movie|tv)\/list$/.test(p)) return json(route, 200, { genres: [] }); // Vorschläge: Genre-Listen
+    if (p === "/trending/all/week" || /^\/discover\/(movie|tv)$/.test(p)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = p.match(/^\/tv\/(\d+)\/season\/(\d+)$/))) {
       const [count, runtime] = SEASONS[m[1]]?.[m[2]] || [0, 0];
       const year = 2016 + Number(m[2]);

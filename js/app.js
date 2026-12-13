@@ -14,7 +14,9 @@ import { bindSeenDialog, openSeenDialog } from "./views/seenDialog.js";
 import { bindImport, resetImport, openImport } from "./views/importView.js";
 import { bindInsights, resetInsights } from "./views/insights.js";
 import { bindStory, closeStory } from "./views/story.js";
-import { setSuggestFilter } from "./views/suggest.js";
+import { setSuggestFilter, bindSuggest } from "./views/suggest.js";
+import { bindGenreDialog } from "./views/genreDialog.js";
+import { resetSuggestPrefs, applySuggestDescription, retryPendingSuggestPrefs } from "./mySuggestPrefs.js";
 import { bindShare, initShare } from "./views/share.js";
 import { handleFriendLink } from "./views/friends.js";
 import { bindSelection, leaveSelection } from "./views/selection.js";
@@ -42,6 +44,7 @@ function showSetup(message, kind = "error") {
   if ($("seen-dialog").open) $("seen-dialog").close();
   if ($("detail").open) $("detail").close();
   if ($("providers-dialog").open) $("providers-dialog").close();
+  if ($("genres-dialog").open) $("genres-dialog").close();
   resetTonight(); // Dialog zu, gezogene Titel gehören zum bisherigen Konto
   resetRate(); // Stapel „Bewertungen nachholen“ zu, Kachel weg
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
@@ -78,8 +81,13 @@ function showApp() {
   });
   // nach initShare (setzt die Freundesliste zurück); liest dieselbe Listenbeschreibung. Erst danach „Neu verfügbar“
   // vergleichen, damit Marken mit den richtigen Diensten entstehen.
+  // Dieselbe Beschreibung trägt „Kein Interesse“ und ausgeblendete Genres der Vorschläge (lokaler Stand zuerst).
   const acc = state.settings.accountId;
-  initMyProviders().finally(() => newAvailableReady(acc));
+  const prefsToken = resetSuggestPrefs();
+  initMyProviders({ onDescription: (d) => applySuggestDescription(d, prefsToken) }).finally(() => {
+    newAvailableReady(acc);
+    if (acc === state.settings.accountId) retryPendingSuggestPrefs();
+  });
 }
 
 // ---------- #freund=ID ----------
@@ -241,6 +249,8 @@ function bindEvents() {
   for (const b of document.querySelectorAll("#suggest-filters button")) {
     b.addEventListener("click", () => setSuggestFilter(b.dataset.type));
   }
+  bindSuggest();
+  bindGenreDialog(); // „…“ der Vorschläge: Genres ausblenden, ausgeblendete Titel zurücksetzen
 
   const dialog = $("detail");
   $("detail-close").addEventListener("click", () => dialog.close());

@@ -235,6 +235,26 @@ test("getSeason, getRecommendations, getTrending", async () => {
   assert.equal(f.calls[2].url.pathname, "/3/trending/all/week");
 });
 
+test("getRecommendations Seite 2, getDiscover, getGenres (deutsch)", async () => {
+  const f = fakeFetch((u) => (u.pathname.includes("/genre/")
+    ? { body: { genres: [{ id: 80, name: "Krimi" }, { id: "x", name: "kaputt" }, { id: 18 }] } }
+    : { body: { results: [{ id: 7 }] } }));
+  const c = createClient({ readToken: "RT", fetchFn: f });
+  await c.getRecommendations("tv", 9, 2);
+  assert.equal(f.calls[0].url.searchParams.get("page"), "2");
+  assert.deepEqual(await c.getDiscover("tv", { with_genres: "80|18", "vote_count.gte": 100 }, 2), [{ id: 7, media_type: "tv" }]);
+  const d = f.calls[1].url;
+  assert.equal(d.pathname, "/3/discover/tv");
+  assert.equal(d.searchParams.get("with_genres"), "80|18");
+  assert.equal(d.searchParams.get("vote_count.gte"), "100");
+  assert.equal(d.searchParams.get("page"), "2");
+  assert.equal(d.searchParams.get("include_adult"), "false");
+  assert.equal(d.searchParams.get("language"), "de-DE");
+  assert.deepEqual(await c.getGenres("movie"), [{ id: 80, name: "Krimi" }]);
+  assert.equal(f.calls[2].url.pathname, "/3/genre/movie/list");
+  assert.equal(f.calls[2].url.searchParams.get("language"), "de-DE");
+});
+
 function fakeFetch429(statuses, headers = {}) {
   const calls = [];
   const fn = async (url) => {

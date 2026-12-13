@@ -48,6 +48,10 @@ export function normalizeResult(r) {
     poster: r.poster_path ? POSTER_BASE + r.poster_path : null,
     rating,
     overview: r.overview || "",
+    // Für die Vorschläge (js/taste.js): Genres, Stimmenzahl und Beliebtheit laut TMDB.
+    genreIds: Array.isArray(r.genre_ids) ? r.genre_ids.filter((g) => Number.isInteger(g)) : [],
+    voteCount: Number.isFinite(r.vote_count) ? r.vote_count : 0,
+    popularity: Number.isFinite(r.popularity) ? r.popularity : 0,
   };
 }
 

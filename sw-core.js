@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "6511b92c7cde";
+  const VERSION = "b1ea22d010f4";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -29,6 +29,7 @@
     "./css/friends.css",
     "./css/tonight.css",
     "./css/rate.css",
+    "./css/suggest.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -48,6 +49,7 @@
     "./js/logic.js",
     "./js/menuKeys.js",
     "./js/myProviders.js",
+    "./js/mySuggestPrefs.js",
     "./js/newProviders.js",
     "./js/paging.js",
     "./js/pick.js",
@@ -65,6 +67,8 @@
     "./js/stats.js",
     "./js/store.js",
     "./js/suggest.js",
+    "./js/suggestPrefs.js",
+    "./js/taste.js",
     "./js/tmdb.js",
     "./js/ui.js",
     "./js/views/cardRemove.js",
@@ -73,6 +77,7 @@
     "./js/views/compareView.js",
     "./js/views/detail.js",
     "./js/views/friends.js",
+    "./js/views/genreDialog.js",
     "./js/views/importRecord.js",
     "./js/views/importReview.js",
     "./js/views/importRow.js",
@@ -104,6 +109,7 @@
     "./js/views/storyShare.js",
     "./js/views/storyShareLayout.js",
     "./js/views/suggest.js",
+    "./js/views/suggestLoad.js",
     "./js/views/tiles.js",
     "./js/views/tonight.js",
   ];

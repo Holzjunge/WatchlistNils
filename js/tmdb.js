@@ -238,9 +238,20 @@ export function createClient({ readToken, accessToken, sessionId, fetchFn = (...
     getSeason(tvId, n) {
       return request("GET", `/tv/${tvId}/season/${n}`);
     },
-    async getRecommendations(mediaType, id) {
-      const data = await request("GET", `/${mediaType}/${id}/recommendations`, { params: { page: 1 } });
+    async getRecommendations(mediaType, id, page = 1) {
+      const data = await request("GET", `/${mediaType}/${id}/recommendations`, { params: { page } });
       return (data.results || []).map((r) => ({ ...r, media_type: mediaType }));
+    },
+    // Vorschläge „Neu & beliebt für dich“: /discover/movie bzw. /discover/tv. params: TMDB-Filter (with_genres …).
+    async getDiscover(mediaType, params = {}, page = 1) {
+      const type = mediaType === "tv" ? "tv" : "movie";
+      const data = await request("GET", `/discover/${type}`, { params: { include_adult: false, ...params, page } });
+      return (data.results || []).map((r) => ({ ...r, media_type: type }));
+    },
+    // Genre-Liste (deutsch): [{id, name}].
+    async getGenres(mediaType) {
+      const data = await request("GET", `/genre/${mediaType === "tv" ? "tv" : "movie"}/list`);
+      return (Array.isArray(data?.genres) ? data.genres : []).filter((g) => Number.isInteger(g?.id) && typeof g.name === "string");
     },
     async getTrending() {
       return (await request("GET", "/trending/all/week")).results || [];

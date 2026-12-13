@@ -87,7 +87,8 @@ export async function runDeleteE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
     if ((m = q.match(/^\/tv\/(\d+)\/season\/(\d+)$/))) {
       return json(route, 200, { season_number: Number(m[2]), episodes: Array.from({ length: 10 }, (_, i) => ({ episode_number: i + 1, air_date: "2019-01-01", runtime: 55 })) });
     }
-    if (/^\/(movie|tv)\/(\d+)\/recommendations$/.test(q) || q === "/trending/all/week") return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/genre\/(movie|tv)\/list$/.test(q)) return json(route, 200, { genres: [] }); // Vorschläge: Genre-Listen
+    if (/^\/(movie|tv)\/(\d+)\/recommendations$/.test(q) || q === "/trending/all/week" || /^\/discover\/(movie|tv)$/.test(q)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = q.match(/^\/(movie|tv)\/(\d+)$/))) {
       const tv = m[1] === "tv";
       return json(route, 200, { id: Number(m[2]), overview: "Beschreibung", genres: [{ id: 18, name: "Drama" }], runtime: tv ? undefined : 150,

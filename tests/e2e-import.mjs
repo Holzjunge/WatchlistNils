@@ -143,7 +143,8 @@ export async function runImportE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check }) 
       if (!body.watchlist && i >= 0) arr.splice(i, 1);
       return json(route, 200, { success: true, status_code: 1 });
     }
-    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/)) || p === "/trending/all/week") return json(route, 200, { page: 1, total_pages: 1, results: [] });
+    if (/^\/genre\/(movie|tv)\/list$/.test(p)) return json(route, 200, { genres: [] }); // Vorschläge: Genre-Listen
+    if ((m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/)) || p === "/trending/all/week" || /^\/discover\/(movie|tv)$/.test(p)) return json(route, 200, { page: 1, total_pages: 1, results: [] });
     if ((m = p.match(/^\/tv\/(\d+)\/season\/(\d+)$/))) {
       return json(route, 200, { season_number: Number(m[2]), episodes: Array.from({ length: 8 }, (_, i) => ({ episode_number: i + 1, air_date: `${2016 + Number(m[2])}-12-0${1 + i}`, runtime: 50 })) });
     }
