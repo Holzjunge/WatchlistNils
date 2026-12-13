@@ -5,7 +5,9 @@
 // nächsten Start übertragen. Dazu die TMDB-Genre-Listen (Filme, Serien), 30 Tage im localStorage.
 import { state, hooks } from "./state.js";
 import { updateDetailsDescription, pooled, handleError } from "./actions.js";
-import { mergeDescription } from "./providerPrefs.js";
+import { mergeDescription, parseDescriptionObject } from "./providerPrefs.js";
+import { toast } from "./ui.js";
+import { isOfflineError } from "./pwa.js";
 import {
   applyOps, emptyPrefs, encodePrefs, parseSuggestDescription, readLocalPrefs, writeLocalPrefs, readGenreCache, writeGenreCache,
 } from "./suggestPrefs.js";
@@ -71,6 +73,10 @@ export function syncSuggestPrefs() {
     busy++;
     try {
       const next = await updateDetailsDescription((description) => {
+        // unlesbar (z. B. gekürzt): nicht überschreiben, sonst gingen Freunde und Dienste verloren
+        if (typeof description === "string" && description.trim() && !parseDescriptionObject(description)) {
+          throw Object.assign(new Error("Beschreibung der Details-Liste unlesbar"), { unreadable: true });
+        }
         const remote = parseSuggestDescription(description);
         const merged = applyOps({ dislikes: remote.dislikes ?? [], hiddenGenres: remote.hiddenGenres ?? [] }, mine);
         return { description: mergeDescription(description, encodePrefs(merged)), result: merged };
@@ -90,12 +96,29 @@ export function syncSuggestPrefs() {
   return p;
 }
 
+let warned = false; // Hinweis „nur auf diesem Gerät“ höchstens einmal je Sitzung
+
+/**
+ * Ergebnis von syncSuggestPrefs melden: 401 → handleError (Abmeldung), sonstiger Fehler → höchstens ein Hinweis je
+ * Sitzung (force: auch erneut, nach ausdrücklichem Speichern). offline: still bleiben (ops werden später übertragen).
+ * → true, wenn ein Fehler vorlag.
+ */
+export function reportSuggestSync(res, context, { force = false, quietOffline = false } = {}) {
+  if (!res || res.synced || !res.error) return false;
+  if (res.error.status === 401) { handleError(res.error, context); return true; }
+  console.warn(context, res.error);
+  if (quietOffline && isOfflineError(res.error)) return true;
+  if (warned && !force) return true;
+  warned = true;
+  toast("Nur auf diesem Gerät gespeichert – wird beim nächsten Start zu TMDB übertragen.", "error");
+  return true;
+}
+
 /** Start: offline gemachte Änderungen erneut übertragen (401 meldet sich selbst). → Promise oder null. */
 export function retryPendingSuggestPrefs() {
   if (!ops.length || !sameAccount()) return null;
   return syncSuggestPrefs().then((res) => {
-    if (!res.synced && res.error?.status === 401) handleError(res.error, "Vorschläge speichern");
-    else if (!res.synced && res.error) console.warn("Vorschlags-Einstellungen erneut speichern", res.error);
+    reportSuggestSync(res, "Vorschläge speichern", { quietOffline: true });
     return res;
   });
 }

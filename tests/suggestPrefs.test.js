@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   encodeDislike, decodeDislike, cleanDislikes, cleanGenreIds, parseSuggestDescription, encodePrefs, applyOps,
-  readLocalPrefs, writeLocalPrefs, readGenreCache, writeGenreCache, mergeGenreLists, MAX_DISLIKES, GENRES_TTL,
+  readLocalPrefs, writeLocalPrefs, readGenreCache, writeGenreCache, mergeGenreLists, MAX_DISLIKES, DISLIKES_BUDGET, GENRES_TTL,
 } from "../js/suggestPrefs.js";
 import { mergeDescription, parseProvidersDescription } from "../js/providerPrefs.js";
 import { parseFriendsDescription } from "../js/share.js";
@@ -27,14 +27,27 @@ test("Dislike kompakt kodieren und lesen (auch volle Keys und Objekte)", () => {
   assert.equal(decodeDislike(42), null);
 });
 
-test("cleanDislikes: ein Key einmal (neuester gilt, ans Ende), höchstens 400, die ältesten fallen raus", () => {
+test("cleanDislikes: ein Key einmal (neuester gilt, ans Ende), höchstens 250, die ältesten fallen raus", () => {
   assert.deepEqual(cleanDislikes(["m1", "t2", "m1:18"]).map((d) => [d.key, d.genres]), [["tv:2", []], ["movie:1", [18]]]);
   const many = Array.from({ length: MAX_DISLIKES + 5 }, (_, i) => `m${i}`);
   const c = cleanDislikes(many);
   assert.equal(c.length, MAX_DISLIKES);
   assert.equal(c[0].key, "movie:5");
+  assert.equal(MAX_DISLIKES, 250);
   assert.deepEqual(cleanDislikes("kaputt"), []);
   assert.deepEqual(cleanGenreIds([18, "80", 18, -1, 1.5, "x"]), [18, 80]);
+});
+
+test("cleanDislikes: kodiert höchstens DISLIKES_BUDGET Zeichen, die ältesten fallen zuerst raus", () => {
+  const fat = Array.from({ length: MAX_DISLIKES }, (_, i) => ({ key: `movie:${100000000 + i}`, genres: [10751, 10752, 10770, 10402, 99999, 88888, 77777, 66666] }));
+  const c = cleanDislikes(fat);
+  assert.ok(c.length < MAX_DISLIKES && c.length > 50, String(c.length));
+  assert.equal(c.at(-1).key, fat.at(-1).key, "der neueste bleibt");
+  assert.ok(JSON.stringify(encodePrefs({ dislikes: c }).dislikes).length <= DISLIKES_BUDGET);
+  assert.equal(cleanDislikes(c).length, c.length, "stabil");
+  // alte Beschreibung mit 400 Einträgen wird beim Lesen gekürzt
+  const old = JSON.stringify({ friends: ["1"], dislikes: Array.from({ length: 400 }, (_, i) => `m${i}:18,80`) });
+  assert.equal(parseSuggestDescription(old).dislikes.length, MAX_DISLIKES);
 });
 
 test("Beschreibung: Vorschlags-Felder lesen; Zusammenführen behält Freunde und Dienste", () => {

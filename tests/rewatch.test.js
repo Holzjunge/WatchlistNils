@@ -64,23 +64,33 @@ test("seasonTheme: Dezember Weihnachten, Oktober Horror/Mystery, Sommer Abenteue
   for (const m of [1, 2, 3, 4, 5, 9, 11]) assert.equal(seasonTheme(m), null);
 });
 
-test("rewatchRows: Reihenfolge, Lange nicht gesehen nach Abstand, Lieblinge nach Anzahl, keine Dopplungen", () => {
+test("rewatchRows: Reihenfolge, Lieblinge nach Anzahl, Lange nicht gesehen nach Abstand, keine Dopplungen", () => {
   const old = [12, 10, 8, 6, 4].map((ago) => seen({ rating: 8, ago }));
   const favs = [1, 4, 2].map((count) => seen({ type: "tv", rating: 10, ago: 2, count }));
   const series = [3, 5, 7].map((ago) => seen({ type: "tv", rating: 8, ago }));
   const rows = rewatchRows([...favs, ...series, ...old], { now: MAR });
-  assert.deepEqual(rows.map((r) => r.id), ["long", "favs", "series"], "März: keine Jahreszeit-Reihe");
-  assert.deepEqual(rows[0].items.map((i) => i.entry.key), old.map((e) => e.key), "längster Abstand zuerst");
-  assert.deepEqual(rows[1].items.map((i) => i.entry.count), [4, 2, 1]);
+  assert.deepEqual(rows.map((r) => r.id), ["favs", "long", "series"], "März: keine Jahreszeit-Reihe");
+  assert.deepEqual(rows[0].items.map((i) => i.entry.count), [4, 2, 1]);
+  assert.deepEqual(rows[1].items.map((i) => i.entry.key), old.map((e) => e.key), "längster Abstand zuerst");
   assert.deepEqual(rows[2].items.map((i) => i.entry.key), [...series].reverse().map((e) => e.key));
   const keys = rows.flatMap((r) => r.items.map((i) => i.entry.key));
   assert.equal(new Set(keys).size, keys.length);
 });
 
-test("rewatchRows: Filme ab 9 landen zuerst in „Lange nicht gesehen“, nicht doppelt in „Deine Lieblinge“", () => {
+test("rewatchRows: Filme ab 9 landen zuerst in „Deine Lieblinge“, nicht doppelt in „Lange nicht gesehen“", () => {
   const movies = Array.from({ length: 4 }, () => seen({ rating: 10, ago: 5 }));
   const rows = rewatchRows(movies, { now: MAR });
-  assert.deepEqual(rows.map((r) => r.id), ["long"]);
+  assert.deepEqual(rows.map((r) => r.id), ["favs"]);
+});
+
+test("rewatchRows: Lieblinge bei gleicher Anzahl am längsten her zuerst (ohne Datum neutral 3 Jahre)", () => {
+  const a = seen({ rating: 9, ago: 2 });
+  const b = seen({ rating: 9, ago: null });
+  const c = seen({ rating: 9, ago: 8 });
+  const d = seen({ rating: 9, ago: 4, count: 3 });
+  const rows = rewatchRows([a, b, c, d], { now: MAR });
+  assert.deepEqual(rows.map((r) => r.id), ["favs"]);
+  assert.deepEqual(rows[0].items.map((i) => i.entry.key), [d.key, c.key, b.key, a.key]);
 });
 
 test("rewatchRows: unter 1 Jahr und unter 8 fehlen; Reihen unter 3 Titeln entfallen, ihre Titel bleiben frei", () => {
@@ -96,7 +106,7 @@ test("rewatchRows: unter 1 Jahr und unter 8 fehlen; Reihen unter 3 Titeln entfal
 test("rewatchRows: höchstens 20 je Reihe, der Rest rückt in die nächste passende Reihe", () => {
   const movies = Array.from({ length: 26 }, (_, i) => seen({ rating: 9, ago: 2 + i }));
   const rows = rewatchRows(movies, { now: MAR });
-  assert.deepEqual(rows.map((r) => [r.id, r.items.length]), [["long", REWATCH.ROW_MAX], ["favs", 6]]);
+  assert.deepEqual(rows.map((r) => [r.id, r.items.length]), [["favs", REWATCH.ROW_MAX], ["long", 6]]);
 });
 
 test("rewatchRows: Jahreszeit im Dezember (Weihnachten), Oktober (Horror) und Juli (Komödie)", () => {
@@ -131,10 +141,13 @@ test("rewatchRows: Serien-Reihe nimmt abgeschlossene, unbekannten Status auch, l
   assert.deepEqual(rows[0].items.map((i) => i.entry.key).sort(), [shows[1].key, shows[2].key, shows[3].key].sort());
 });
 
-test("rewatchRows: ohne Datum neutral 3 Jahre zwischen den datierten Filmen", () => {
+test("rewatchRows: „Lange nicht gesehen“ nur mit Datum; ohne Datum fehlt der Film dort", () => {
   const a = seen({ rating: 8, ago: 6 });
   const b = seen({ rating: 8, ago: null });
   const c = seen({ rating: 8, ago: 1.5 });
-  const rows = rewatchRows([c, b, a], { now: MAR });
-  assert.deepEqual(rows[0].items.map((i) => i.entry.key), [a.key, b.key, c.key]);
+  const d = seen({ rating: 8, ago: 3 });
+  const rows = rewatchRows([c, b, a, d], { now: MAR });
+  assert.deepEqual(rows.map((r) => r.id), ["long"]);
+  assert.deepEqual(rows[0].items.map((i) => i.entry.key), [a.key, d.key, c.key]);
+  assert.equal(rewatchRows([a, b, c], { now: MAR }).length, 0, "zwei datierte reichen nicht");
 });

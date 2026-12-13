@@ -12,9 +12,11 @@ const MOVIES = [ // [id, Titel, Sterne, Kommentar]
   [2, "Heat", 9, { a: "2016-06-01" }],
   [3, "Alien", 8, { a: "2019-02-01" }],
   [4, "Arrival", 9, { a: "2026-05-01" }], // vor weniger als 1 Jahr: fehlt
-  [5, "Memento", 8, null], // ohne Datum
+  [5, "Memento", 9, null], // ohne Datum: nur bei den Lieblingen, nicht bei „Lange nicht gesehen“
   [6, "Dune", 6, { a: "2012-01-01" }], // unter 8: fehlt
   [7, "Inception", 10, { a: "2015-09-09" }],
+  [8, "Zodiac", 8, { a: "2013-04-01" }],
+  [9, "Prisoners", 8, { a: "2017-10-01" }],
 ];
 const SHOWS = [ // [id, Titel, Sterne, Kommentar, Genres, Erstausstrahlung, Status]
   [101, "Breaking Bad", 10, { n: 3, a: "2015-01-01", b: "2018-04-01" }, [DRAMA, CRIME], "2008-01-20", "Ended"],
@@ -124,15 +126,17 @@ export async function runRewatchE2E({ browser, PAGE_URL, ORIGIN, SHOTS, check })
       && (await page.evaluate(() => localStorage.getItem("watchlist.suggestMode"))) === "rewatch");
 
     // ---------- 2. Reihen ----------
-    await page.waitForFunction(async () => (await import("./js/state.js")).state.seenRuntime.size === 17);
+    await page.waitForFunction(async () => (await import("./js/state.js")).state.seenRuntime.size === 19);
     await page.waitForFunction(() => ![...document.querySelectorAll("#rewatch-rows .card-title")].some((t) => t.textContent === "Läuft noch"));
     const rows = await rowTitles();
     check("Reihen in der Reihenfolge des Plans (Dezember: Passt zur Jahreszeit)",
-      rows.join("|") === "Lange nicht gesehen|Deine Lieblinge|Passt zur Jahreszeit|Serien für einen neuen Durchlauf", rows.join("|"));
+      rows.join("|") === "Deine Lieblinge|Passt zur Jahreszeit|Lange nicht gesehen|Serien für einen neuen Durchlauf", rows.join("|"));
+    const favs = (await rowCards("favs")).join("|");
+    check("Deine Lieblinge: 9er und 10er nach Rewatch-Anzahl, dann am längsten her (ohne Datum neutral)",
+      favs === "Der Pate|Breaking Bad|Chernobyl|Inception|Heat|Dark|Memento", favs);
     const long = await rowCards("long");
-    check("Lange nicht gesehen: nur Filme, längster Abstand zuerst, ohne Datum neutral",
-      long.join("|") === "Der Pate|Inception|Heat|Alien|Memento", long.join("|"));
-    check("Deine Lieblinge: 9er und 10er nach Rewatch-Anzahl", (await rowCards("favs")).join("|") === "Breaking Bad|Chernobyl|Dark", (await rowCards("favs")).join("|"));
+    check("Lange nicht gesehen: nur Filme mit Datum, längster Abstand zuerst",
+      long.join("|") === "Zodiac|Prisoners|Alien", long.join("|"));
     const season = await rowCards("season");
     check("Passt zur Jahreszeit: Stichwort im Titel, Familie + Dezember-Start",
       [...season].sort().join("|") === "Christmas Flow|Dash & Lily|Weihnachtsmann & Co. KG", season.join("|"));
@@ -140,7 +144,7 @@ export async function runRewatchE2E({ browser, PAGE_URL, ORIGIN, SHOTS, check })
     const all = await allCards();
     check("Keine Dopplungen; unter 8 Sternen und unter 1 Jahr fehlen", new Set(all).size === all.length && !all.includes("Arrival") && !all.includes("Dune"), all.join("|"));
     check("Grund-Zeile „Vor 12 Jahren gesehen · ★ 10“", (await reason("Der Pate")) === "Vor 12 Jahren gesehen · ★ 10", await reason("Der Pate"));
-    check("Grund-Zeile „Gesehen: unbekannt · ★ 8“", (await reason("Memento")) === "Gesehen: unbekannt · ★ 8", await reason("Memento"));
+    check("Grund-Zeile „Gesehen: unbekannt · ★ 9“", (await reason("Memento")) === "Gesehen: unbekannt · ★ 9", await reason("Memento"));
     check("Serie: Grund-Zeile nach dem Ende („bis“)", (await reason("Breaking Bad")) === "Vor 8 Jahren gesehen · ★ 10", await reason("Breaking Bad"));
     const pate = card("Der Pate");
     check("Karte: rundes „+“ und „Gerade geschaut“ mit Häkchen",
@@ -186,8 +190,8 @@ export async function runRewatchE2E({ browser, PAGE_URL, ORIGIN, SHOTS, check })
       writes("tv:101").at(-1).body.items[0].comment === JSON.stringify({ n: 4, a: "2015-01-01", b: TODAY }), writes("tv:101").at(-1)?.body.items[0].comment);
     const focus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     check("Fokus danach auf „Gerade geschaut“ der Nachbarkarte", focus === "Gerade geschaut: Chernobyl", focus);
-    check("Lieblinge unter 3 Titeln entfällt, Chernobyl und Dark rücken in die Serien-Reihe",
-      !(await rowTitles()).includes("Deine Lieblinge") && (await rowCards("series")).includes("Chernobyl"), (await rowTitles()).join("|"));
+    check("Breaking Bad fehlt in den Lieblingen, Chernobyl rückt nach vorn",
+      (await rowCards("favs")).join("|") === "Der Pate|Chernobyl|Inception|Heat|Dark|Memento", (await rowCards("favs")).join("|"));
     await page.locator("#toasts .toast-action", { hasText: "Rückgängig" }).last().click();
     await page.waitForSelector('#rewatch-rows .card-title:text-is("Breaking Bad")');
     check("Rückgängig (Serie): Kommentar wie vorher", comments["tv:101"] === JSON.stringify({ n: 3, a: "2015-01-01", b: "2018-04-01" }), comments["tv:101"]);
@@ -198,19 +202,34 @@ export async function runRewatchE2E({ browser, PAGE_URL, ORIGIN, SHOTS, check })
     await page.waitForFunction(() => [...document.querySelectorAll("#rewatch-rows .add-btn")].some((b) => b.getAttribute("aria-label") === "Alien auf die Watchlist" && b.getAttribute("aria-pressed") === "true"));
     check("„+“: Titel auf die Watchlist, Knopf wird zum Häkchen", true);
 
+    // ---------- 6b. Gerade geschaut nimmt den Titel von der Watchlist, Rückgängig setzt ihn zurück ----------
+    const onWatchlist = () => page.evaluate(async () => (await import("./js/state.js")).state.items.some((x) => x.mediaType === "movie" && x.id === 3));
+    const listPosts = (flag) => log.filter((e) => e.method === "POST" && e.path === "/3/account/42/watchlist" && e.body.media_id === 3 && e.body.watchlist === flag).length;
+    await clearToasts();
+    await card("Alien").getByRole("button", { name: "Gerade geschaut: Alien" }).click();
+    await page.waitForFunction(() => ![...document.querySelectorAll("#rewatch-rows .card-title")].some((t) => t.textContent === "Alien"));
+    check("Gerade geschaut: Titel von der Watchlist genommen", listPosts(false) === 1 && !(await onWatchlist()));
+    await page.locator("#toasts .toast-action", { hasText: "Rückgängig" }).last().click();
+    await page.waitForSelector('#rewatch-rows .card-title:text-is("Alien")');
+    await until(() => listPosts(true) === 2);
+    await page.waitForFunction(async () => (await import("./js/state.js")).state.items.some((x) => x.mediaType === "movie" && x.id === 3));
+    check("Rückgängig: Titel wieder auf der Watchlist, „+“ zeigt das Häkchen", listPosts(true) === 2
+      && (await card("Alien").getByRole("button", { name: "Alien auf die Watchlist" }).getAttribute("aria-pressed")) === "true",
+      JSON.stringify([listPosts(true), listPosts(false)]));
+
     // ---------- 7. Blättern, 360 px ----------
     await clearToasts();
     await page.setViewportSize({ width: 360, height: 740 });
     await page.evaluate(() => { for (const t of document.querySelectorAll(".rewatch-track")) t.scrollLeft = 0; });
     await page.waitForTimeout(200);
     check("360 px: Seite ohne horizontales Scrollen, die Reihen scrollen selbst", await noHScroll()
-      && await page.$eval('.rewatch-row[data-row="long"] .rewatch-track', (t) => t.scrollWidth > t.clientWidth));
-    const next = page.getByRole("button", { name: "Lange nicht gesehen: weiter" });
-    const prev = page.getByRole("button", { name: "Lange nicht gesehen: zurück" });
+      && await page.$eval('.rewatch-row[data-row="favs"] .rewatch-track', (t) => t.scrollWidth > t.clientWidth));
+    const next = page.getByRole("button", { name: "Deine Lieblinge: weiter" });
+    const prev = page.getByRole("button", { name: "Deine Lieblinge: zurück" });
     check("Blättern: „zurück“ am Anfang gesperrt", await prev.isDisabled() && await next.isEnabled());
     await next.click();
-    await page.waitForFunction(() => document.querySelector('.rewatch-row[data-row="long"] .rewatch-track').scrollLeft > 100);
-    await page.waitForFunction(() => !document.querySelector('.rewatch-row[data-row="long"] .rewatch-nav').disabled);
+    await page.waitForFunction(() => document.querySelector('.rewatch-row[data-row="favs"] .rewatch-track').scrollLeft > 100);
+    await page.waitForFunction(() => !document.querySelector('.rewatch-row[data-row="favs"] .rewatch-nav').disabled);
     check("Blättern: „weiter“ scrollt die Reihe, „zurück“ wird frei", await prev.isEnabled());
     const a11y = await page.evaluate(() => {
       const view = document.getElementById("suggest-view");
@@ -245,7 +264,7 @@ export async function runRewatchE2E({ browser, PAGE_URL, ORIGIN, SHOTS, check })
     await page.setViewportSize({ width: 1280, height: 800 });
     await settle();
     await page.screenshot({ path: path.join(SHOTS, "nochmal-1280.png") });
-    check("1280 px: kurze Reihe ohne Blätter-Knöpfe", await page.isHidden('.rewatch-row[data-row="favs"] .rewatch-navs'));
+    check("1280 px: kurze Reihe ohne Blätter-Knöpfe", await page.isHidden('.rewatch-row[data-row="long"] .rewatch-navs'));
 
     // ---------- 9. Leer-Zustand ----------
     lowRatings = true;

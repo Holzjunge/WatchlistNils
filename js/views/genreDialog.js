@@ -6,7 +6,7 @@ import { handleError } from "../actions.js";
 import { icon } from "../icons.js";
 import { bindMenu } from "./menu.js";
 import { mergeGenreLists } from "../suggestPrefs.js";
-import { loadGenres, hiddenGenres, setHiddenGenres, dislikedKeys, resetDislikes } from "../mySuggestPrefs.js";
+import { loadGenres, hiddenGenres, setHiddenGenres, dislikedKeys, resetDislikes, reportSuggestSync } from "../mySuggestPrefs.js";
 
 let saving = false;
 let openSeq = 0;
@@ -69,9 +69,7 @@ async function save() {
   $("genres-dialog").close();
   const n = on.length ? new Set(chips.filter((g) => g.ids.some((id) => on.includes(id))).map((g) => g.name)).size : 0;
   if (res.synced) { toast(n ? `${n === 1 ? "1 Genre" : `${n} Genres`} ausgeblendet.` : "Alle Genres werden wieder vorgeschlagen."); return; }
-  if (res.error?.status === 401) { handleError(res.error, "Genres speichern"); return; }
-  console.warn("Genres speichern", res.error);
-  toast("Nur auf diesem Gerät gespeichert – wird beim nächsten Start zu TMDB übertragen.", "error");
+  reportSuggestSync(res, "Genres speichern", { force: true });
 }
 
 async function resetTitles() {
@@ -80,8 +78,7 @@ async function resetTitles() {
   if (!confirm(n === 1 ? "Den ausgeblendeten Titel wieder vorschlagen?" : `Alle ${n} ausgeblendeten Titel wieder vorschlagen?`)) return;
   const res = await resetDislikes();
   if (res.synced) toast("Ausgeblendete Titel werden wieder vorgeschlagen.");
-  else if (res.error?.status === 401) handleError(res.error, "Zurücksetzen");
-  else toast("Nur auf diesem Gerät zurückgesetzt – wird beim nächsten Start zu TMDB übertragen.", "error");
+  else reportSuggestSync(res, "Zurücksetzen", { force: true });
 }
 
 export function bindGenreDialog() {

@@ -81,9 +81,9 @@ export function seasonTheme(month) {
 }
 
 /**
- * Themen-Reihen in dieser Reihenfolge, ohne Dopplungen: „Lange nicht gesehen“ (Filme, Abstand dominiert),
- * „Deine Lieblinge“ (9er und 10er, nach Rewatch-Anzahl), „Passt zur Jahreszeit“, „Serien für einen neuen
- * Durchlauf“ (abgeschlossen, falls bekannt). Eine Reihe mit weniger als 3 Titeln entfällt (ihre Titel bleiben frei).
+ * Themen-Reihen in dieser Reihenfolge, ohne Dopplungen: „Deine Lieblinge“ (9er und 10er, am häufigsten gesehen,
+ * dann am längsten her), „Passt zur Jahreszeit“, „Lange nicht gesehen“ (Filme mit Datum, Abstand dominiert),
+ * „Serien für einen neuen Durchlauf“ (abgeschlossen, falls bekannt). Eine Reihe mit weniger als 3 Titeln entfällt (ihre Titel bleiben frei).
  * seen: Gesehen-Einträge. info: key → {genres: [{id, name}], status} oder null. now: Zeitstempel.
  * → [{id, title, items: [{entry, score, years}]}]
  */
@@ -99,11 +99,12 @@ export function rewatchRows(seen, { info = () => null, now = Date.now() } = {}) 
   const byScore = (a, b) => b.score - a.score || cmpTitle(a, b);
   const season = seasonTheme(new Date(now).getUTCMonth() + 1);
   const themes = [
-    { id: "long", title: "Lange nicht gesehen", match: (c) => c.entry.mediaType === "movie",
-      order: (a, b) => REWATCH.GAP_WEIGHT * (gap(b) - gap(a)) + (b.entry.userRating - a.entry.userRating) || cmpTitle(a, b) },
     { id: "favs", title: "Deine Lieblinge", match: (c) => c.entry.userRating >= REWATCH.FAV_RATING,
-      order: (a, b) => (b.entry.count || 1) - (a.entry.count || 1) || byScore(a, b) },
+      order: (a, b) => (b.entry.count || 1) - (a.entry.count || 1) || gap(b) - gap(a) || byScore(a, b) },
     season && { id: season.id, title: season.title, match: (c) => season.match(c.entry, c.genres), order: byScore },
+    // nur mit Datum, damit der Name stimmt (ohne Datum bleibt „Deine Lieblinge“)
+    { id: "long", title: "Lange nicht gesehen", match: (c) => c.entry.mediaType === "movie" && c.years != null,
+      order: (a, b) => REWATCH.GAP_WEIGHT * (gap(b) - gap(a)) + (b.entry.userRating - a.entry.userRating) || cmpTitle(a, b) },
     { id: "series", title: "Serien für einen neuen Durchlauf", match: (c) => c.entry.mediaType === "tv" && (c.status == null || ENDED.has(c.status)),
       order: byScore },
   ].filter(Boolean);

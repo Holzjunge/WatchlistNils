@@ -155,15 +155,15 @@ Ausgeblendete Titel und Genres liegen in der Beschreibung deiner privaten Liste 
 
 Unter **„Nochmal schauen“** stehen Titel, die du mit **8 oder mehr** bewertet und seit mindestens einem Jahr nicht gesehen hast, in waagerechten Reihen zum Durchwischen (auf dem Computer mit den Pfeil-Knöpfen neben der Überschrift):
 
-- **Lange nicht gesehen:** Filme, die am längsten her sind.
-- **Deine Lieblinge:** deine 9er und 10er, die du schon am öftesten gesehen hast, zuerst.
+- **Deine Lieblinge:** deine 9er und 10er, die du schon am öftesten gesehen hast, zuerst, danach die, die am längsten her sind.
 - **Passt zur Jahreszeit:** im Dezember Weihnachtliches, im Oktober Horror und Mystery, im Sommer Abenteuer und Komödien. In den anderen Monaten oder ohne Treffer fehlt die Reihe.
+- **Lange nicht gesehen:** Filme mit Datum, die am längsten her sind.
 - **Serien für einen neuen Durchlauf:** abgeschlossene Serien (ist der Status unbekannt, auch andere).
 
-Jeder Titel steht höchstens in einer Reihe, eine Reihe erscheint erst ab 3 Titeln. Unter jeder Karte steht, wann du den Titel zuletzt gesehen hast, und deine Sterne („Vor 6 Jahren gesehen · ★ 9“; ohne Datum „Gesehen: unbekannt“). Titel ohne Datum zählen wie vor drei Jahren gesehen.
+Jeder Titel steht höchstens in einer Reihe, eine Reihe erscheint erst ab 3 Titeln. Unter jeder Karte steht, wann du den Titel zuletzt gesehen hast, und deine Sterne („Vor 6 Jahren gesehen · ★ 9“; ohne Datum „Gesehen: unbekannt“). Titel ohne Datum zählen wie vor drei Jahren gesehen (bei „Lange nicht gesehen“ fehlen sie).
 
 - Das runde **„+“** setzt den Titel auf deine Watchlist.
-- **„Gerade geschaut“** zählt einen weiteren Durchgang (Anzahl + 1) und setzt das Datum auf heute (bei Filmen „gesehen am“, bei Serien „bis“). Die Karte verschwindet dann aus den Reihen; ein Hinweis bietet einige Sekunden lang „Rückgängig“ und stellt Anzahl und Datum wieder her.
+- **„Gerade geschaut“** zählt einen weiteren Durchgang (Anzahl + 1) und setzt das Datum auf heute (bei Filmen „gesehen am“, bei Serien „bis“). Die Karte verschwindet dann aus den Reihen; ein Hinweis bietet einige Sekunden lang „Rückgängig“ und stellt Anzahl und Datum wieder her. Stand der Titel auf deiner Watchlist, kommt er dabei auch dorthin zurück.
 
 Hast du noch nichts mit 8 oder mehr bewertet, steht dort „Noch keine Rewatch-Tipps“. Für „Nochmal schauen“ fragt die App keine neuen Vorschläge bei TMDB an, nur die Streaming-Anbieter der Karten, die du gerade siehst.
 

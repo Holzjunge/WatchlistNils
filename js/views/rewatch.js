@@ -3,9 +3,9 @@
 // angefragt werden allein die Anbieter der Karten, die in die Nähe des Bildschirms kommen (loadProviders).
 // Je Karte: „+“ für die Watchlist (addCard) und „Gerade geschaut“ (Anzahl + 1, Datum heute, Rückgängig im Hinweis).
 import { rewatchRows, rewatchReason, rewatchScore } from "../rewatch.js";
-import { state, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
+import { state, keyOf, onList, onSeenChanged, onWatchlistChanged, onStatsChanged } from "../state.js";
 import { $, el, skeletonCards, emptyState, toast, syncChildren } from "../ui.js";
-import { today } from "../actions.js";
+import { today, addToWatchlist, handleError } from "../actions.js";
 import { getRuntimeInfo } from "../runtimeCache.js";
 import { saveSeenEntry } from "../seenSave.js";
 import { icon } from "../icons.js";
@@ -189,6 +189,8 @@ async function justWatched(key, card) {
   const hadFocus = card.contains(document.activeElement);
   const refocus = focusAfter(card);
   const old = { count: entry.count ?? 1, from: entry.from ?? null, to: entry.to ?? null };
+  // Speichern nimmt den Titel von der Watchlist; Rückgängig setzt ihn wieder darauf
+  const listed = onList(entry) ? state.items.find((x) => keyOf(x) === key) : null;
   const sid = state.settings.sessionId;
   busy.add(key);
   btn.disabled = true;
@@ -203,15 +205,20 @@ async function justWatched(key, card) {
   toast(`„${entry.title}“ als wieder geschaut gespeichert`, "info", {
     ms: 6000,
     returnFocus: () => $("rewatch-rows").querySelector(".rewatch-done"),
-    action: { label: "Rückgängig", onClick: () => undo(key, old, sid) },
+    action: { label: "Rückgängig", onClick: () => undo(key, old, sid, listed && !onList(listed) ? listed : null) },
   });
 }
 
-async function undo(key, old, sid) {
+/** listed: der Watchlist-Eintrag, den „Gerade geschaut“ entfernt hat (sonst null). */
+async function undo(key, old, sid, listed) {
   const cur = state.seen.find((s) => s.key === key);
   if (!cur || state.settings.sessionId !== sid) return;
   const res = await saveSeenEntry(cur, { rating: cur.userRating, count: old.count, from: old.from, to: old.to, detailsOnly: true });
-  if (res.ok) cards.get(key)?.card.querySelector(".rewatch-done")?.focus();
+  if (!res.ok) return;
+  if (listed && !onList(listed) && state.settings.sessionId === sid) {
+    try { await addToWatchlist(listed); } catch (err) { handleError(err, "Zurück auf die Watchlist"); }
+  }
+  cards.get(key)?.card.querySelector(".rewatch-done")?.focus();
 }
 
 // ---------- Ereignisse ----------

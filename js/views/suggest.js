@@ -11,7 +11,7 @@ import { handleError } from "../actions.js";
 import { providerSlot, addCard, syncAddCard, loadProviders } from "./cards.js";
 import { loadWatchlist } from "./list.js";
 import { loadSeen } from "./seen.js";
-import { addDislike, removeDislike, dislikeList, dislikedKeys, hiddenGenres } from "../mySuggestPrefs.js";
+import { addDislike, removeDislike, dislikeList, dislikedKeys, hiddenGenres, reportSuggestSync } from "../mySuggestPrefs.js";
 import { fetchSuggestions, fetchMoreSuggestions, infoOf } from "./suggestLoad.js";
 import { suggestMode, syncSuggestMode, bindSuggestMode, renderRewatch } from "./rewatch.js";
 
@@ -82,9 +82,9 @@ async function loadMore() {
   render();
   const seq = loadSeq;
   const res = await fetchMoreSuggestions(data);
+  moreBusy = false; // auch nach einem Neuladen, sonst bliebe „Mehr laden“ gesperrt
   if (seq !== loadSeq) return;
-  moreBusy = false;
-  if (res.authErr) { handleError(res.authErr, "Vorschläge laden"); return; }
+  if (res.authErr) { render(); handleError(res.authErr, "Vorschläge laden"); return; }
   if (res.added) rank();
   render();
   announce(res.added ? "Weitere Vorschläge geladen." : "Keine weiteren Vorschläge gefunden.");
@@ -135,13 +135,13 @@ function dislike(item, card) {
       returnFocus: () => $("suggest-foryou-grid").querySelector(".dislike-btn"),
       action: { label: "Rückgängig", onClick: () => undoDislike(key, sid) },
     });
-    saved.then((res) => { if (!res.synced && res.error?.status === 401) handleError(res.error, "Kein Interesse speichern"); });
+    saved.then((res) => reportSuggestSync(res, "Kein Interesse speichern"));
   }, reduceMotion() ? 0 : 200);
 }
 
 function undoDislike(key, sid) {
   if (state.settings.sessionId !== sid) return;
-  removeDislike(key).then((res) => { if (!res.synced && res.error?.status === 401) handleError(res.error, "Rückgängig"); });
+  removeDislike(key).then((res) => reportSuggestSync(res, "Rückgängig"));
   const c = cards.get(key);
   if (c?.card.isConnected) c.card.querySelector(".card-poster")?.focus();
 }

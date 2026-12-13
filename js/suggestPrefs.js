@@ -4,7 +4,10 @@
 // Muster: js/providerPrefs.js. Den Zustand hält js/mySuggestPrefs.js.
 import { parseDescriptionObject } from "./providerPrefs.js";
 
-export const MAX_DISLIKES = 400; // die ältesten fallen raus
+// Die Beschreibung trägt auch Freunde und Dienste: „Kein Interesse“ bleibt klein, damit TMDB das Schreiben nie
+// ablehnt (oder kürzt). Die ältesten fallen raus, bis beides passt.
+export const MAX_DISLIKES = 250;
+export const DISLIKES_BUDGET = 6000; // Zeichen der kodierten Liste (JSON)
 const MAX_GENRES = 60;
 const LOCAL_KEY = "watchlist.suggestPrefs."; // + Konto
 export const GENRES_KEY = "watchlist.genres."; // + movie | tv
@@ -27,7 +30,7 @@ export function cleanGenreIds(list) {
 
 /**
  * Kompakt für die Beschreibung: {key: "movie:603", genres: [28, 878]} → "m603:28,878" (ohne Genres "m603").
- * So passen 400 Einträge in wenige KB.
+ * So passen 250 Einträge in etwa 5 KB.
  */
 export function encodeDislike(d) {
   const m = KEY_RE.exec(d?.key ?? "");
@@ -51,7 +54,10 @@ export function decodeDislike(v) {
   return { key: `${m[1] === "m" ? "movie" : "tv"}:${Number(m[2])}`, genres: genres.slice(0, 8) };
 }
 
-/** Älteste zuerst; ein Key nur einmal (der neueste Eintrag gilt), höchstens 400 (die neuesten). */
+/**
+ * Älteste zuerst; ein Key nur einmal (der neueste Eintrag gilt), höchstens 250 und kodiert höchstens 6000 Zeichen
+ * (die neuesten bleiben).
+ */
 export function cleanDislikes(list) {
   if (!Array.isArray(list)) return [];
   const byKey = new Map();
@@ -61,7 +67,16 @@ export function cleanDislikes(list) {
     byKey.delete(d.key); // wieder ans Ende
     byKey.set(d.key, d);
   }
-  return [...byKey.values()].slice(-MAX_DISLIKES);
+  const out = [...byKey.values()].slice(-MAX_DISLIKES);
+  let size = 2; // []
+  let i = out.length;
+  while (i > 0) {
+    const next = size + encodeDislike(out[i - 1]).length + 3; // "…",
+    if (next > DISLIKES_BUDGET) break;
+    size = next;
+    i--;
+  }
+  return i ? out.slice(i) : out;
 }
 
 export const emptyPrefs = () => ({ dislikes: [], hiddenGenres: [] });
