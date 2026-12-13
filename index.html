@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="./css/tonight.css">
   <link rel="stylesheet" href="./css/rate.css">
   <link rel="stylesheet" href="./css/suggest.css">
+  <link rel="stylesheet" href="./css/rewatch.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -205,7 +206,11 @@
             <h2 id="suggest-heading">Vorschläge</h2>
           </div>
         </div>
-        <!-- Hier kommt der Umschalter „Neu entdecken | Nochmal schauen“ hin (v14, Task 3); #suggest-discover ist „Neu entdecken“. -->
+        <!-- Umschalter (js/views/rewatch.js, in localStorage gemerkt): #suggest-discover bzw. #suggest-rewatch -->
+        <div id="suggest-mode" class="segmented suggest-mode" role="group" aria-label="Bereich">
+          <button type="button" data-mode="discover" aria-pressed="true">Neu entdecken</button>
+          <button type="button" data-mode="rewatch" aria-pressed="false">Nochmal schauen</button>
+        </div>
         <div id="suggest-discover">
           <p id="suggest-hint" class="notice info suggest-hint" hidden>Markiere Titel als gesehen, dann werden die Vorschläge persönlicher.</p>
           <div class="toolbar suggest-toolbar">
@@ -239,6 +244,9 @@
             </section>
           </div>
           <p id="suggest-live" class="visually-hidden" role="status" aria-live="polite"></p>
+        </div>
+        <div id="suggest-rewatch" hidden>
+          <div id="rewatch-rows"></div>
         </div>
       </section>
 

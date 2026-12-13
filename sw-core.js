@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "b1ea22d010f4";
+  const VERSION = "55e8b161ef2f";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -30,6 +30,7 @@
     "./css/tonight.css",
     "./css/rate.css",
     "./css/suggest.css",
+    "./css/rewatch.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -57,6 +58,7 @@
     "./js/providerPrefs.js",
     "./js/pwa.js",
     "./js/rateQueue.js",
+    "./js/rewatch.js",
     "./js/runtimeCache.js",
     "./js/seenLoad.js",
     "./js/seenRemove.js",
@@ -94,6 +96,7 @@
     "./js/views/recapFrame.js",
     "./js/views/recapScenes.js",
     "./js/views/recapScenesMore.js",
+    "./js/views/rewatch.js",
     "./js/views/list.js",
     "./js/views/menu.js",
     "./js/views/nav.js",

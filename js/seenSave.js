@@ -11,6 +11,7 @@ import { syncDetailToggle } from "./views/detail.js";
 
 export const CONFIRM_FAILED = "Bestätigen geht gerade nicht, die Gesehen-Details konnten nicht geladen werden.";
 export const DETAILS_FAILED = "Bewertung gespeichert, aber Staffeln, Anzahl und Datum konnten nicht gespeichert werden.";
+export const REWATCH_FAILED = "Speichern geht gerade nicht, die Gesehen-Details konnten nicht geladen werden.";
 
 /**
  * deps: { state, keyOf, onList, forgetPending, withDetailsList, handleError, toast, dropFromWatchlistLocal,
@@ -20,7 +21,9 @@ export function createSeenSaver(deps) {
   const st = deps.state;
 
   /**
-   * item: Titel (normalisiert). opts: {rating, count, seasons, from, to, confirm, confirmed, prev, beforeUpdate}.
+   * item: Titel (normalisiert). opts: {rating, count, seasons, from, to, date, confirm, confirmed, detailsOnly, prev,
+   * beforeUpdate}. date: zuletzt gesehen („Gerade geschaut“), bei Filmen „von“ (from), bei Serien „bis“ (to).
+   * detailsOnly: nur Anzahl/Datum ändern, die Bewertung wird bei gleichem Wert nicht neu gesendet.
    * Fehlende Felder bleiben wie im bisherigen Eintrag (prev; ohne Angabe der aktuelle Eintrag aus state.seen).
    * confirm: Bewertung bestätigen („r“:1); ist die Bewertung unverändert, wird nur der Kommentar geschrieben.
    * confirmed (true/false): setzt die Bestätigung genau so, false entfernt also ein „r“ (Rückgängig in
@@ -37,14 +40,16 @@ export function createSeenSaver(deps) {
     const rating = opts.rating;
     const count = pick("count", 1);
     const seasons = tv ? pick("seasons", null) : null;
-    const from = pick("from", null);
-    const to = tv ? pick("to", null) : null;
+    const dated = typeof opts.date === "string" ? opts.date : null;
+    const from = dated && !tv ? dated : pick("from", null);
+    const to = tv ? (dated || pick("to", null)) : null;
     const exact = typeof opts.confirmed === "boolean";
     // eine Bestätigung geht beim Bearbeiten nicht verloren, nur ein ausdrückliches confirmed:false nimmt sie zurück
     const confirmed = exact ? opts.confirmed : !!opts.confirm || !!prev?.confirmed;
-    const keepRating = (!!opts.confirm || exact) && !!prev && rating === prev.userRating;
-    if (keepRating && st.seenCommentsFailed) { // nur der Kommentar hielte die Bestätigung fest: nichts vortäuschen
-      deps.toast(CONFIRM_FAILED, "error");
+    const detailsOnly = !!opts.detailsOnly;
+    const keepRating = (!!opts.confirm || exact || detailsOnly) && !!prev && rating === prev.userRating;
+    if (keepRating && st.seenCommentsFailed) { // nur der Kommentar hielte die Änderung fest: nichts vortäuschen
+      deps.toast(detailsOnly ? REWATCH_FAILED : CONFIRM_FAILED, "error");
       return { ok: false, aborted: false };
     }
 
@@ -76,7 +81,7 @@ export function createSeenSaver(deps) {
     } catch (err) {
       if (err?.status === 401) { deps.handleError(err, "Gesehen speichern"); return { ok: false, aborted: true }; }
       if (keepRating) { // nichts gespeichert
-        deps.handleError(err, confirmed ? "Bewertung bestätigen" : "Rückgängig");
+        deps.handleError(err, detailsOnly ? "Gesehen speichern" : confirmed ? "Bewertung bestätigen" : "Rückgängig");
         return { ok: false, aborted: false };
       }
       console.warn("Gesehen-Details", err);

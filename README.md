@@ -136,12 +136,36 @@ Mit **„N Titel importieren“** werden die Bewertungen gespeichert; bei Serien
 
 ### Vorschläge
 
-Der Tab **Vorschläge** hat zwei Bereiche:
+Der Tab **Vorschläge** hat oben einen Umschalter: **„Neu entdecken“** zeigt Titel, die du noch nicht kennst, **„Nochmal schauen“** zeigt deine Lieblinge zum Wiedersehen. Die App merkt sich, welchen Bereich du zuletzt offen hattest.
 
-- **Für dich:** Empfehlungen von TMDB, ausgehend von deinen gut bewerteten Titeln unter „Gesehen“ und den Titeln auf deiner Liste. Bei jedem Vorschlag steht, warum er auftaucht („Weil du … mochtest“).
-- **Gerade angesagt:** Was diese Woche bei TMDB im Trend liegt.
+„Neu entdecken“ hat zwei Abschnitte:
 
-Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen. Mit dem runden **„+“** unten rechts auf dem Poster setzt du einen Vorschlag direkt auf deine Liste. Danach zeigt der Knopf ein Häkchen, und die Karte bleibt stehen, bis die Vorschläge neu laden; erneut tippen nimmt den Titel wieder von der Liste.
+- **Für dich:** Empfehlungen von TMDB, ausgehend von deinen gut bewerteten Titeln (ab 7 Sternen, höhere zählen stärker, kürzlich Gesehenes auch) und einigen Titeln deiner Liste. Die Ausgangstitel werden jeden Tag leicht durchgemischt, deshalb sieht die Auswahl nicht immer gleich aus. Bei jedem Vorschlag steht, warum er auftaucht („Weil du … mochtest“). Unten holt **„Mehr laden“** weitere Vorschläge.
+- **Neu & beliebt für dich:** neue, gerade beliebte Titel der letzten Jahre aus deinen Lieblingsgenres, dazu passende Titel aus dem TMDB-Trend.
+
+Die App lernt aus deinen Bewertungen, welche Genres du magst und welche du meidest, und sortiert danach. Unbekanntes fällt weg: Filme brauchen mindestens 500 Stimmen bei TMDB, Serien 200, die Wertung muss mindestens 6,5 sein (ganz neue Titel brauchen weniger Stimmen). Neuere Titel bekommen einen kleinen Vorsprung, alte Klassiker bleiben nur, wenn sie sehr bekannt sind. Titel, die schon auf deiner Liste stehen oder die du gesehen hast, werden nicht vorgeschlagen.
+
+- Mit dem runden **„+“** unten rechts auf dem Poster setzt du einen Vorschlag direkt auf deine Liste. Danach zeigt der Knopf ein Häkchen, und die Karte bleibt stehen, bis die Vorschläge neu laden; erneut tippen nimmt den Titel wieder von der Liste.
+- **Kein Interesse:** Der kleine runde Knopf mit dem durchgestrichenen Auge oben rechts auf dem Poster blendet den Vorschlag aus. Ein Hinweis bietet einige Sekunden lang „Rückgängig“. Die Genres des Titels rücken dabei ein wenig nach hinten.
+- **Genres ausblenden:** Im **„…“-Menü** wählst du Genres, die nie vorgeschlagen werden sollen. **„Ausgeblendete Titel zurücksetzen“** holt alle mit „Kein Interesse“ ausgeblendeten Titel zurück (mit Rückfrage).
+
+Ausgeblendete Titel und Genres liegen in der Beschreibung deiner privaten Liste „Watchlist-App: Gesehen-Details“ und gelten so auf allen deinen Geräten.
+
+### Nochmal schauen
+
+Unter **„Nochmal schauen“** stehen Titel, die du mit **8 oder mehr** bewertet und seit mindestens einem Jahr nicht gesehen hast, in waagerechten Reihen zum Durchwischen (auf dem Computer mit den Pfeil-Knöpfen neben der Überschrift):
+
+- **Lange nicht gesehen:** Filme, die am längsten her sind.
+- **Deine Lieblinge:** deine 9er und 10er, die du schon am öftesten gesehen hast, zuerst.
+- **Passt zur Jahreszeit:** im Dezember Weihnachtliches, im Oktober Horror und Mystery, im Sommer Abenteuer und Komödien. In den anderen Monaten oder ohne Treffer fehlt die Reihe.
+- **Serien für einen neuen Durchlauf:** abgeschlossene Serien (ist der Status unbekannt, auch andere).
+
+Jeder Titel steht höchstens in einer Reihe, eine Reihe erscheint erst ab 3 Titeln. Unter jeder Karte steht, wann du den Titel zuletzt gesehen hast, und deine Sterne („Vor 6 Jahren gesehen · ★ 9“; ohne Datum „Gesehen: unbekannt“). Titel ohne Datum zählen wie vor drei Jahren gesehen.
+
+- Das runde **„+“** setzt den Titel auf deine Watchlist.
+- **„Gerade geschaut“** zählt einen weiteren Durchgang (Anzahl + 1) und setzt das Datum auf heute (bei Filmen „gesehen am“, bei Serien „bis“). Die Karte verschwindet dann aus den Reihen; ein Hinweis bietet einige Sekunden lang „Rückgängig“ und stellt Anzahl und Datum wieder her.
+
+Hast du noch nichts mit 8 oder mehr bewertet, steht dort „Noch keine Rewatch-Tipps“. Für „Nochmal schauen“ fragt die App keine neuen Vorschläge bei TMDB an, nur die Streaming-Anbieter der Karten, die du gerade siehst.
 
 ### Freunde
 
@@ -258,7 +282,7 @@ npm test              # schnelle Tests der Logik und des TMDB-Clients (läuft au
 node tests/e2e.mjs    # kompletter Durchlauf im Browser (benötigt Playwright)
 ```
 
-Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“, „Bewertungen nachholen“; je 390 und 1280 px breit, dazu dessen Abschluss als `nachholen-ende-390.png` und die Wisch-Hilfe als `nachholen-hilfe-390.png`, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
+Der Browser-Test startet einen eigenen kleinen Server, ersetzt alle TMDB-Antworten durch Testdaten und braucht daher weder Internet noch einen echten Schlüssel. Er legt auch die Screenshots (Liste, Gesehen, Vorschläge, „Nochmal schauen“ (`nochmal-…`), Freunde, Vergleich, Import-Vorschau mit Sternen, Statistik, Löschen im Auswahl-Modus, „Was schaue ich heute?“, „Bewertungen nachholen“; je 390 und 1280 px breit, dazu dessen Abschluss als `nachholen-ende-390.png` und die Wisch-Hilfe als `nachholen-hilfe-390.png`, dazu „Meine Dienste“ als `dienste-390.png`, die Story als `story-intro-390.png` und `story-390.png` und das Teilen-Bild als `share-ticket.png`) in `tests/screenshots/` ab. Ein Teil läuft mit eingeschaltetem Service Worker (App fürs Handy: Offline, Updates), alle anderen ohne.
 
 ## Technik
 

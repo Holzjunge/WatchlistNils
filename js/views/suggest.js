@@ -1,6 +1,7 @@
 // Vorschläge-Seite, Bereich „Neu entdecken“: „Für dich“ (Empfehlungen zu gezogenen Seeds, bewertet nach
 // Geschmacksprofil, js/taste.js) mit „Mehr laden“ und „Neu & beliebt für dich“ (Discover und Trend).
-// „Kein Interesse“ blendet einen Titel aus (Rückgängig im Hinweis), „…“ → Genres ausblenden (js/views/genreDialog.js).
+// „Kein Interesse“ blendet einen Titel aus (Rückgängig im Hinweis), „…“: Genres ausblenden (js/views/genreDialog.js).
+// Der Umschalter zu „Nochmal schauen“ und dessen Reihen stehen in js/views/rewatch.js.
 import { applyFilters } from "../logic.js";
 import { TASTE, tasteProfile, scoreCandidates, isNew } from "../taste.js";
 import { buildSections } from "../suggest.js";
@@ -12,6 +13,7 @@ import { loadWatchlist } from "./list.js";
 import { loadSeen } from "./seen.js";
 import { addDislike, removeDislike, dislikeList, dislikedKeys, hiddenGenres } from "../mySuggestPrefs.js";
 import { fetchSuggestions, fetchMoreSuggestions, infoOf } from "./suggestLoad.js";
+import { suggestMode, syncSuggestMode, bindSuggestMode, renderRewatch } from "./rewatch.js";
 
 let data = null; // aus suggestLoad.js: {account, cands, seeds, known, hasSeen, names, genreNames, allGenres, …}
 let scored = []; // bewertete Kandidaten (beste zuerst)
@@ -26,7 +28,7 @@ const cards = new Map(); // key → {card, item}
 const kept = new Set(); // hier hinzugefügt: bleiben mit Häkchen stehen, bis die Vorschläge neu laden
 const providerWanted = new Set(); // Anbieter schon angefragt
 
-const visible = () => !$("suggest-view").hidden;
+const visible = () => !$("suggest-view").hidden && !$("suggest-discover").hidden; // „Nochmal schauen“: nichts laden
 const known = (it) => onList(it) || isSeen(it);
 const sourcesReady = () => state.loaded && state.seenLoaded;
 const reduceMotion = () => !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -273,6 +275,8 @@ function onMoreClick() {
 
 /** Called when the tab is shown. Loads on first open or after changes. */
 export function renderSuggest() {
+  syncSuggestMode();
+  if (suggestMode() === "rewatch") { renderRewatch(); return; }
   if (data && data.account !== state.settings.accountId) { data = null; scored = []; cards.clear(); }
   if (sourcesReady() && !loading && (!data || stale || failed)) { loadSuggestions(); return; }
   render();
@@ -286,6 +290,7 @@ export function setSuggestFilter(type) {
 
 export function bindSuggest() {
   $("suggest-load-more").addEventListener("click", onMoreClick);
+  bindSuggestMode(renderSuggest);
 }
 
 // Watchlist oder Gesehen geändert: Bekanntes sofort ausblenden, neu laden erst beim nächsten Öffnen.

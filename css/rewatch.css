@@ -1,0 +1,66 @@
+/* Vorschläge (v14): Umschalter „Neu entdecken | Nochmal schauen“ und die Rewatch-Reihen (waagerecht scrollend wie
+   .recap-track, Karten wie Meine Liste). Geladen nach suggest.css. Keine color-mix-Farben. */
+
+/* Umschalter unter der Überschrift, im Stil von Alle/Filme/Serien */
+.suggest-mode { margin: 0 0 18px; max-width: 100%; }
+.suggest-mode button { min-height: 44px; padding: 0 18px; }
+.segmented button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 380px) {
+  .suggest-mode button { padding: 0 14px; }
+}
+
+/* Eine Reihe: Überschrift mit Blätter-Knöpfen, darunter die Kartenspur */
+.rewatch-row + .rewatch-row { margin-top: 30px; }
+.rewatch-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.rewatch-head .section-title { margin: 0; min-width: 0; }
+.rewatch-navs { display: flex; gap: 6px; flex: none; }
+.rewatch-navs[hidden] { display: none; }
+.rewatch-nav { width: 44px; height: 44px; }
+.rewatch-nav:disabled { opacity: 0.35; cursor: default; }
+.rewatch-nav:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.rewatch-track {
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 10px var(--gutter) 8px; /* Platz für Fokusringe und den Hover-Lift der Poster */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 148px;
+  gap: 14px;
+  align-items: stretch; /* gleich hohe Karten: „Gerade geschaut“ steht überall unten */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+}
+.rewatch-track::-webkit-scrollbar { display: none; }
+.rewatch-track > .card { scroll-snap-align: start; }
+@media (min-width: 640px) {
+  .rewatch-track { grid-auto-columns: 164px; gap: 18px; }
+}
+@media (min-width: 900px) {
+  /* Desktop: Spur bündig im Inhalt, Blättern über die Knöpfe oder Shift+Mausrad */
+  .rewatch-track { margin: 0 -8px; padding: 10px 8px 8px; scroll-padding-inline: 8px; grid-auto-columns: 176px; }
+}
+
+/* Die TMDB-Wertung auf dem Poster entfällt hier: die Grund-Zeile zeigt deine eigenen Sterne */
+.rewatch-track .card-poster .rating { display: none; }
+.rewatch-sep { display: none; }
+.rewatch-stars { display: block; margin-top: 2px; color: var(--text); font-weight: 600; white-space: nowrap; }
+
+/* „Gerade geschaut“: Text-Knopf mit Häkchen unter der Karte */
+.card .btn.rewatch-done {
+  min-height: 44px;
+  margin-top: auto;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.rewatch-done .icon { width: 18px; height: 18px; flex: none; stroke-width: 2.25; color: var(--accent); }
+.rewatch-done:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.rewatch-done[aria-busy="true"] { opacity: 0.7; cursor: progress; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rewatch-track { scroll-behavior: auto; }
+}

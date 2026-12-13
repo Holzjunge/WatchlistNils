@@ -175,3 +175,28 @@ test("confirmed:true setzt r auch ohne confirm; ohne Angabe bleibt eine Bestäti
   assert.deepEqual(s.log.slice(0, 3), ["rate movie:1 7", "forget movie:1", 'set 77 movie:1 {"a":"2024-03-01","r":1}']);
   assert.equal(s.state.seen[0].confirmed, true);
 });
+
+test("Gerade geschaut (date, detailsOnly): Film setzt „von“, Serie „bis“; Bewertung wird nicht neu gesendet", async () => {
+  const s = setup({ seen: [six({ userRating: 9, count: 2 }), show({ userRating: 8, from: "2015-01-10", to: "2015-03-01" })] });
+  const m = await s.saveSeenEntry(six({ userRating: 9, count: 2 }), { rating: 9, count: 3, date: "2026-12-13", detailsOnly: true });
+  assert.equal(m.ok, true);
+  assert.deepEqual(s.log.slice(0, 2), ["forget movie:1", 'set 77 movie:1 {"n":3,"a":"2026-12-13"}']);
+  assert.equal(s.state.seen[0].from, "2026-12-13");
+  const t = await s.saveSeenEntry(s.state.seen[1], { rating: 8, count: 3, date: "2026-12-13", detailsOnly: true });
+  assert.equal(t.ok, true);
+  assert.equal(s.state.seen[1].from, "2015-01-10", "Serie: Anfang bleibt");
+  assert.equal(s.state.seen[1].to, "2026-12-13");
+  assert.ok(!s.log.some((l) => l.startsWith("rate")), s.log.join(" | "));
+  // Rückgängig: alte Werte zurück
+  await s.saveSeenEntry(s.state.seen[0], { rating: 9, count: 2, from: "2024-03-01", to: null, detailsOnly: true });
+  assert.equal(s.state.seen[0].count, 2);
+  assert.equal(s.state.seen[0].from, "2024-03-01");
+});
+
+test("Gerade geschaut ohne geladene Details: nichts gespeichert, eigener Hinweis", async () => {
+  const s = setup({ seen: [six({ userRating: 9 })], commentsFailed: true });
+  const res = await s.saveSeenEntry(six({ userRating: 9 }), { rating: 9, count: 2, date: "2026-12-13", detailsOnly: true });
+  assert.equal(res.ok, false);
+  assert.equal(s.log.length, 1);
+  assert.match(s.log[0], /^toast error Speichern geht gerade nicht/);
+});

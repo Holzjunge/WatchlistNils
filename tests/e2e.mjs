@@ -14,6 +14,7 @@ import { runStoryShareE2E } from "./e2e-storyShare.mjs";
 import { runDeleteE2E } from "./e2e-delete.mjs";
 import { runProvidersE2E } from "./e2e-providers.mjs";
 import { runSuggestE2E } from "./e2e-suggest.mjs";
+import { runRewatchE2E } from "./e2e-rewatch.mjs";
 import { runSortE2E } from "./e2e-sort.mjs";
 import { runTonightE2E } from "./e2e-tonight.mjs";
 import { runRateE2E } from "./e2e-rate.mjs";
@@ -531,6 +532,9 @@ try {
   // 15b. Vorschläge: Filter, Profil, Kein Interesse, Genres ausblenden, Mehr laden (eigener Kontext und Mock)
   await runSuggestE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Vorschläge-Screenshots gespeichert (390 und 1280 px, Genre-Dialog 390 px)", shotOk("vorschlaege") && shotOk("genres", [390]));
+  // 15c. Nochmal schauen: Umschalter, Reihen, Gerade geschaut mit Rückgängig (eigener Kontext, Mock, feste Uhr)
+  await runRewatchE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Nochmal-schauen-Screenshots gespeichert (390 und 1280 px)", shotOk("nochmal"));
 
   // 16. Sortieren auf Watchlist und Gesehen (eigener Kontext und Mock)
   await runSortE2E({ browser, ORIGIN, PAGE_URL, check });
