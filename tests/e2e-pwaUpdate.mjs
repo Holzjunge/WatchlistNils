@@ -35,6 +35,9 @@ export async function runPwaUpdateE2E({ page, check, overrides, ROOT, problems }
   await page.reload();
   await page.waitForSelector("#list-grid .card-title");
   await page.waitForTimeout(500);
+  // SW-Aufträge laufen nacheinander: dieses register() endet erst nach dem der App (deren Update-Versuch lädt die
+  // ganze Shell). Sonst sähe die App auf langsamen Rechnern beim Start schon die Version aus Schritt 2 als wartend.
+  await page.evaluate(() => navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" }).then(() => {}, () => {}));
   check("PWA-Update: App läuft weiter komplett aus der alten Version (kein Mischstand, keine Fehler)",
     (await deployMark(page)) === null && problems.length === errorsBefore && loads.length === 1, problems.slice(errorsBefore).join(" | "));
 

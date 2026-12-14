@@ -255,6 +255,10 @@ Die App merkt sich auf dem Gerät (getrennt pro Konto), bei welchen Diensten dei
 - War ein Dienst nur kurz weg (bis zu 30 Tage) und kommt zurück, zählt das nicht als neu. Titel, deren Anbieter gerade nicht geladen werden konnten, verlieren nichts.
 - Mit dem Filter-Chip **„Neu verfügbar (N)“** siehst du nur diese Titel. Beim Öffnen erscheint einmal pro Sitzung ein Hinweis „N Titel neu bei deinen Diensten“ mit **„Zeigen“**.
 
+### Nutzer-Übersicht (Admin)
+
+Damit Nils sieht, wer die App nutzt, meldet jede App höchstens **einmal am Tag** an einen kleinen Cloudflare Worker: TMDB-Benutzername, Kontonummer, Gerätetyp (iPhone, Android oder Computer); erste Anmeldung und „zuletzt aktiv“ setzt der Worker. Fehler bleiben still, und ohne eingetragene Worker-Adresse (`USAGE_URL` in `js/config.js`) wird gar nichts gesendet. Nur der Benutzer `nils.bholz` sieht im Konto-Menü **„Nutzer“**: eine Kachel mit der Zahl der Konten und darunter die Liste, geschützt durch einen Admin-Schlüssel, der nur auf seinem Gerät liegt. Einrichtung Schritt für Schritt: [docs/nutzer-einrichten.md](docs/nutzer-einrichten.md), Code des Workers: `worker/usage-worker.js`.
+
 ## App fürs Handy
 
 Die Seite lässt sich wie eine App auf den Startbildschirm legen. Sie startet dann ohne Browser-Leiste und zeigt deine Liste auch ohne Internet.

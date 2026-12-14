@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="./css/rate.css">
   <link rel="stylesheet" href="./css/suggest.css">
   <link rel="stylesheet" href="./css/rewatch.css">
+  <link rel="stylesheet" href="./css/admin.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -66,6 +67,8 @@
           <div id="account-menu" class="menu" role="menu" aria-label="Konto" hidden>
             <button type="button" role="menuitem" id="account-providers" class="menu-item">Meine Dienste</button>
             <button type="button" role="menuitem" id="account-import" class="menu-item">Seh-Verlauf importieren</button>
+            <!-- nur für den Admin-Benutzer (js/config.js), js/views/adminUsers.js -->
+            <button type="button" role="menuitem" id="account-users" class="menu-item" data-icon="users" hidden>Nutzer</button>
             <div role="separator" class="menu-sep"></div>
             <button type="button" role="menuitem" id="logout-btn" class="menu-item menu-danger">Abmelden</button>
           </div>
@@ -368,6 +371,29 @@
         <button type="button" id="providers-cancel" class="btn btn-quiet">Abbrechen</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Nutzer-Übersicht (nur Admin): Kachel plus Liste, Inhalt aus js/views/adminUsers.js -->
+  <dialog id="users-dialog" class="detail users-dialog" aria-labelledby="users-title">
+    <div class="users-body">
+      <div class="users-head">
+        <div class="users-heading">
+          <p class="eyebrow">Admin</p>
+          <h2 id="users-title" tabindex="-1">Nutzer</h2>
+        </div>
+        <div class="menu-wrap" id="users-more-wrap" hidden>
+          <button type="button" id="users-more" class="icon-btn" data-icon="more" aria-label="Weitere Aktionen zu Nutzer"></button>
+          <div id="users-menu" class="menu" role="menu" aria-label="Nutzer" hidden>
+            <button type="button" role="menuitem" id="users-refresh" class="menu-item">Aktualisieren</button>
+            <div role="separator" class="menu-sep"></div>
+            <button type="button" role="menuitem" id="users-forget" class="menu-item menu-danger">Admin-Schlüssel entfernen</button>
+          </div>
+        </div>
+        <button type="button" id="users-close" class="icon-btn" data-icon="close" aria-label="Schließen"></button>
+      </div>
+      <div id="users-content" class="users-content"></div>
+      <p id="users-live" class="visually-hidden" role="status" aria-live="polite"></p>
+    </div>
   </dialog>
 
   <dialog id="genres-dialog" class="detail seen-dialog genres-dialog" aria-labelledby="genres-title">

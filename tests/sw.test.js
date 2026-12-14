@@ -61,6 +61,10 @@ test("strategyFor: Bilder, Shell, Navigation, Fremdes", () => {
   assert.equal(s("data:image/png;base64,AA"), "pass");
   assert.equal(s("kaputt"), "pass");
   assert.equal(SW.strategyFor(`${SCOPE}js/app.js`, "GET"), "pass"); // ohne Scope: lieber nichts tun
+  // Nutzer-Übersicht (Cloudflare Worker): Meldung und Admin-Abfragen nie aus dem bzw. in den Cache
+  assert.equal(s("https://watchlist-usage.example.workers.dev/ping", "POST"), "pass");
+  assert.equal(s("https://watchlist-usage.example.workers.dev/users", "GET"), "pass");
+  assert.equal(s("https://watchlist-usage.example.workers.dev/users/42", "DELETE"), "pass");
 });
 
 function listFiles(dir) {

@@ -2,7 +2,7 @@
 // bleiben, Hinweis mit Kontext. Danach auch /account 401 → Einrichtung mit „Technische Info“; neue Anmeldung löscht sie.
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 
-const SETTINGS = { readToken: "READ_AU", accessToken: "acc_au", sessionId: "sess_au", accountId: 42, accountObjectId: "obj_au", detailsListId: 61 };
+const SETTINGS = { readToken: "READ_AU", accessToken: "acc_au", sessionId: "sess_au", accountId: 42, accountObjectId: "obj_au", detailsListId: 61, username: "nils" };
 const DENIED = { status_code: 3, status_message: "Authentication failed: You do not have permissions to access the service." };
 
 export async function runAuthE2E({ browser, ORIGIN, PAGE_URL, check }) {

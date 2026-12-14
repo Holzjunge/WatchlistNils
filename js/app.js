@@ -28,6 +28,7 @@ import { registerServiceWorker, clearDataCaches, bindOfflineBanner } from "./pwa
 import { renderAuthInfo, clearAuthError } from "./authCheck.js";
 import { applyIcons } from "./icons.js";
 import { bindMenu, closeMenus } from "./views/menu.js";
+import { bindAdminUsers, initUsage, resetAdmin } from "./views/adminUsers.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -45,6 +46,7 @@ function showSetup(message, kind = "error") {
   if ($("detail").open) $("detail").close();
   if ($("providers-dialog").open) $("providers-dialog").close();
   if ($("genres-dialog").open) $("genres-dialog").close();
+  resetAdmin(); // Nutzer-Übersicht zu, Menüeintrag nur für den Admin
   resetTonight(); // Dialog zu, gezogene Titel gehören zum bisherigen Konto
   resetRate(); // Stapel „Bewertungen nachholen“ zu, Kachel weg
   resetImport(); // Import-Sitzung gehört zum bisherigen Konto
@@ -72,6 +74,7 @@ function showApp() {
   state.view = "list";
   showView("list");
   resetNewAvailable();
+  initUsage(); // Benutzername (Admin-Eintrag) und höchstens einmal am Tag „aktiv“ melden, still
   loadWatchlist();
   loadSeen();
   // Eigenes Profil erst kennen (Prüfung „eigenes Profil“), dann einen gemerkten Freund-Link behandeln.
@@ -171,8 +174,9 @@ async function finishLogin(token) {
   try {
     const { accessToken, accountObjectId } = await client.createAccessToken(token);
     const sessionId = await client.convertToSession(accessToken);
-    const accountId = await createClient({ readToken, sessionId }).getAccountId();
-    saveSettings({ accessToken, accountObjectId, sessionId, accountId, detailsListId: null, shareListId: null, shareName: null });
+    const acc = await createClient({ readToken, sessionId }).getAccount(); // derselbe Aufruf liefert den Benutzernamen
+    const username = typeof acc.username === "string" ? acc.username : "";
+    saveSettings({ accessToken, accountObjectId, sessionId, accountId: acc.id, username, detailsListId: null, shareListId: null, shareName: null });
     state.settings = loadSettings();
     clearAuthError();
     return true;
@@ -288,6 +292,7 @@ function bindEvents() {
   bindShare();
   bindSelection();
   bindProvidersDialog();
+  bindAdminUsers();
   bindTonight();
   bindRate();
   bindNewAvailable({ show: () => { // „Zeigen“ im Hinweis „N Titel neu bei deinen Diensten“

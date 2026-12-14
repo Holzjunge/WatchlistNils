@@ -20,6 +20,7 @@ export function loadSettings() {
     detailsListId: s.detailsListId ?? null,
     shareListId: s.shareListId ?? null, // eigene öffentliche Profil-Liste
     shareName: s.shareName ?? null,
+    username: s.username ?? null, // TMDB-Benutzername (Admin-Menü, Nutzer-Übersicht); null = noch nicht bekannt
     // Altes v3-Setup (nur API-Schlüssel): braucht einmal die neue Anmeldung.
     legacy: !s.readToken && !!s.apiKey,
   };
@@ -35,5 +36,5 @@ export function saveSettings(partial) {
 }
 
 export function clearSession() {
-  saveSettings({ accessToken: null, sessionId: null, accountId: null, accountObjectId: null, detailsListId: null, shareListId: null, shareName: null });
+  saveSettings({ accessToken: null, sessionId: null, accountId: null, accountObjectId: null, detailsListId: null, shareListId: null, shareName: null, username: null });
 }

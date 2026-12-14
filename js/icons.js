@@ -31,6 +31,9 @@ const SHAPES = {
   eye: [["path", { d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" }], ["circle", { cx: 12, cy: 12, r: 3 }]],
   sparkle: [["path", { d: "M11 5c.8 4.2 3 6.4 7.5 7.5-4.5 1.1-6.7 3.3-7.5 7.5-.8-4.2-3-6.4-7.5-7.5C8 11.4 10.2 9.2 11 5zM18.5 2.75v4M16.5 4.75h4" }]],
   users: [["circle", { cx: 9, cy: 8.25, r: 3.5 }], ["path", { d: "M2.75 19.75a6.25 6.25 0 0 1 12.5 0M15.75 4.9a3.5 3.5 0 0 1 0 6.7M17.75 13.9a6.25 6.25 0 0 1 3.5 5.85" }]],
+  // Geräte der Nutzer-Übersicht (v15): Handy, Laptop
+  phone: [["rect", { x: 6.75, y: 2.75, width: 10.5, height: 18.5, rx: 2.5 }], ["path", { d: "M10.75 18h2.5" }]],
+  laptop: [["rect", { x: 4.75, y: 5, width: 14.5, height: 10.5, rx: 1.5 }], ["path", { d: "M2.5 19h19" }]],
 };
 
 export const ICON_NAMES = Object.keys(SHAPES);

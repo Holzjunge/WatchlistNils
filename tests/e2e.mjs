@@ -22,6 +22,7 @@ import { runNewE2E } from "./e2e-new.mjs";
 import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 import { runAuthE2E } from "./e2e-auth.mjs";
 import { runAccountMenuE2E } from "./e2e-menus.mjs";
+import { runAdminE2E } from "./e2e-admin.mjs";
 import { checkTabBar, checkTilePad } from "./e2e-tiles.mjs";
 
 const require = createRequire(import.meta.url);
@@ -552,6 +553,10 @@ try {
 
   // 18b. 401 auf einem Nebenpfad meldet nicht ab; echte Abmeldung mit Technischer Info (eigener Kontext und Mock)
   await runAuthE2E({ browser, ORIGIN, PAGE_URL, check });
+
+  // 18c. Nutzer-Übersicht (Admin): Tages-Meldung, Admin-Schlüssel, Kachel und Liste, Löschen, leere URL (eigene Kontexte)
+  await runAdminE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
+  check("Nutzer-Screenshots gespeichert (390 und 1280 px)", shotOk("nutzer"));
 
   // 19. App fürs Handy: Manifest, Service Worker, Offline-Neuladen, Abmelden leert Caches (einziger Kontext mit SW)
   await runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, ROOT });

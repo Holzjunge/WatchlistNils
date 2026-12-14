@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "5a64ce21cfdb";
+  const VERSION = "5e7143fd7b53";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -31,6 +31,7 @@
     "./css/rate.css",
     "./css/suggest.css",
     "./css/rewatch.css",
+    "./css/admin.css",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -41,6 +42,7 @@
     "./js/app.js",
     "./js/authCheck.js",
     "./js/compare.js",
+    "./js/config.js",
     "./js/creditsCache.js",
     "./js/icons.js",
     "./js/importCsv.js",
@@ -73,6 +75,8 @@
     "./js/taste.js",
     "./js/tmdb.js",
     "./js/ui.js",
+    "./js/usage.js",
+    "./js/views/adminUsers.js",
     "./js/views/cardRemove.js",
     "./js/views/cards.js",
     "./js/views/compareScenes.js",
