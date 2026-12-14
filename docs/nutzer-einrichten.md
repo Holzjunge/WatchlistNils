@@ -50,7 +50,7 @@ Dann im Worker:
 
 1. Reiter **Settings** → Abschnitt **Variables and Secrets** → **Add** klicken.
 2. **Type:** **Secret**, **Variable name:** `ADMIN_KEY`, **Value:** den eben erzeugten Schlüssel einfügen.
-3. Noch einmal **Add**: **Type:** **Text**, **Variable name:** `ALLOWED_ORIGIN`, **Value:** `https://holzjunge.github.io` (genau so, ohne `/WatchlistNils` und ohne Schrägstrich am Ende).
+3. Noch einmal **Add**: **Type:** **Text**, **Variable name:** `ALLOWED_ORIGIN`, **Value:** `https://holzjunge.github.io`. Diese Variable ist optional: Fehlt sie, erlaubt der Worker automatisch diese Adresse.
 4. **Deploy** klicken.
 
 ## 5. Worker-Adresse an Claude schicken

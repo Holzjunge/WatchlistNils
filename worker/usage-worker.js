@@ -23,8 +23,13 @@ const PREFIX = "user:";
 // Steuerzeichen und Richtungs-Steuerzeichen (könnten die Anzeige verdrehen)
 const STRIP_RE = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 
+const DEFAULT_ORIGIN = "https://holzjunge.github.io";
+
+/** Erlaubter Ursprung: aus ALLOWED_ORIGIN (auch mit Pfad wie „…/WatchlistNils/“), sonst die App-Adresse. */
 function allowedOrigin(env) {
-  return String(env.ALLOWED_ORIGIN || "").trim().replace(/\/+$/, "");
+  const raw = String(env.ALLOWED_ORIGIN || "").trim();
+  if (!raw) return DEFAULT_ORIGIN;
+  try { return new URL(raw).origin; } catch { return DEFAULT_ORIGIN; }
 }
 
 function corsHeaders(request, env) {

@@ -106,6 +106,17 @@ test("OPTIONS: Preflight nur für ALLOWED_ORIGIN", async () => {
   assert.equal(no.headers.get("access-control-allow-origin"), null);
 });
 
+test("ALLOWED_ORIGIN: fehlt, mit Pfad oder kaputt → App-Adresse bleibt erlaubt, Fremde nicht", async () => {
+  for (const value of [undefined, "", "https://holzjunge.github.io/WatchlistNils/", " https://holzjunge.github.io ", "kein url"]) {
+    const env = { ...envOf(), ALLOWED_ORIGIN: value };
+    const ok = await call(env, "/users", { method: "OPTIONS" });
+    assert.equal(ok.status, 204, String(value));
+    assert.equal(ok.headers.get("access-control-allow-origin"), ORIGIN, String(value));
+    const no = await call(env, "/users", { method: "OPTIONS", headers: { Origin: "https://evil.example" } });
+    assert.equal(no.status, 403, String(value));
+  }
+});
+
 test("GET /users: nur mit richtigem Schlüssel, liefert alle Einträge (mehrere KV-Seiten)", async () => {
   const env = envOf();
   for (const [id, name] of [[1, "a"], [2, "b"], [3, "c"]]) await call(env, "/ping", { method: "POST", body: { id, name, device: "computer" } });
