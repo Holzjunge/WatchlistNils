@@ -58,6 +58,11 @@ const server = http.createServer((req, res) => {
     else res.writeHead(200, { "content-type": TYPES[path.extname(rel)] }).end(o);
     return;
   }
+  if (rel === "js/config.js") { // Tests melden nie an den echten Worker (e2e-admin.mjs setzt seine Test-URL per Route)
+    const body = fs.readFileSync(path.join(ROOT, rel), "utf8").replace(/export const USAGE_URL = "[^"]*";/, 'export const USAGE_URL = "";');
+    res.writeHead(200, { "content-type": TYPES[".js"] }).end(body);
+    return;
+  }
   const file = path.resolve(ROOT, rel);
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });

@@ -66,7 +66,6 @@ test("reportUsage: leere URL, fehlender Name oder Konto senden nichts", async ()
   const f = fakeFetch();
   const storage = memStorage();
   assert.equal(await reportUsage({ id: 1, name: "a" }, { url: "", fetchFn: f, storage }), false);
-  assert.equal(await reportUsage({ id: 1, name: "a" }, { fetchFn: f, storage }), false, "Standard: USAGE_URL ist leer");
   assert.equal(await reportUsage({ id: 1, name: "" }, { url: URL_, fetchFn: f, storage }), false);
   assert.equal(await reportUsage({ id: null, name: "a" }, { url: URL_, fetchFn: f, storage }), false);
   assert.equal(f.calls.length, 0);
