@@ -29,6 +29,7 @@ import { renderAuthInfo, clearAuthError } from "./authCheck.js";
 import { applyIcons } from "./icons.js";
 import { bindMenu, closeMenus } from "./views/menu.js";
 import { bindAdminUsers, initUsage, resetAdmin } from "./views/adminUsers.js";
+import { bindLegal } from "./views/legal.js";
 
 const PENDING_KEY = "watchlist.pendingToken";
 const PENDING_LOGIN_KEY = "watchlist.pendingLogin"; // {token, at}: überlebt Tab-/App-Wechsel
@@ -361,6 +362,7 @@ async function init() {
   applyIcons();
   setupTabs();
   bindEvents();
+  bindLegal(); // Impressum & Datenschutz: Konto-Menü und Einrichtung, unabhängig von der Anmeldung
   bindOfflineBanner();
   window.addEventListener("pageshow", resumeLogin);
   document.addEventListener("visibilitychange", resumeLogin);

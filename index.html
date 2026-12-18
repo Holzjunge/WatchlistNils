@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15111d">
   <title>Watchlist</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+  <link rel="stylesheet" href="./css/fonts.css">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="stylesheet" href="./css/recap.css">
   <link rel="stylesheet" href="./css/recapMore.css">
@@ -21,6 +19,7 @@
   <link rel="stylesheet" href="./css/suggest.css">
   <link rel="stylesheet" href="./css/rewatch.css">
   <link rel="stylesheet" href="./css/admin.css">
+  <link rel="stylesheet" href="./css/legal.css">
   <link rel="icon" href="./img/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./img/icons/icon-180.png">
@@ -50,6 +49,8 @@
              placeholder="z. B. eyJhbGciOi…" required>
       <button id="login-btn" type="submit" class="btn btn-primary">Mit TMDB anmelden</button>
     </form>
+    <!-- auch ohne Anmeldung erreichbar, js/views/legal.js -->
+    <p class="setup-legal-wrap"><button type="button" id="setup-legal" class="setup-legal">Impressum &amp; Datenschutz</button></p>
   </main>
 
   <!-- Dashboard + Suche -->
@@ -67,6 +68,7 @@
           <div id="account-menu" class="menu" role="menu" aria-label="Konto" hidden>
             <button type="button" role="menuitem" id="account-providers" class="menu-item">Meine Dienste</button>
             <button type="button" role="menuitem" id="account-import" class="menu-item">Seh-Verlauf importieren</button>
+            <button type="button" role="menuitem" id="account-legal" class="menu-item">Impressum &amp; Datenschutz</button>
             <!-- nur für den Admin-Benutzer (js/config.js), js/views/adminUsers.js -->
             <button type="button" role="menuitem" id="account-users" class="menu-item" data-icon="users" hidden>Nutzer</button>
             <div role="separator" class="menu-sep"></div>
@@ -393,6 +395,17 @@
       </div>
       <div id="users-content" class="users-content"></div>
       <p id="users-live" class="visually-hidden" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+
+  <!-- Impressum & Datenschutz: Inhalt aus js/views/legal.js (Angaben in js/config.js, IMPRESSUM) -->
+  <dialog id="legal-dialog" class="detail legal-dialog" aria-labelledby="legal-title">
+    <div class="legal-body">
+      <div class="legal-head">
+        <h2 id="legal-title" tabindex="-1">Impressum &amp; Datenschutz</h2>
+        <button type="button" id="legal-close" class="icon-btn" data-icon="close" aria-label="Schließen"></button>
+      </div>
+      <div id="legal-content" class="legal-content"></div>
     </div>
   </dialog>
 

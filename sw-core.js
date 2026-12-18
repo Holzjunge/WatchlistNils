@@ -1,12 +1,12 @@
 // Gemeinsamer Kern des Service Workers: Cache-Namen, App-Shell-Liste und die Entscheidung, wie eine Anfrage
 // behandelt wird. Klassisches Skript (kein Modul): sw.js lädt es per importScripts, die Unit-Tests per node:vm.
-// Neue Datei unter js/, css/ oder img/? → in SHELL eintragen (tests/sw.test.js prüft das).
+// Neue Datei unter js/, css/, img/ oder fonts/ (*.woff2)? → in SHELL eintragen (tests/sw.test.js prüft das).
 // VERSION ist ein Inhalts-Hash der Shell: nach jeder Änderung `node tools/sw-version.mjs` (npm test prüft es).
 // Nur ein neuer Hash bringt eine neue Version: der neue SW lädt die komplette Shell in einen neuen Cache.
 (function (root) {
   "use strict";
 
-  const VERSION = "ef5d4dc886c9";
+  const VERSION = "3653d6804afa";
   const SHELL_CACHE = `wl-shell-${VERSION}`;
   const DATA_CACHE = "wl-data";
   const IMG_CACHE = "wl-img";
@@ -19,6 +19,7 @@
   const SHELL = [
     "./index.html",
     "./manifest.webmanifest",
+    "./css/fonts.css",
     "./css/style.css",
     "./css/recap.css",
     "./css/recapMore.css",
@@ -32,6 +33,9 @@
     "./css/suggest.css",
     "./css/rewatch.css",
     "./css/admin.css",
+    "./css/legal.css",
+    "./fonts/bricolage-latin.woff2",
+    "./fonts/bricolage-latin-ext.woff2",
     "./img/no-poster.svg",
     "./img/icons/icon.svg",
     "./img/icons/icon-180.png",
@@ -49,6 +53,7 @@
     "./js/importModel.js",
     "./js/importParse.js",
     "./js/insights.js",
+    "./js/legal.js",
     "./js/logic.js",
     "./js/menuKeys.js",
     "./js/myProviders.js",
@@ -93,6 +98,7 @@
     "./js/views/insightsCards.js",
     "./js/views/insightsCharts.js",
     "./js/views/insightsUndated.js",
+    "./js/views/legal.js",
     "./js/views/rate.js",
     "./js/views/rateCard.js",
     "./js/views/rateControls.js",

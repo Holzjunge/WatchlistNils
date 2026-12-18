@@ -1,5 +1,6 @@
 // End-to-End-Checks für 401: Ein Nebenpfad (/account/…/rated/tv) antwortet 401, /account aber 200 → angemeldet
 // bleiben, Hinweis mit Kontext. Danach auch /account 401 → Einrichtung mit „Technische Info“; neue Anmeldung löscht sie.
+// Nebenbei: die Schrift kommt lokal aus ./fonts/ (keine Anfrage an Google Fonts).
 // Wird von tests/e2e.mjs aufgerufen (eigener Browser-Kontext, eigener TMDB-Mock, kein Netzwerk).
 
 const SETTINGS = { readToken: "READ_AU", accessToken: "acc_au", sessionId: "sess_au", accountId: 42, accountObjectId: "obj_au", detailsListId: 61, username: "nils" };
@@ -43,6 +44,13 @@ export async function runAuthE2E({ browser, ORIGIN, PAGE_URL, check }) {
   });
 
   const page = await context.newPage();
+  const fontHosts = []; // Anfragen an Google Fonts (dürfen seit der lokalen Schrift nicht mehr vorkommen)
+  const fontFiles = []; // geladene lokale Schriftdateien
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (/fonts\.(googleapis|gstatic)\.com/.test(u.hostname)) fontHosts.push(u.href);
+    if (u.origin === ORIGIN && u.pathname.endsWith(".woff2")) fontFiles.push(u.pathname);
+  });
   page.on("pageerror", (e) => problems.push(`Seitenfehler: ${e.message}`));
   page.on("console", (m) => {
     if (m.type() !== "error" || /401/.test(m.text()) || /fonts\.(googleapis|gstatic)\.com/.test(m.location().url || "")) return;
@@ -59,6 +67,15 @@ export async function runAuthE2E({ browser, ORIGIN, PAGE_URL, check }) {
       (await toast.textContent()) === "Gesehen laden: TMDB verweigert den Zugriff (Authentication failed: You do not have permissions to access the service).",
       await toast.textContent());
     await page.waitForTimeout(400);
+    // Schrift lokal: Bricolage Grotesque (800, wie Überschriften) geladen, kein Abruf bei Google Fonts
+    await page.evaluate(() => document.fonts.ready);
+    const font = await page.evaluate(() => ({
+      check: document.fonts.check('800 20px "Bricolage Grotesque"'),
+      loaded: [...document.fonts].some((f) => f.family.replace(/"/g, "") === "Bricolage Grotesque" && f.status === "loaded"),
+    }));
+    check("Schrift lokal: Bricolage Grotesque geladen, aus ./fonts/, keine Anfrage an Google Fonts",
+      font.check && font.loaded && fontFiles.some((f) => f.includes("/fonts/bricolage-")) && fontHosts.length === 0,
+      JSON.stringify({ font, fontFiles, fontHosts }));
     const st = await settings();
     check("401 auf Nebenpfad: weiter angemeldet, keine Einrichtung", st.sessionId === "sess_au" && st.accessToken === "acc_au"
       && await page.isVisible("#app") && await page.isHidden("#setup"), JSON.stringify(st));

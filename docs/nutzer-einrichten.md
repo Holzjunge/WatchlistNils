@@ -69,3 +69,17 @@ Den Admin-Schlüssel schickst du **nicht** mit.
 4. Steht dort „Schlüssel stimmt nicht“, wurde beim Kopieren etwas abgeschnitten. Prüfe den Wert von `ADMIN_KEY` in Cloudflare (du kannst ihn dort jederzeit neu setzen).
 
 Neue Konten erscheinen, sobald jemand die App mit der neuen Version öffnet. Testeinträge löschst du in der Liste über **„…“ → Eintrag löschen**. Mit **„…“ oben → Admin-Schlüssel entfernen** vergisst das Gerät den Schlüssel wieder.
+
+## Impressum ausfüllen
+
+Die App hat unter **Konto → Impressum & Datenschutz** (und unten auf dem Anmeldebildschirm) eine Seite mit Impressum und Datenschutzerklärung. Den Datenschutzteil gibt es immer. Das Impressum erscheint erst, wenn du deinen Namen einträgst.
+
+1. Öffne im Repository auf GitHub die Datei [`js/config.js`](../js/config.js).
+2. Oben rechts über der Datei auf den **Stift** („Edit this file“) klicken.
+3. In der Zeile `export const IMPRESSUM = …` die vier Felder zwischen den Anführungszeichen ausfüllen, zum Beispiel:
+   `export const IMPRESSUM = { name: "Max Muster", street: "Beispielweg 1", city: "12345 Musterstadt", email: "max@example.org" };`
+4. Oben rechts **Commit changes …** klicken und mit **Commit changes** bestätigen. Nach ein bis zwei Minuten ist die neue Version online.
+
+Bei der Anschrift muss es eine ladungsfähige Adresse sein, an die Post zugestellt werden kann. Ein Postfach reicht nicht. Willst du deine Wohnadresse nicht veröffentlichen, kannst du stattdessen die Anschrift eines Impressum-Service eintragen (Anbieter, die gegen eine kleine Gebühr eine Adresse für Impressum und Post stellen).
+
+**Wichtig:** `js/config.js` gehört zur App-Shell. Nach der Änderung muss einmal `node tools/sw-version.mjs` laufen und die geänderte `sw-core.js` mit committet werden. Sonst schlägt der Test in der GitHub Action fehl, und Handys mit installierter App zeigen weiter die alte Seite. Am einfachsten: Claude Bescheid geben, Claude erledigt das.

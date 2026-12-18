@@ -1,0 +1,88 @@
+/* Impressum & Datenschutz (v15.2, js/views/legal.js): ruhige Textseite im Dialog-Stil der Nutzer-Übersicht.
+   Überschriften in Bricolage, Fließtext höchstens ~65 Zeichen breit, lange Adressen und E-Mails brechen um.
+   Geladen nach style.css (.detail, Tokens) und ui.css (Icon-Knöpfe). Keine color-mix-Farben, keine Versalien. */
+
+.legal-dialog { width: min(640px, calc(100vw - 24px)); }
+.legal-body { display: grid; gap: 20px; padding: 18px 18px 26px 22px; min-width: 0; }
+.legal-head { display: flex; align-items: flex-start; gap: 12px; }
+.legal-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-top: 6px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.legal-head h2:focus { outline: none; }
+.legal-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.legal-head .icon-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.legal-content { display: grid; gap: 28px; min-width: 0; max-width: 65ch; overflow-wrap: anywhere; }
+.legal-section { display: grid; gap: 16px; min-width: 0; }
+.legal-section h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+.legal-section h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.02rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+.legal-block { display: grid; gap: 6px; min-width: 0; }
+.legal-section p { margin: 0; line-height: 1.55; color: var(--text); }
+.legal-block p + p { margin-top: 4px; }
+
+/* Anschrift: eine Zeile je Angabe, ohne Abstand dazwischen */
+.legal-address { display: grid; gap: 0; }
+.legal-mail { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.35em; }
+
+/* Links als eigene Zeile mit 44 px Trefferfläche; im Text unterstrichen in Akzentfarbe (Kontrast > 7:1) */
+.legal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.legal-link:hover { color: #f7c56e; }
+.legal-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Einrichtungsbildschirm: dezenter Text-Knopf unter der Karte (Grau auf Hintergrund, Kontrast ~ 7:1) */
+.setup-legal-wrap { margin: 20px 0 0; text-align: center; }
+.setup-legal {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.92rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.setup-legal:hover { color: var(--text); }
+.setup-legal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  .legal-body { padding: 14px 12px 22px 16px; gap: 18px; }
+  .legal-head h2 { font-size: 1.35rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legal-dialog[open] { animation: none; }
+  .legal-link, .setup-legal { transition: none; }
+}

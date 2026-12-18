@@ -44,6 +44,9 @@ test("strategyFor: Bilder, Shell, Navigation, Fremdes", () => {
   assert.equal(s(`${SCOPE}js/app.js`), "shell");
   assert.equal(s(`${SCOPE}js/views/list.js?x=1`), "shell");
   assert.equal(s(`${SCOPE}css/style.css`), "shell");
+  assert.equal(s(`${SCOPE}css/fonts.css`), "shell");
+  assert.equal(s(`${SCOPE}fonts/bricolage-latin.woff2`), "shell");
+  assert.equal(s(`${SCOPE}fonts/OFL.txt`), "pass");
   assert.equal(s(SCOPE, "GET", "navigate"), "navigate");
   assert.equal(s(`${SCOPE}?request_token=x`, "GET", "navigate"), "navigate");
   assert.equal(s(`${SCOPE}index.html`, "GET", "navigate"), "navigate");
@@ -72,9 +75,10 @@ function listFiles(dir) {
     e.isDirectory() ? listFiles(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
 }
 
-test("App-Shell: jede Datei unter js/, css/, img/ ist vorab gecacht, und alle Einträge existieren", () => {
+test("App-Shell: jede Datei unter js/, css/, img/ und jede Schrift unter fonts/ ist vorab gecacht, alle Einträge existieren", () => {
   const shell = new Set(SW.SHELL);
-  const missing = [...listFiles("js"), ...listFiles("css"), ...listFiles("img"), "index.html", "manifest.webmanifest"]
+  const fonts = listFiles("fonts").filter((f) => f.endsWith(".woff2")); // OFL.txt muss nicht in den Cache
+  const missing = [...listFiles("js"), ...listFiles("css"), ...listFiles("img"), ...fonts, "index.html", "manifest.webmanifest"]
     .filter((f) => !shell.has(`./${f}`));
   assert.deepEqual(missing, [], "In sw-core.js SHELL eintragen");
   for (const p of SW.SHELL) {

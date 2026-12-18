@@ -44,8 +44,8 @@ export async function runAccountMenuE2E({ page, check }) {
   await checkMenuKeys({ page, check, trigger: "account-btn", menu: "account-menu", label: "Konto-Menü" });
 
   await page.click("#account-btn");
-  check("Konto-Menü: Einträge Meine Dienste, Seh-Verlauf importieren, Abmelden (kein „Nutzer“ ohne Admin)", (await page.$$eval("#account-menu [role=menuitem]", (els) => els.filter((e) => !e.hidden).map((e) => e.textContent)))
-    .join("|") === "Meine Dienste|Seh-Verlauf importieren|Abmelden");
+  check("Konto-Menü: Einträge Meine Dienste, Seh-Verlauf importieren, Impressum & Datenschutz, Abmelden (kein „Nutzer“ ohne Admin)", (await page.$$eval("#account-menu [role=menuitem]", (els) => els.filter((e) => !e.hidden).map((e) => e.textContent)))
+    .join("|") === "Meine Dienste|Seh-Verlauf importieren|Impressum & Datenschutz|Abmelden");
   const look = await page.evaluate(() => {
     const out = document.getElementById("logout-btn");
     const sep = out.previousElementSibling;

@@ -23,6 +23,7 @@ import { runPwaE2E, runLoginResumeE2E } from "./e2e-pwa.mjs";
 import { runAuthE2E } from "./e2e-auth.mjs";
 import { runAccountMenuE2E } from "./e2e-menus.mjs";
 import { runAdminE2E } from "./e2e-admin.mjs";
+import { runLegalE2E } from "./e2e-legal.mjs";
 import { checkTabBar, checkTilePad } from "./e2e-tiles.mjs";
 
 const require = createRequire(import.meta.url);
@@ -36,7 +37,7 @@ const { chromium } = loadPlaywright();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS = path.join(ROOT, "tests", "screenshots");
 const BASE_PATH = "/WatchlistNils/";
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOICq0AAAI0AShO092oAAAAAElFTkSuQmCC", "base64");
 
 let passed = 0;
@@ -562,6 +563,9 @@ try {
   // 18c. Nutzer-Übersicht (Admin): Tages-Meldung, Admin-Schlüssel, Kachel und Liste, Löschen, leere URL (eigene Kontexte)
   await runAdminE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
   check("Nutzer-Screenshots gespeichert (390 und 1280 px)", shotOk("nutzer"));
+
+  // 18d. Impressum & Datenschutz: Einrichtung und Konto-Menü, leere und ausgefüllte Config, 360 px (eigene Kontexte)
+  await runLegalE2E({ browser, ORIGIN, PAGE_URL, SHOTS, check });
 
   // 19. App fürs Handy: Manifest, Service Worker, Offline-Neuladen, Abmelden leert Caches (einziger Kontext mit SW)
   await runPwaE2E({ browser, ORIGIN, PAGE_URL, check, overrides, ROOT });
